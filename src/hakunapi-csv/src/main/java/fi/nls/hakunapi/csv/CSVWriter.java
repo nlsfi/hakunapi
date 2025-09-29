@@ -4,6 +4,7 @@ import java.io.Flushable;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 
 import tools.jackson.core.io.NumberOutput;
 
@@ -224,6 +225,29 @@ public class CSVWriter implements AutoCloseable, Flushable {
                 }
             }
         }
+    }
+    
+    public void writeLocalDate(LocalDate value) throws IOException {
+        // quotes and last char (3)
+        if (pos + 5 + LocalDateOutput.MAX_BYTE_LEN >= BUF_LEN) {
+            flush();
+        }
+
+        buf[pos++] = QUOTE;
+        pos = LocalDateOutput.outputLocalDate(value, buf, pos);
+        buf[pos++] = QUOTE;
+        writeCommaOrLineFeed();
+    }
+    
+    public void writeASCIIString(CharSequence s) throws IOException {
+        int len = s.length();
+        if (pos + len + 3 >= BUF_LEN) {
+            flush();
+        }
+        buf[pos++] = QUOTE;
+        writeASCII(s, len);
+        buf[pos++] = QUOTE;
+        writeCommaOrLineFeed();
     }
 
     private void writeASCII(byte[] ascii) throws IOException {
