@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.core.util;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 import tools.jackson.core.io.NumberOutput;
 
@@ -23,6 +24,25 @@ public class LocalDateOutput {
         pos = outputTwoDigits(month, buf, pos);
         buf[pos++] = '-';
         return outputTwoDigits(day, buf, pos);
+    }
+
+    // hour (2) + minutes (2) + seconds (2) + nanos (9) + separator (3)
+    public static final int MAX_BYTE_LEN_TIME = 18;
+
+    public static int outputLocalTime(LocalTime value, byte[] buf, int pos) {
+        pos = outputTwoDigits(value.getHour(), buf, pos);
+        buf[pos++] = ':';
+        pos = outputTwoDigits(value.getMinute(), buf, pos);
+        buf[pos++] = ':';
+        pos = outputTwoDigits(value.getSecond(), buf, pos);
+
+        int nanos = value.getNano();
+        if (nanos > 0) {
+            int end = NumberOutput.outputInt(nanos + 1_000_000_000, buf, pos);
+            buf[pos] = '.';
+            pos = end;
+        }
+        return pos;
     }
 
     // LocalDate#toString zero-pads the year to four digits and prefixes a '+' beyond them
