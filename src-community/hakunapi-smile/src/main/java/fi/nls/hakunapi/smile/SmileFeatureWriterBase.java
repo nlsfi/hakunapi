@@ -171,7 +171,7 @@ public abstract class SmileFeatureWriterBase implements FeatureWriter {
         } else {
             openProperties();
             if (name != null) {
-                w.writeFieldName(getProperty(name));
+                w.writeName(getProperty(name));
             }
             w.writeString(value.toString());
         }

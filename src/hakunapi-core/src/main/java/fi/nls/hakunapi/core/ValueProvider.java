@@ -52,4 +52,7 @@ public interface ValueProvider {
         return getDouble(i);
     }
 
+    public default int getPrimitiveLocalDateTimeDate(int i) { return -1; }
+    public default long getPrimitiveLocalDateTimeTime(int i) { return -1L; }
+
 }

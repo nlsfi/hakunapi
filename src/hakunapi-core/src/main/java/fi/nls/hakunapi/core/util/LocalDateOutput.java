@@ -11,6 +11,9 @@ public class LocalDateOutput {
     // LocalDate's year range is [-999999999, 999999999]
     public static final int MAX_BYTE_LEN = 16;
 
+    // hour (2) + minutes (2) + seconds (2) + nanos (9) + separator (3)
+    public static final int MAX_BYTE_LEN_TIME = 18;
+
     private LocalDateOutput() {}
 
     // The same bytes as LocalDate#toString(); buf needs MAX_BYTE_LEN bytes of room
@@ -26,17 +29,16 @@ public class LocalDateOutput {
         return outputTwoDigits(day, buf, pos);
     }
 
-    // hour (2) + minutes (2) + seconds (2) + nanos (9) + separator (3)
-    public static final int MAX_BYTE_LEN_TIME = 18;
-
     public static int outputLocalTime(LocalTime value, byte[] buf, int pos) {
-        pos = outputTwoDigits(value.getHour(), buf, pos);
-        buf[pos++] = ':';
-        pos = outputTwoDigits(value.getMinute(), buf, pos);
-        buf[pos++] = ':';
-        pos = outputTwoDigits(value.getSecond(), buf, pos);
+        return outputLocalTime(value.getHour(), value.getMinute(), value.getSecond(), value.getNano(), buf, pos);
+    }
 
-        int nanos = value.getNano();
+    public static int outputLocalTime(int hours, int minutes, int seconds, int nanos, byte[] buf, int pos) {
+        pos = outputTwoDigits(hours, buf, pos);
+        buf[pos++] = ':';
+        pos = outputTwoDigits(minutes, buf, pos);
+        buf[pos++] = ':';
+        pos = outputTwoDigits(seconds, buf, pos);
         if (nanos > 0) {
             int end = NumberOutput.outputInt(nanos + 1_000_000_000, buf, pos);
             buf[pos] = '.';

@@ -5,13 +5,14 @@ import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.function.Predicate;
 
-import org.wololo.flatgeobuf.HeaderMeta;
+import org.locationtech.jts.geom.Envelope;
 
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.ValueProvider;
 
 public class FlatgeobufFeatureStream implements FeatureStream {
 
+    private final Flatgeobuf fgb;
     private final Iterator<ByteBuffer> featureIterator;
     private final Predicate<ValueProvider> filterFn;
     private final FlatgeobufFeatureValueProvider provider;
@@ -19,11 +20,13 @@ public class FlatgeobufFeatureStream implements FeatureStream {
 
     private boolean closed;
     private boolean buffered;
+    
+    private long off;
 
-    public FlatgeobufFeatureStream(HeaderMeta meta, Iterator<ByteBuffer> featureIterator, int offset, Predicate<ValueProvider> filterFn, int[] indexMap) {
-        this.featureIterator = featureIterator;
+    public FlatgeobufFeatureStream(Flatgeobuf fgb, Envelope bboxQuery, int offset, Predicate<ValueProvider> filterFn, int[] indexMap) {
+        this.fgb = fgb;
         this.filterFn = filterFn;
-        this.provider = new FlatgeobufFeatureValueProvider(meta.geometryType, meta.srid, meta.columns);
+        this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType, fgb.meta.srid, fgb.meta.columns);
         this.next = new ValueProviderFacade(provider, indexMap);
         for (int i = 0; i < offset && readNext(); i++); // Skip offset
     }
