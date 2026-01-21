@@ -9,8 +9,9 @@ import org.locationtech.jts.geom.Envelope;
 
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.ValueProvider;
+import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 
-public class FlatgeobufFeatureStream implements FeatureStream {
+public class FlatgeobufIndexedFeatureStream implements FeatureStream {
 
     private final Flatgeobuf fgb;
     private final PrimitiveIterator.OfLong offsetIterator;
@@ -22,12 +23,12 @@ public class FlatgeobufFeatureStream implements FeatureStream {
     private boolean closed;
     private boolean buffered;
 
-    public FlatgeobufFeatureStream(Flatgeobuf fgb, Envelope bboxQuery, int offset, Predicate<ValueProvider> filterFn, int[] indexMap) {
+    public FlatgeobufIndexedFeatureStream(Flatgeobuf fgb, Envelope bboxQuery, int offset, Predicate<ValueProvider> filterFn, int[] indexMap, int targetSrid, ProjectionTransformer proj) {
         this.fgb = fgb;
         this.offsetIterator = fgb.boundingBoxStream(bboxQuery).iterator();
         this.filterFn = filterFn;
         this.pos = new MutableInt();
-        this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType, fgb.meta.srid, fgb.meta.columns);
+        this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType, fgb.meta.srid, fgb.meta.columns, targetSrid, proj);
         this.next = new ValueProviderFacade(provider, indexMap);
         for (int i = 0; i < offset && readNext(); i++); // Skip offset
         buffered = false;

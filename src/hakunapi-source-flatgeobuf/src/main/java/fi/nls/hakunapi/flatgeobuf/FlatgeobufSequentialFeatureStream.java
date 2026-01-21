@@ -1,16 +1,14 @@
 package fi.nls.hakunapi.flatgeobuf;
 
 import java.nio.ByteBuffer;
-import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.function.Predicate;
 
-import org.locationtech.jts.geom.Envelope;
-
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.ValueProvider;
+import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 
-public class FlatgeobufAllFeaturesStream implements FeatureStream {
+public class FlatgeobufSequentialFeatureStream implements FeatureStream {
 
     private final Flatgeobuf fgb;
     private final Predicate<ValueProvider> filterFn;
@@ -24,13 +22,13 @@ public class FlatgeobufAllFeaturesStream implements FeatureStream {
     private boolean closed;
     private boolean buffered;
 
-    public FlatgeobufAllFeaturesStream(Flatgeobuf fgb, int offset, Predicate<ValueProvider> filterFn, int[] indexMap) {
+    public FlatgeobufSequentialFeatureStream(Flatgeobuf fgb, int offset, Predicate<ValueProvider> filterFn, int[] indexMap, int targetSrid, ProjectionTransformer proj) {
         this.fgb = fgb;
         this.fileSize = fgb.fileSize;
         this.filterFn = filterFn;
         this.pos = new MutableInt();
         this.off = fgb.featuresOffset;
-        this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType, fgb.meta.srid, fgb.meta.columns);
+        this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType, fgb.meta.srid, fgb.meta.columns, targetSrid, proj);
         this.next = new ValueProviderFacade(provider, indexMap);
         for (int i = 0; i < offset && readNext(); i++); // Skip offset
         buffered = false;

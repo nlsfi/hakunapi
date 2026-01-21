@@ -86,8 +86,7 @@ public class FlatgeobufSource implements SimpleSource {
     private HakunaProperty toProperty(ColumnMeta column) {
         String name = column.name;
         String col = column.name;
-        String[] nonNullableColumns = { "mtk_id", "sijaintitarkkuus", "alkupvm", "aineistolahde", "kohdeluokka", "korkeustarkkuus", "kayttotarkoitus", "kerrosluku", "pohjankorkeus" };
-        boolean nullable = Arrays.stream(nonNullableColumns).noneMatch(name::equals) && column.nullable;
+        boolean nullable = column.nullable;
         boolean unique = column.unique;
         switch (column.type) {
         case ColumnType.Bool:

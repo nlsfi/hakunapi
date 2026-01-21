@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+import org.locationtech.jts.geom.CoordinateSequenceFilter;
 import org.wololo.flatgeobuf.ColumnMeta;
 import org.wololo.flatgeobuf.generated.ColumnType;
 import org.wololo.flatgeobuf.generated.Feature;
@@ -17,8 +18,12 @@ import org.wololo.flatgeobuf.generated.GeometryType;
 
 import fi.nls.hakunapi.core.ValueProvider;
 import fi.nls.hakunapi.core.geom.HakunaGeometry;
+import fi.nls.hakunapi.core.geom.HakunaGeometryJTS;
+import fi.nls.hakunapi.core.projection.JTSTransformer;
+import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 import fi.nls.hakunapi.core.util.PackedLocalDate;
 import fi.nls.hakunapi.core.util.PackedLocalTime;
+import fi.nls.hakunapi.flatgeobuf.geometry.HakunaMultiPolygonGeometryFgb;
 import fi.nls.hakunapi.flatgeobuf.geometry.HakunaPolygonGeometryFgb;
 
 public class FlatgeobufFeatureValueProvider implements ValueProvider {
@@ -28,10 +33,12 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
     private final HakunaGeometry fg;
     private final byte[] propertyTypes;
     private final int[] propertyOffsets;
+    private final int targetSrid;
+    private final CoordinateSequenceFilter transform;
     
     private ByteBuffer bb; 
 
-    protected FlatgeobufFeatureValueProvider(int geometryType, int srid, List<ColumnMeta> columns) {
+    protected FlatgeobufFeatureValueProvider(int geometryType, int srid, List<ColumnMeta> columns, int targetSrid, ProjectionTransformer proj) {
         this.propertyTypes = new byte[columns.size()];
         for (int i = 0; i < columns.size(); i++) {
             propertyTypes[i] = columns.get(i).type;
@@ -40,31 +47,18 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         this.g = new Geometry();
         this.fg = initHakunapiGeometry(geometryType, srid, g);
         this.propertyOffsets = new int[columns.size()];
+        this.targetSrid = targetSrid;
+        this.transform = proj.isNOP() ? null : new JTSTransformer(proj);
     }
     
     private static HakunaGeometry initHakunapiGeometry(int geometryType, int srid, Geometry g) {
         switch (geometryType) {
         case GeometryType.Polygon:
             return new HakunaPolygonGeometryFgb(srid, g);
-        /*
-        case GeometryType.Point:
-            writePoint(writer, true);
-            break;
-        case GeometryType.LineString:
-            writeLineString(writer, true);
-            break;
-        case GeometryType.MultiPoint:
-            writeMultiPoint(g, srid, writer, true);
-            break;
-        case GeometryType.MultiLineString:
-            writeMultiLineString(g, srid, writer, true);
-            break;
         case GeometryType.MultiPolygon:
-            writeMultiPolygon(g, srid, writer, true);
-            break;
-            */
+            return new HakunaMultiPolygonGeometryFgb(srid, g);
         default:
-            throw new RuntimeException("Unknown geometry type");
+            throw new RuntimeException("Unknown geometry type: " + geometryType);
         }
     }
 
@@ -224,6 +218,12 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         if (i != 0) {
             throw new IllegalArgumentException();
         }
+        if (transform != null) {
+            org.locationtech.jts.geom.Geometry g = fg.toJTSGeometry();
+            g.apply(transform);
+            g.setSRID(targetSrid);
+            return new HakunaGeometryJTS(g);
+        }
         return fg;
     }
 
@@ -239,7 +239,10 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
 
     @Override
     public Object getObject(int i) {
-        switch (propertyTypes[i]) {
+        if (i == 0) {
+            return getHakunaGeometry(0);
+        }
+        switch (propertyTypes[i - 1]) {
         case ColumnType.Bool:
             return getBoolean(i);
         case ColumnType.Int:
@@ -255,7 +258,7 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         case ColumnType.String:
             return getString(i);
         default:
-            throw new IllegalArgumentException(propertyTypes[i] + " not yet supported");
+            throw new IllegalArgumentException(propertyTypes[i - 1] + " not yet supported");
         }
     }
     

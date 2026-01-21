@@ -7,6 +7,7 @@ import java.util.function.BinaryOperator;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import org.locationtech.jts.geom.CoordinateSequenceFilter;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.wololo.flatgeobuf.ColumnMeta;
@@ -18,7 +19,9 @@ import fi.nls.hakunapi.core.ValueProvider;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.filter.FilterOp;
 import fi.nls.hakunapi.core.filter.LikeFilter;
+import fi.nls.hakunapi.core.projection.JTSTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionHelper;
+import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyGeometry;
 import fi.nls.hakunapi.core.request.GetFeatureCollection;
@@ -39,6 +42,13 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         QueryContext ctx = new QueryContext();
         ctx.setSRID(request.getSRID());
 
+        ProjectionTransformer proj;
+        try {
+            proj = ft.getProjectionTransformerFactory().getTransformer(col.getFt().getGeom().getStorageSRID(), request.getSRID());
+        } catch (Exception e) {
+            throw new RuntimeException("Projetion transformation process failed", e);
+        }
+
         int[] indexMap = select(ft, col.getProperties(), ctx);
 
         Optional<Filter> intersectsFilter = filters.stream().filter(f -> f.getOp() == FilterOp.INTERSECTS || f.getOp() == FilterOp.INTERSECTS_INDEX).findAny();
@@ -48,29 +58,60 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
             Geometry geom = ProjectionHelper.reprojectToStorageCRS(prop, (Geometry) f.getValue());
             Envelope envelope = geom.getEnvelopeInternal();
             filters.remove(f);
-            if (envelope.contains(ft.fgb.meta.envelope)) {
-                // Query envelope contains entire dataset, scan all features
-                Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
-                return new FlatgeobufAllFeaturesStream(ft.fgb, request.getOffset(), filterFn, indexMap);
-            } else {
+            if (!envelope.contains(ft.fgb.meta.envelope)) {
                 // Use spatial index for bbox filtering
                 Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
-                return new FlatgeobufFeatureStream(ft.fgb, envelope, request.getOffset(), filterFn, indexMap);
+                return new FlatgeobufIndexedFeatureStream(ft.fgb, envelope, request.getOffset(), filterFn, indexMap, request.getSRID(), proj);
             }
         }
 
         Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
-        return new FlatgeobufAllFeaturesStream(ft.fgb, request.getOffset(), filterFn, indexMap);
+        return new FlatgeobufSequentialFeatureStream(ft.fgb, request.getOffset(), filterFn, indexMap, request.getSRID(), proj);
     }
 
     @Override
     public int getNumberMatched(GetFeatureRequest request, GetFeatureCollection col) throws Exception {
         FlatgeobufFeatureType ft = (FlatgeobufFeatureType) col.getFt();
         List<Filter> filters = col.getFilters();
+
+        if (filters.stream().anyMatch(it -> it == Filter.DENY)) {
+            return 0;
+        }
+
         if (filters.isEmpty()) {
             return (int) ft.fgb.meta.featuresCount;
         }
-        return 0;
+
+        Optional<Filter> intersectsFilter = filters.stream()
+                .filter(f -> f.getOp() == FilterOp.INTERSECTS || f.getOp() == FilterOp.INTERSECTS_INDEX)
+                .findAny();
+
+        if (intersectsFilter.isPresent()) {
+            Filter f = intersectsFilter.get();
+            HakunaPropertyGeometry prop = (HakunaPropertyGeometry) f.getProp();
+            Geometry geom = ProjectionHelper.reprojectToStorageCRS(prop, (Geometry) f.getValue());
+            Envelope envelope = geom.getEnvelopeInternal();
+            filters.remove(f);
+            if (!envelope.contains(ft.fgb.meta.envelope)) {
+                // Use spatial index for bbox filtering
+                Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
+                return countFeatures(new FlatgeobufIndexedFeatureStream(ft.fgb, envelope, 0, filterFn, new int[0], 0, null));
+            }
+        }
+
+        Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
+        return countFeatures(new FlatgeobufSequentialFeatureStream(ft.fgb, 0, filterFn, new int[0], 0, null));
+    }
+
+    private int countFeatures(FeatureStream stream) throws Exception {
+        int count = 0;
+        try (stream) {
+            while (stream.hasNext()) {
+                stream.next();
+                count++;
+            }
+        }
+        return count;
     }
 
     private static int[] select(FlatgeobufFeatureType ft, List<HakunaProperty> properties, QueryContext ctx) {
@@ -161,13 +202,13 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
             case NOT_EQUAL_TO:
                 return vp -> !vp.isNull(i) && !c.equals(vp.getObject(i));
             case GREATER_THAN:
-                return vp -> !vp.isNull(i) && c.compareTo(vp.getObject(i)) <= 0;
+                return vp -> !vp.isNull(i) && c.compareTo(vp.getObject(i)) < 0;
             case GREATER_THAN_OR_EQUAL_TO:
-                return vp -> !vp.isNull(i) && c.compareTo(vp.getObject(i)) > 0;
-            case LESS_THAN:
                 return vp -> !vp.isNull(i) && c.compareTo(vp.getObject(i)) >= 0;
-            case LESS_THAN_OR_EQUAL_TO:
+            case LESS_THAN:
                 return vp -> !vp.isNull(i) && c.compareTo(vp.getObject(i)) > 0;
+            case LESS_THAN_OR_EQUAL_TO:
+                return vp -> !vp.isNull(i) && c.compareTo(vp.getObject(i)) >= 0;
             }
         }
         if (value instanceof Geometry) {
