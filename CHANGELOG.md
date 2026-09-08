@@ -5,7 +5,7 @@
 ### Changes
 
 - Database queries of the PostGIS and GeoPackage sources are now logged at `DEBUG` instead of `INFO`, using parameterized logging so the statement is only rendered when `DEBUG` is enabled. To see queries, enable `DEBUG` for the `fi.nls.hakunapi.simple.postgis` (PostGIS) or `fi.nls.hakunapi.source.gpkg` (GeoPackage) logger. The per-statement zero-copy blob fallback message in `SqliteBlobReader` is also logged at `DEBUG`.
-- `ValueProvider` gained `getPrimitiveBoolean`/`getPrimitiveInt`/`getPrimitiveLong`/`getPrimitiveDouble`, used by the GPKG and PostGIS sources to read INT/LONG/DOUBLE/BOOLEAN feature values without boxing. They are `default` methods that unbox the existing boxed accessors, so custom `ValueProvider` implementations keep working unchanged; overriding them avoids one boxed value per attribute per feature. Callers must check `isNull(int)` first — the return value is unspecified for a null value.
+- `ValueProvider` gained `getPrimitiveBoolean`/`getPrimitiveInt`/`getPrimitiveLong`/`getPrimitiveFloat`/`getPrimitiveDouble`, used by the GPKG and PostGIS sources to read BOOLEAN/INT/LONG/FLOAT/DOUBLE feature values without boxing. They are `default` methods that unbox the existing boxed accessors, so custom `ValueProvider` implementations keep working unchanged; overriding them avoids one boxed value per attribute per feature. Callers must check `isNull(int)` first — the return value is unspecified for a null value.
 
 ### Fixes
 
