@@ -100,10 +100,11 @@ public class LargeFileHttp implements LargeFile {
     @Override
     public ByteBuffer getBytes(long offset, int len, MutableInt posOut) {
         int startPage = (int) (offset >>> 20);
-        int endPage = (int) ((offset + len) >>> 20);
+        // Page of the last byte read, len == 0 gives startPage - 1
+        int endPage = (int) ((offset + len - 1) >>> 20);
         int off = (int) (offset & 0xFFFFF);
 
-        if (startPage == endPage) {
+        if (endPage <= startPage) {
             posOut.v = off;
             return loadPage(startPage);
         }

@@ -1,6 +1,9 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
 import java.io.File;
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -47,13 +50,13 @@ public class FlatgeobufSource implements SimpleSource {
         String p = "collections." + collectionId + ".";
 
         LargeFile largeFile;
-        String uri = cfg.get(p + "db");
-        if (uri.startsWith("http")) {
-            URL url = new URL(uri);
+        String db = cfg.getRequired(p + "db");
+        if (db.contains("://")) {
+            URL url = toHttpURL(collectionId, db);
             HttpPageCache.init(cfg);
             largeFile = new LargeFileHttp(url); 
         } else {
-            File file = getFile(cfg.get(p + "db"), path);
+            File file = getFile(db, path);
             if (file.length() > Integer.MAX_VALUE) {
                 largeFile = new LargeFileMmap(file.toPath());
             } else {
@@ -110,6 +113,20 @@ public class FlatgeobufSource implements SimpleSource {
         }
     }
 
+    private static URL toHttpURL(String collectionId, String db) throws MalformedURLException {
+        URI uri;
+        try {
+            uri = new URI(db);
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException(String.format("Collection %s db is not a valid URI: %s", collectionId, e.getMessage()));
+        }
+        String scheme = uri.getScheme();
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+            throw new IllegalArgumentException(String.format("Collection %s db has unsupported scheme %s, only http and https are supported!", collectionId, scheme));
+        }
+        return uri.toURL();
+    }
+
     private File getFile(String name, Path configPath) {
         File file = new File(name);
         return file.isAbsolute() ? file : new File(configPath.getParent().toFile(), name);
@@ -119,22 +136,20 @@ public class FlatgeobufSource implements SimpleSource {
         String name = "id";
         boolean nullable = false;
         boolean unique = true;
-        ColumnMeta column = ft.fgb.meta.columns.stream().filter(it -> it.name.equalsIgnoreCase(idMapping)).findAny().get();
-        HakunaPropertyType type = 
-                column.type == ColumnType.Int ? HakunaPropertyType.INT :
-                    column.type == ColumnType.Long ? HakunaPropertyType.LONG :
-                        column.type == ColumnType.String ? HakunaPropertyType.STRING : null;
+        ColumnMeta column = ft.fgb.meta.columns.stream()
+                .filter(it -> it.name.equalsIgnoreCase(idMapping))
+                .findAny()
+                .orElseThrow(() -> new IllegalArgumentException(String.format("Collection %s id.mapping %s matches no column!", ft.getName(), idMapping)));
         String col = column.name;
-        HakunaPropertyWriter propWriter = HakunaPropertyWriters.getIdPropertyWriter(ft, ft.getName(), name, type);
-        switch (type) {
-        case INT:
-            return new HakunaPropertyInt(name, col, col, nullable, unique, propWriter);
-        case LONG:
-            return new HakunaPropertyLong(name, col, col, nullable, unique, propWriter);
-        case STRING:
-            return new HakunaPropertyString(name, col, col, nullable, unique, propWriter);
+        switch (column.type) {
+        case ColumnType.Int:
+            return new HakunaPropertyInt(name, col, col, nullable, unique, HakunaPropertyWriters.getIdPropertyWriter(ft, ft.getName(), name, HakunaPropertyType.INT));
+        case ColumnType.Long:
+            return new HakunaPropertyLong(name, col, col, nullable, unique, HakunaPropertyWriters.getIdPropertyWriter(ft, ft.getName(), name, HakunaPropertyType.LONG));
+        case ColumnType.String:
+            return new HakunaPropertyString(name, col, col, nullable, unique, HakunaPropertyWriters.getIdPropertyWriter(ft, ft.getName(), name, HakunaPropertyType.STRING));
         default:
-            throw new IllegalArgumentException("Unsupported id column type");    
+            throw new IllegalArgumentException(String.format("Collection %s id column %s has unsupported type %s, must be Int, Long or String!", ft.getName(), col, ColumnType.name(column.type)));
         }
     }
 
@@ -156,7 +171,7 @@ public class FlatgeobufSource implements SimpleSource {
             return cfgSrid;
         } else {
             if (cfgSrid > 0) {
-                LOG.warn("For collection {} using srid {} from file instead of configured {}", collectionId, cfgSrid, fileSrid);
+                LOG.warn("For collection {} using srid {} from file instead of configured {}", collectionId, fileSrid, cfgSrid);
             }
             return fileSrid;
         }

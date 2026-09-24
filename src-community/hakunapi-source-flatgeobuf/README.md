@@ -33,29 +33,32 @@ Per collection, with the prefix `collections.<id>.`:
 | --- | --- | --- |
 | `type` | no | `fgb`. Only needed when more than one source is configured. |
 | `db` | yes | Path or URL of the `.fgb` file, see below. |
-| `id.mapping` | yes | Name of the column used as the feature id, matched case-insensitively. The column must be of type `Int`, `Long` or `String`. |
+| `id.mapping` | yes | Name of the column used as the feature id, matched case-insensitively. The column must be of type `Int`, `Long` or `String`; startup fails if no column matches or the type is another. |
 | `srid.storage` | no | SRID of the stored coordinates. Used only when the file header does not carry one; if both are set, the file wins and a warning is logged. Startup fails if neither is set. |
 
 All other columns in the file are exposed as properties, see the limits below.
 
 `db` is resolved as follows:
 
-- A value starting with `http` is a URL. The file size is read with a `HEAD` request
-  and the content in 1 MB pages with `Range` requests, so the server must support
-  both.
+- A value containing `://` is a URL, and its scheme must be `http` or `https` (in
+  any case). Startup fails for any other scheme. The file size is read with a `HEAD`
+  request and the content in 1 MB pages with `Range` requests, so the server must
+  support both.
 - An absolute path is used as is.
 - A relative path is resolved against the directory of the service's `.properties`
   file.
 
-Pages fetched over HTTP are kept in a shared in-memory cache, enabled with a
-service-level key. The cache is disabled by default, but reading over HTTP without
-it is not practical: every value read from the file (each index node, each feature
-offset) then fetches its 1 MB page again. Always set it when any collection is
-read over HTTP:
+Pages fetched over HTTP are kept in a shared in-memory cache, 64 MB by default,
+sized with a service-level key:
 
 ```
 http.pageCache.maxSizeMB=256
 ```
+
+A value `<= 0` disables the cache, and a value that is not an integer fails
+startup. Reading over HTTP without the cache is not practical: every value read
+from the file (each index node, each feature offset) then fetches its 1 MB page
+again.
 
 ### Example
 

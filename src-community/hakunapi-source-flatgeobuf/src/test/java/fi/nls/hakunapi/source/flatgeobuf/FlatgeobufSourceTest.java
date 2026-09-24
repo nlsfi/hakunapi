@@ -1,0 +1,84 @@
+package fi.nls.hakunapi.source.flatgeobuf;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
+import org.junit.Test;
+
+import fi.nls.hakunapi.core.SimpleFeatureType;
+import fi.nls.hakunapi.core.config.HakunaConfigParser;
+
+public class FlatgeobufSourceTest {
+
+    private static final int[] SRIDS = { 4326 };
+
+    @Test
+    public void testMissingDb() throws Exception {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> parse(null, "id"));
+        assertEquals("Missing required config property 'collections.countries.db'", e.getMessage());
+    }
+
+    @Test
+    public void testIdMappingMatchesNoColumn() throws Exception {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> parse("countries.fgb", "fid"));
+        assertEquals("Collection countries id.mapping fid matches no column!", e.getMessage());
+    }
+
+    @Test
+    public void testUnsupportedIdColumnType() throws Exception {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> parse("httpdata/real-id.fgb", "id"));
+        assertEquals("Collection countries id column id has unsupported type Double, must be Int, Long or String!", e.getMessage());
+    }
+
+    @Test
+    public void testRelativePathStartingWithHttp() throws Exception {
+        SimpleFeatureType ft = parse("httpdata/real-id.fgb", "name");
+        assertEquals("name", ft.getId().getColumn());
+    }
+
+    @Test
+    public void testUnsupportedScheme() throws Exception {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> parse("s3://bucket/countries.fgb", "id"));
+        assertEquals("Collection countries db has unsupported scheme s3, only http and https are supported!", e.getMessage());
+
+        e = assertThrows(IllegalArgumentException.class,
+                () -> parse("file:///data/countries.fgb", "id"));
+        assertEquals("Collection countries db has unsupported scheme file, only http and https are supported!", e.getMessage());
+
+        e = assertThrows(IllegalArgumentException.class,
+                () -> parse("http://bad host/countries.fgb", "id"));
+        assertTrue(e.getMessage().startsWith("Collection countries db is not a valid URI: "));
+    }
+
+    @Test
+    public void testHttpSchemeIgnoresCase() throws Exception {
+        byte[] content = Files.readAllBytes(FlatgeobufTestUtil.getTestFile("countries.fgb"));
+        try (RangeHttpServer server = new RangeHttpServer(content)) {
+            SimpleFeatureType ft = parse(server.getURL().replace("http://", "HTTP://"), "id");
+            assertEquals("id", ft.getId().getColumn());
+            // The header is read twice from the same page, the page cache (on by default) serves the second read
+            assertEquals(1, server.gets.get());
+        }
+    }
+
+    private static SimpleFeatureType parse(String db, String idMapping) throws Exception {
+        Properties props = new Properties();
+        if (db != null) {
+            props.setProperty("collections.countries.db", db);
+        }
+        props.setProperty("collections.countries.id.mapping", idMapping);
+        // Relative db paths resolve against the directory of the config file
+        Path cfgPath = FlatgeobufTestUtil.getTestFile("countries.fgb").resolveSibling("service.properties");
+        return new FlatgeobufSource().parse(new HakunaConfigParser(props), cfgPath, "countries", SRIDS);
+    }
+
+}

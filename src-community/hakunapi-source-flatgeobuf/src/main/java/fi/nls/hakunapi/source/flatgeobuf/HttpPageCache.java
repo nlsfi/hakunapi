@@ -15,17 +15,16 @@ import fi.nls.hakunapi.core.config.HakunaConfigParser;
 /**
  * Shared page cache for FlatGeobuf files read over HTTP.
  *
- * The cache is opt-in and disabled by default. To enable, configure:
- * - http.pageCache.maxSizeMB: Maximum cache size in megabytes (must be > 0 to enable)
- *
- * When disabled (default), getInstance() returns null and callers must handle this
- * by loading pages directly without caching.
+ * Enabled by default with DEFAULT_MAX_SIZE_MB, sized with http.pageCache.maxSizeMB.
+ * A value <= 0 disables it: getInstance() then returns null and pages are loaded
+ * directly without caching.
  */
 public class HttpPageCache {
 
     private static final Logger LOG = LoggerFactory.getLogger(HttpPageCache.class);
 
     public static final String PROP_MAX_SIZE_MB = "http.pageCache.maxSizeMB";
+    public static final int DEFAULT_MAX_SIZE_MB = 64;
 
     private static volatile HttpPageCache instance;
     private static volatile boolean initialized = false;
@@ -62,35 +61,32 @@ public class HttpPageCache {
     /**
      * Initialize the shared cache from the service configuration. Called for every
      * collection read over HTTP, only the first call takes effect.
-     *
-     * If http.pageCache.maxSizeMB is not set or is <= 0, caching is disabled.
      */
-    public static synchronized void init(HakunaConfigParser cfg) {
+    public static synchronized void init(HakunaConfigParser cfg) throws IllegalArgumentException {
         if (initialized) {
             return;
         }
+        int maxSizeMB = parseMaxSizeMB(cfg);
         initialized = true;
 
-        String maxSizeStr = cfg.get(PROP_MAX_SIZE_MB);
-        if (maxSizeStr == null) {
-            LOG.debug("HTTP page cache disabled ({}  not configured)", PROP_MAX_SIZE_MB);
-            return;
-        }
-
-        int maxSizeMB;
-        try {
-            maxSizeMB = Integer.parseInt(maxSizeStr.trim());
-        } catch (NumberFormatException e) {
-            LOG.warn("Invalid value for {}: {}, cache disabled", PROP_MAX_SIZE_MB, maxSizeStr);
-            return;
-        }
-
         if (maxSizeMB <= 0) {
-            LOG.debug("HTTP page cache disabled ({} = {})", PROP_MAX_SIZE_MB, maxSizeMB);
+            LOG.info("HTTP page cache disabled ({} = {})", PROP_MAX_SIZE_MB, maxSizeMB);
             return;
         }
 
         instance = new HttpPageCache(maxSizeMB);
+    }
+
+    protected static int parseMaxSizeMB(HakunaConfigParser cfg) throws IllegalArgumentException {
+        String maxSizeStr = cfg.get(PROP_MAX_SIZE_MB);
+        if (maxSizeStr == null) {
+            return DEFAULT_MAX_SIZE_MB;
+        }
+        try {
+            return Integer.parseInt(maxSizeStr);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid value for " + PROP_MAX_SIZE_MB + ": " + maxSizeStr);
+        }
     }
 
     /**
