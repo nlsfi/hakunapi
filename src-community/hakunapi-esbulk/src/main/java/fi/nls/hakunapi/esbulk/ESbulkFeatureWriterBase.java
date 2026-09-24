@@ -104,7 +104,7 @@ public abstract class ESbulkFeatureWriterBase implements FeatureWriter {
     public void writeProperty(String name, LocalDateTime value) throws Exception {
         if (value != null) {
             if (name != null) {
-                w.writeFieldName(getProperty(name));
+                w.writeName(getProperty(name));
             }
             w.writeString(value.toString());
         }
