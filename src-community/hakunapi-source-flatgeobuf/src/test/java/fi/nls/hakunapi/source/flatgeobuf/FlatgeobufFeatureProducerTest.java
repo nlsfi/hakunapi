@@ -33,7 +33,7 @@ public class FlatgeobufFeatureProducerTest {
     @BeforeClass
     public static void setup() throws Exception {
         Path testFile = FlatgeobufTestUtil.getTestFile("countries.fgb");
-        LargeFile file = new SmallFileMmap(testFile);
+        LargeFile file = new LargeFileMmap(testFile);
         fgb = new Flatgeobuf(file);
 
         ft = new FlatgeobufFeatureType(fgb);

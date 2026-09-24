@@ -10,7 +10,6 @@ import java.util.regex.Pattern;
 import org.locationtech.jts.geom.CoordinateSequenceFilter;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
-import org.wololo.flatgeobuf.ColumnMeta;
 
 import fi.nls.hakunapi.core.FeatureProducer;
 import fi.nls.hakunapi.core.FeatureStream;
@@ -58,7 +57,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
             Geometry geom = ProjectionHelper.reprojectToStorageCRS(prop, (Geometry) f.getValue());
             Envelope envelope = geom.getEnvelopeInternal();
             filters.remove(f);
-            if (!envelope.contains(ft.fgb.meta.envelope)) {
+            if (!envelope.contains(ft.fgb.meta.envelope())) {
                 // Use spatial index for bbox filtering
                 Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
                 return new FlatgeobufIndexedFeatureStream(ft.fgb, envelope, request.getOffset(), filterFn, indexMap, request.getSRID(), proj);
@@ -79,7 +78,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         }
 
         if (filters.isEmpty()) {
-            return (int) ft.fgb.meta.featuresCount;
+            return (int) ft.fgb.meta.featuresCount();
         }
 
         Optional<Filter> intersectsFilter = filters.stream()
@@ -92,7 +91,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
             Geometry geom = ProjectionHelper.reprojectToStorageCRS(prop, (Geometry) f.getValue());
             Envelope envelope = geom.getEnvelopeInternal();
             filters.remove(f);
-            if (!envelope.contains(ft.fgb.meta.envelope)) {
+            if (!envelope.contains(ft.fgb.meta.envelope())) {
                 // Use spatial index for bbox filtering
                 Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
                 return countFeatures(new FlatgeobufIndexedFeatureStream(ft.fgb, envelope, 0, filterFn, new int[0], 0, null));
@@ -115,7 +114,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
     }
 
     private static int[] select(FlatgeobufFeatureType ft, List<HakunaProperty> properties, QueryContext ctx) {
-        List<ColumnMeta> allColumns = ft.fgb.meta.columns;
+        List<FlatgeobufColumn> allColumns = ft.fgb.meta.columns();
         int[] indexMap = new int[properties.size()];
         for (int i = 0; i < properties.size(); i++) {
             HakunaProperty property = properties.get(i);
@@ -149,7 +148,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         }
 
         HakunaProperty prop = filter.getProp();
-        int i = prop instanceof HakunaPropertyGeometry ? 0 : indexOf(ft.fgb.meta.columns, prop.getColumn()) + 1;
+        int i = prop instanceof HakunaPropertyGeometry ? 0 : indexOf(ft.fgb.meta.columns(), prop.getColumn()) + 1;
 
         switch (filter.getOp()) {
         case NULL:
@@ -279,9 +278,9 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         return vp -> !vp.isNull(idx) && pattern.matcher(vp.getString(idx)).matches();
     }
 
-    private static int indexOf(List<ColumnMeta> column, String name) {
+    private static int indexOf(List<FlatgeobufColumn> column, String name) {
         for (int i = 0; i < column.size(); i++) {
-            if (column.get(i).name.equals(name)) {
+            if (column.get(i).name().equals(name)) {
                 return i;
             }
         }

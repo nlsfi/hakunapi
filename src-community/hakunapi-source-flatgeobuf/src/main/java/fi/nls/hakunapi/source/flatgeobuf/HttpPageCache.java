@@ -1,6 +1,6 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.util.function.Function;
 
 import org.slf4j.Logger;
@@ -29,7 +29,7 @@ public class HttpPageCache {
     private static volatile HttpPageCache instance;
     private static volatile boolean initialized = false;
 
-    private final Cache<PageKey, ByteBuffer> cache;
+    private final Cache<PageKey, MemorySegment> cache;
     private final int maxSizeMB;
 
     /**
@@ -43,7 +43,7 @@ public class HttpPageCache {
 
         this.cache = Caffeine.newBuilder()
                 .maximumWeight(maxBytes)
-                .weigher((Weigher<PageKey, ByteBuffer>) (key, buffer) -> buffer.capacity())
+                .weigher((Weigher<PageKey, MemorySegment>) (key, page) -> (int) page.byteSize())
                 .build();
 
         LOG.info("Initialized HTTP page cache with max size {} MB", maxSizeMB);
@@ -103,9 +103,9 @@ public class HttpPageCache {
      * @param url the URL of the file
      * @param pageIndex the page index
      * @param loader function to load the page if not cached
-     * @return the page buffer
+     * @return the page
      */
-    public static ByteBuffer getOrLoad(String url, int pageIndex, Function<Integer, ByteBuffer> loader) {
+    public static MemorySegment getOrLoad(String url, int pageIndex, Function<Integer, MemorySegment> loader) {
         HttpPageCache cache = instance;
         if (cache == null) {
             return loader.apply(pageIndex);
@@ -116,22 +116,22 @@ public class HttpPageCache {
     /**
      * Get a page from cache, loading it if not present.
      */
-    public ByteBuffer get(String url, int pageIndex, Function<Integer, ByteBuffer> loader) {
+    public MemorySegment get(String url, int pageIndex, Function<Integer, MemorySegment> loader) {
         return cache.get(new PageKey(url, pageIndex), key -> loader.apply(key.pageIndex()));
     }
 
     /**
      * Get a page from cache, or null if not present.
      */
-    public ByteBuffer getIfPresent(String url, int pageIndex) {
+    public MemorySegment getIfPresent(String url, int pageIndex) {
         return cache.getIfPresent(new PageKey(url, pageIndex));
     }
 
     /**
      * Put a page into the cache.
      */
-    public void put(String url, int pageIndex, ByteBuffer buffer) {
-        cache.put(new PageKey(url, pageIndex), buffer);
+    public void put(String url, int pageIndex, MemorySegment page) {
+        cache.put(new PageKey(url, pageIndex), page);
     }
 
     /**

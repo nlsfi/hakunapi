@@ -1,91 +1,68 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
+import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileChannel.MapMode;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 
+/**
+ * The whole file mapped as one segment, 64-bit offsets. The shared arena lets
+ * concurrent requests read it; a read after close() fails with IllegalStateException.
+ */
 public class LargeFileMmap implements LargeFile {
 
-    private static final int PAGE_SIZE = Integer.MAX_VALUE;
-
-    private final FileChannel fc;
-    private final long fileSize;
-    private final ByteBuffer[] mmaps;
+    private final Arena arena;
+    private final MemorySegment segment;
+    private boolean closed;
 
     public LargeFileMmap(Path path) throws IOException {
-        this.fc = FileChannel.open(path);
-        this.fileSize = fc.size();
-        int numPages = (int) (fileSize / PAGE_SIZE);
-        if (numPages * PAGE_SIZE != fileSize) {
-            numPages++;
+        Arena arena = Arena.ofShared();
+        try (FileChannel fc = FileChannel.open(path, StandardOpenOption.READ)) {
+            // The mapping stays valid after the channel is closed
+            this.segment = fc.map(MapMode.READ_ONLY, 0L, fc.size(), arena).asReadOnly();
+        } catch (IOException | RuntimeException e) {
+            arena.close();
+            throw e;
         }
-        this.mmaps = new ByteBuffer[numPages];
-        int i = 0;
-        for (; i < numPages - 1; i++) {
-            mmaps[i] = fc.map(MapMode.READ_ONLY, i * PAGE_SIZE, PAGE_SIZE).order(ByteOrder.LITTLE_ENDIAN);
-        }
-        int lastPageSize = (int) (fileSize - i * PAGE_SIZE);
-        mmaps[i] = fc.map(MapMode.READ_ONLY, i * PAGE_SIZE, lastPageSize).order(ByteOrder.LITTLE_ENDIAN);
+        this.arena = arena;
     }
-
-    /*
-    private static final int getPageIndex(final long offset) {
-        return (int) (offset / PAGE_SIZE);
-    }
-
-    private static final int getPageOffset(final long offset) {
-        return (int) (offset % PAGE_SIZE);
-    }
-    */
 
     @Override
-    public ByteBuffer getBytes(long offset, int len, MutableInt posOut) {
-        int p1 = (int) (offset >>> 31);
-        int p2 = (int) (offset + len >>> 31);
-        int off = (int) (offset & 0x7FFFFFFF);
-
-        if (p1 == p2) {
-            posOut.v = off;
-            return mmaps[p1];
-        }
-
-        ByteBuffer bb = ByteBuffer.allocate(len).order(ByteOrder.LITTLE_ENDIAN);
-        byte[] arr = bb.array();
-
-        int n = PAGE_SIZE - off;
-        mmaps[p1].get(off, arr, 0, n);
-        mmaps[p2].get(0, arr, n, len - n);
-        posOut.v = 0;
-
-        return bb;
+    public MemorySegment getBytes(long offset, int len, MutableLong posOut) {
+        posOut.v = offset;
+        return segment;
     }
-    
+
     @Override
     public int getInt(long offset) {
-        return mmaps[(int) (offset >>> 31)].getInt((int) (offset & 0x7FFFFFFF));
+        return segment.get(FlatBuffers.INT, offset);
     }
 
     @Override
     public long getLong(long offset) {
-        return mmaps[(int) (offset >>> 31)].getLong((int) (offset & 0x7FFFFFFF));
+        return segment.get(FlatBuffers.LONG, offset);
     }
 
     @Override
     public double getDouble(long offset) {
-        return mmaps[(int) (offset >>> 31)].getDouble((int) (offset & 0x7FFFFFFF));
+        return segment.get(FlatBuffers.DOUBLE, offset);
     }
 
     @Override
-    public void close() throws Exception {
-        fc.close();
+    public synchronized void close() {
+        // Arena.close() throws on a second call
+        if (!closed) {
+            closed = true;
+            arena.close();
+        }
     }
 
     @Override
     public long getSize() {
-        return fileSize;
+        return segment.byteSize();
     }
 
 }

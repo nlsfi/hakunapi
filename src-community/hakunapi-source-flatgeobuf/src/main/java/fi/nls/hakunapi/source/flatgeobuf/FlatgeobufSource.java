@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -13,10 +14,6 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.wololo.flatgeobuf.ColumnMeta;
-import org.wololo.flatgeobuf.HeaderMeta;
-import org.wololo.flatgeobuf.generated.ColumnType;
-import org.wololo.flatgeobuf.generated.GeometryType;
 
 import fi.nls.hakunapi.core.SimpleFeatureType;
 import fi.nls.hakunapi.core.SimpleSource;
@@ -39,6 +36,8 @@ public class FlatgeobufSource implements SimpleSource {
 
     private static final Logger LOG = LoggerFactory.getLogger(FlatgeobufSource.class);
 
+    private final List<LargeFile> files = new ArrayList<>();
+
     @Override
     public String getType() {
         return "fgb";
@@ -54,23 +53,27 @@ public class FlatgeobufSource implements SimpleSource {
         if (db.contains("://")) {
             URL url = toHttpURL(collectionId, db);
             HttpPageCache.init(cfg);
-            largeFile = new LargeFileHttp(url); 
+            largeFile = new LargeFileHttp(url);
         } else {
-            File file = getFile(db, path);
-            if (file.length() > Integer.MAX_VALUE) {
-                largeFile = new LargeFileMmap(file.toPath());
-            } else {
-                largeFile = new SmallFileMmap(file.toPath());
-            }
-            
+            largeFile = new LargeFileMmap(getFile(db, path).toPath());
         }
-        Flatgeobuf fgb = new Flatgeobuf(largeFile);
 
+        try {
+            FlatgeobufFeatureType ft = parse(cfg, p, collectionId, srids, new Flatgeobuf(largeFile));
+            files.add(largeFile);
+            return ft;
+        } catch (Exception e) {
+            largeFile.close();
+            throw e;
+        }
+    }
+
+    private FlatgeobufFeatureType parse(HakunaConfigParser cfg, String p, String collectionId, int[] srids, Flatgeobuf fgb) throws Exception {
         int cfgSrid = Integer.parseInt(cfg.get(p + "srid.storage", "0"));
 
         FlatgeobufFeatureType ft = new FlatgeobufFeatureType(fgb);
         ft.setName(collectionId);
-        ft.setTitle(fgb.meta.name);
+        ft.setTitle(fgb.meta.name());
 
         ft.setId(getIdProperty(ft, cfg.getRequired(p + "id.mapping")));
         ft.setGeom(toHakunaGeometryProperty(collectionId, fgb.meta, srids, cfgSrid));
@@ -79,20 +82,32 @@ public class FlatgeobufSource implements SimpleSource {
         return ft;
     }
 
-    private List<HakunaProperty> toProperties(HeaderMeta meta, String idColumnName) {
-        return meta.columns.stream()
+    /**
+     * Unmaps the collections' files. A request still reading one fails with
+     * IllegalStateException.
+     */
+    @Override
+    public void close() {
+        for (LargeFile file : files) {
+            file.close();
+        }
+        files.clear();
+    }
+
+    private List<HakunaProperty> toProperties(FlatgeobufHeader meta, String idColumnName) {
+        return meta.columns().stream()
                 .map(this::toProperty)
                 .filter(Objects::nonNull)
                 .filter(p -> !p.getColumn().equals(idColumnName))
                 .collect(Collectors.toList());
     }
     
-    private HakunaProperty toProperty(ColumnMeta column) {
-        String name = column.name;
-        String col = column.name;
-        boolean nullable = column.nullable;
-        boolean unique = column.unique;
-        switch (column.type) {
+    private HakunaProperty toProperty(FlatgeobufColumn column) {
+        String name = column.name();
+        String col = column.name();
+        boolean nullable = column.nullable();
+        boolean unique = column.unique();
+        switch (column.type()) {
         case ColumnType.Bool:
             return new HakunaPropertyBoolean(name, col, col, nullable, unique, HakunaPropertyWriters.getSimplePropertyWriter(name, HakunaPropertyType.BOOLEAN));
         case ColumnType.Int:
@@ -136,12 +151,12 @@ public class FlatgeobufSource implements SimpleSource {
         String name = "id";
         boolean nullable = false;
         boolean unique = true;
-        ColumnMeta column = ft.fgb.meta.columns.stream()
-                .filter(it -> it.name.equalsIgnoreCase(idMapping))
+        FlatgeobufColumn column = ft.fgb.meta.columns().stream()
+                .filter(it -> it.name().equalsIgnoreCase(idMapping))
                 .findAny()
                 .orElseThrow(() -> new IllegalArgumentException(String.format("Collection %s id.mapping %s matches no column!", ft.getName(), idMapping)));
-        String col = column.name;
-        switch (column.type) {
+        String col = column.name();
+        switch (column.type()) {
         case ColumnType.Int:
             return new HakunaPropertyInt(name, col, col, nullable, unique, HakunaPropertyWriters.getIdPropertyWriter(ft, ft.getName(), name, HakunaPropertyType.INT));
         case ColumnType.Long:
@@ -149,17 +164,17 @@ public class FlatgeobufSource implements SimpleSource {
         case ColumnType.String:
             return new HakunaPropertyString(name, col, col, nullable, unique, HakunaPropertyWriters.getIdPropertyWriter(ft, ft.getName(), name, HakunaPropertyType.STRING));
         default:
-            throw new IllegalArgumentException(String.format("Collection %s id column %s has unsupported type %s, must be Int, Long or String!", ft.getName(), col, ColumnType.name(column.type)));
+            throw new IllegalArgumentException(String.format("Collection %s id column %s has unsupported type %s, must be Int, Long or String!", ft.getName(), col, ColumnType.name(column.type())));
         }
     }
 
-    private static HakunaPropertyGeometry toHakunaGeometryProperty(String collectionId, HeaderMeta meta, int[] srids, int cfgSrid) {
+    private static HakunaPropertyGeometry toHakunaGeometryProperty(String collectionId, FlatgeobufHeader meta, int[] srids, int cfgSrid) {
         String name = "geometry";
         boolean nullable = false;
-        HakunaGeometryType type = toHakunaGeometryType(meta.geometryType);
+        HakunaGeometryType type = toHakunaGeometryType(meta.geometryType());
         // Ignore other dimensions for now
         int dimension = 2;
-        int storageSRID = getSrid(collectionId, cfgSrid, meta.srid); 
+        int storageSRID = getSrid(collectionId, cfgSrid, meta.srid()); 
         HakunaPropertyWriter propWriter = HakunaPropertyWriters.getGeometryPropertyWriter(name, true);
         return new HakunaPropertyGeometry(name, name, name, nullable, type, srids, storageSRID, dimension, propWriter); 
     }

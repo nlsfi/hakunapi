@@ -3,10 +3,8 @@ package fi.nls.hakunapi.source.flatgeobuf;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.lang.foreign.MemorySegment;
 import java.net.URL;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-
 
 public class LargeFileHttp implements LargeFile {
 
@@ -54,41 +52,56 @@ public class LargeFileHttp implements LargeFile {
         }
     }
 
-    private ByteBuffer loadPage(int pageIndex) {
+    private MemorySegment loadPage(int pageIndex) {
         return HttpPageCache.getOrLoad(urlString, pageIndex, this::fetchPageSync);
     }
 
-    private ByteBuffer fetchPageSync(int pageIndex) {
+    private MemorySegment fetchPageSync(int pageIndex) {
         int size = (pageIndex == lastPageIndex)
                 ? (int) (fileSize - (long) pageIndex * PAGE_SIZE)
                 : PAGE_SIZE;
         byte[] arr = getHttpBytes(url, (long) pageIndex * PAGE_SIZE, size);
-        return ByteBuffer.wrap(arr).order(ByteOrder.LITTLE_ENDIAN);
+        return MemorySegment.ofArray(arr).asReadOnly();
     }
 
     @Override
     public int getInt(long offset) {
         int pageIndex = (int) (offset >>> 20);
         int pageOffset = (int) (offset & 0xFFFFF);
-        return loadPage(pageIndex).getInt(pageOffset);
+        if (pageOffset > PAGE_SIZE - Integer.BYTES) {
+            // Value straddles two pages
+            MutableLong pos = new MutableLong();
+            return getBytes(offset, Integer.BYTES, pos).get(FlatBuffers.INT, pos.v);
+        }
+        return loadPage(pageIndex).get(FlatBuffers.INT, pageOffset);
     }
 
     @Override
     public long getLong(long offset) {
         int pageIndex = (int) (offset >>> 20);
         int pageOffset = (int) (offset & 0xFFFFF);
-        return loadPage(pageIndex).getLong(pageOffset);
+        if (pageOffset > PAGE_SIZE - Long.BYTES) {
+            // Value straddles two pages
+            MutableLong pos = new MutableLong();
+            return getBytes(offset, Long.BYTES, pos).get(FlatBuffers.LONG, pos.v);
+        }
+        return loadPage(pageIndex).get(FlatBuffers.LONG, pageOffset);
     }
 
     @Override
     public double getDouble(long offset) {
         int pageIndex = (int) (offset >>> 20);
         int pageOffset = (int) (offset & 0xFFFFF);
-        return loadPage(pageIndex).getDouble(pageOffset);
+        if (pageOffset > PAGE_SIZE - Double.BYTES) {
+            // Value straddles two pages
+            MutableLong pos = new MutableLong();
+            return getBytes(offset, Double.BYTES, pos).get(FlatBuffers.DOUBLE, pos.v);
+        }
+        return loadPage(pageIndex).get(FlatBuffers.DOUBLE, pageOffset);
     }
 
     @Override
-    public void close() throws Exception {
+    public void close() {
         // Don't invalidate shared cache on close - other requests may be using it
     }
 
@@ -98,7 +111,7 @@ public class LargeFileHttp implements LargeFile {
     }
 
     @Override
-    public ByteBuffer getBytes(long offset, int len, MutableInt posOut) {
+    public MemorySegment getBytes(long offset, int len, MutableLong posOut) {
         int startPage = (int) (offset >>> 20);
         // Page of the last byte read, len == 0 gives startPage - 1
         int endPage = (int) ((offset + len - 1) >>> 20);
@@ -109,26 +122,25 @@ public class LargeFileHttp implements LargeFile {
             return loadPage(startPage);
         }
 
-        // Cross-page read - need to allocate a new buffer
-        ByteBuffer bb = ByteBuffer.allocate(len).order(ByteOrder.LITTLE_ENDIAN);
-        byte[] arr = bb.array();
+        // Cross-page read - need to allocate a new segment
+        MemorySegment seg = MemorySegment.ofArray(new byte[len]);
 
         // First page
         int firstPageBytes = PAGE_SIZE - off;
-        loadPage(startPage).get(off, arr, 0, firstPageBytes);
-        int arrOff = firstPageBytes;
+        MemorySegment.copy(loadPage(startPage), off, seg, 0, firstPageBytes);
+        int segOff = firstPageBytes;
 
         // Full pages
         for (int pageIdx = startPage + 1; pageIdx < endPage; pageIdx++) {
-            loadPage(pageIdx).get(0, arr, arrOff, PAGE_SIZE);
-            arrOff += PAGE_SIZE;
+            MemorySegment.copy(loadPage(pageIdx), 0, seg, segOff, PAGE_SIZE);
+            segOff += PAGE_SIZE;
         }
 
         // Last page
-        loadPage(endPage).get(0, arr, arrOff, len - arrOff);
+        MemorySegment.copy(loadPage(endPage), 0, seg, segOff, len - segOff);
 
         posOut.v = 0;
-        return bb;
+        return seg;
     }
 
 }

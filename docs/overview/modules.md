@@ -81,7 +81,6 @@ The table below lists all direct third-party dependencies declared in the Hakuna
 | HikariCP | 7.1.0 | JDBC connection pool | |
 | PostgreSQL JDBC | 42.7.13 | PostgreSQL / PostGIS JDBC driver for source-postgis | Try to stay up to date |
 | SQLite JDBC | 3.53.4.0 | SQLite JDBC for reading GeoPackage files for source-gpkg | |
-| FlatGeobuf (`org.wololo:flatgeobuf`) | 3.27.1 | FlatGeobuf header and packed R-tree reading for source-flatgeobuf *(community)* | |
 
 #### Output formats and parsing
 
@@ -172,7 +171,6 @@ graph TD
     gpkg_source --> hikari
     gpkg_source -.-> proj_gt
     fgb_source["hakunapi-source-flatgeobuf (community)"] --> core
-    fgb_source --> flatgeobuf[flatgeobuf]
     fgb_source --> caffeine[caffeine]
     
     %% Telemetry
@@ -291,7 +289,7 @@ Key differences between PostGIS and GeoPackage support in Hakunapi:
 
 [FlatGeobuf](https://flatgeobuf.org/) is a binary encoding of geographic features in a single file, with an optional packed Hilbert R-tree spatial index, designed for streaming and for random access over HTTP Range requests.
 
-The [`hakunapi-source-flatgeobuf`](../../src-community/hakunapi-source-flatgeobuf/README.md) module serves one collection per `.fgb` file, read from the local file system or over HTTP. The schema is read from the file header, so a collection needs only the file (`db`) and the id column (`id.mapping`). Only Polygon and MultiPolygon geometries are currently supported. The module is not bundled in the reference `hakunapi-simple-webapp-jakarta` war; add it as an explicit dependency of your own deployment and select it with `db.classes`.
+The [`hakunapi-source-flatgeobuf`](../../src-community/hakunapi-source-flatgeobuf/README.md) module serves one collection per `.fgb` file, read from the local file system or over HTTP. The schema is read from the file header, so a collection needs only the file (`db`) and the id column (`id.mapping`). Only Polygon and MultiPolygon geometries are currently supported. The module maps files with the FFM API and is therefore built and usable on Java 22 or later only. The module is not bundled in the reference `hakunapi-simple-webapp-jakarta` war; add it as an explicit dependency of your own deployment and select it with `db.classes`.
 
 ## OGC API - Tiles (community)
 

@@ -1,0 +1,42 @@
+package fi.nls.hakunapi.source.flatgeobuf.geometry;
+
+import java.lang.foreign.MemorySegment;
+
+import fi.nls.hakunapi.core.geom.HakunaGeometry;
+import fi.nls.hakunapi.core.geom.HakunaGeometryJTS;
+
+/**
+ * A reusable view of one feature's Geometry table, repointed with set() per feature.
+ * Coordinates are read straight from the segment, so the view is only valid until
+ * the next set().
+ */
+public abstract class HakunaGeometryFgbBase implements HakunaGeometry {
+
+    protected final int srid;
+    protected MemorySegment seg;
+    protected long geometry;
+
+    protected HakunaGeometryFgbBase(int srid) {
+        this.srid = srid;
+    }
+
+    public void set(MemorySegment seg, long geometry) {
+        this.seg = seg;
+        this.geometry = geometry;
+    }
+
+    @Override
+    public byte[] toEWKB() {
+        return new HakunaGeometryJTS(toJTSGeometry()).toEWKB();
+    }
+
+    @Override
+    public org.locationtech.jts.geom.Geometry toJTSGeometry() {
+        org.locationtech.jts.geom.Geometry g = deserialize();
+        g.setSRID(srid);
+        return g;
+    }
+
+    protected abstract org.locationtech.jts.geom.Geometry deserialize();
+
+}

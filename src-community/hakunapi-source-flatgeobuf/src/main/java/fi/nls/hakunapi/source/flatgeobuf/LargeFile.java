@@ -1,6 +1,6 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 
 public interface LargeFile extends AutoCloseable {
 
@@ -9,9 +9,12 @@ public interface LargeFile extends AutoCloseable {
     public long getLong(long offset);
     public double getDouble(long offset);
     /**
-     * The returned buffer may be shared across threads (a whole mmap, a cached HTTP page).
-     * Read it with absolute gets from posOut.v only, never change its position, limit or order.
+     * Returns a read-only segment holding the len bytes starting at file offset, at
+     * position posOut.v inside the segment. The segment may be shared across threads
+     * (the whole mapped file, a cached HTTP page).
      */
-    public ByteBuffer getBytes(long offset, int len, MutableInt posOut);
+    public MemorySegment getBytes(long offset, int len, MutableLong posOut);
+    @Override
+    public void close();
 
 }

@@ -1,6 +1,6 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
-import java.nio.ByteBuffer;
+import java.lang.foreign.MemorySegment;
 import java.util.PrimitiveIterator;
 import java.util.NoSuchElementException;
 import java.util.function.Predicate;
@@ -18,7 +18,7 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
     private final Predicate<ValueProvider> filterFn;
     private final FlatgeobufFeatureValueProvider provider;
     private final ValueProviderFacade next;
-    private final MutableInt pos;
+    private final MutableLong pos;
 
     private boolean closed;
     private boolean buffered;
@@ -27,8 +27,8 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
         this.fgb = fgb;
         this.offsetIterator = fgb.boundingBoxStream(bboxQuery).iterator();
         this.filterFn = filterFn;
-        this.pos = new MutableInt();
-        this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType, fgb.meta.srid, fgb.meta.columns, targetSrid, proj);
+        this.pos = new MutableLong();
+        this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), targetSrid, proj);
         this.next = new ValueProviderFacade(provider, indexMap);
         for (int i = 0; i < offset && readNext(); i++); // Skip offset
         buffered = false;
@@ -49,8 +49,8 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
             long off = offsetIterator.nextLong();
             int len = fgb.file.getInt(off);
             off += 4;
-            ByteBuffer bb = fgb.file.getBytes(off, len, pos);
-            provider.setFeature(bb, pos.v);
+            MemorySegment seg = fgb.file.getBytes(off, len, pos);
+            provider.setFeature(seg, pos.v);
             if (filterFn.test(provider)) {
                 return buffered = true;
             }

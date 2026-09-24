@@ -70,7 +70,27 @@ public class FlatgeobufSourceTest {
         }
     }
 
+    @Test
+    public void testTitleFromHeader() throws Exception {
+        assertEquals("countries", parse("countries.fgb", "id").getTitle());
+    }
+
+    @Test
+    public void testCloseUnmapsFiles() throws Exception {
+        FlatgeobufSource source = new FlatgeobufSource();
+        FlatgeobufFeatureType ft = (FlatgeobufFeatureType) parse(source, "countries.fgb", "id");
+        ft.fgb.file.getInt(0);
+        source.close();
+        assertThrows(IllegalStateException.class, () -> ft.fgb.file.getInt(0));
+        // Closing twice is fine
+        source.close();
+    }
+
     private static SimpleFeatureType parse(String db, String idMapping) throws Exception {
+        return parse(new FlatgeobufSource(), db, idMapping);
+    }
+
+    private static SimpleFeatureType parse(FlatgeobufSource source, String db, String idMapping) throws Exception {
         Properties props = new Properties();
         if (db != null) {
             props.setProperty("collections.countries.db", db);
@@ -78,7 +98,7 @@ public class FlatgeobufSourceTest {
         props.setProperty("collections.countries.id.mapping", idMapping);
         // Relative db paths resolve against the directory of the config file
         Path cfgPath = FlatgeobufTestUtil.getTestFile("countries.fgb").resolveSibling("service.properties");
-        return new FlatgeobufSource().parse(new HakunaConfigParser(props), cfgPath, "countries", SRIDS);
+        return source.parse(new HakunaConfigParser(props), cfgPath, "countries", SRIDS);
     }
 
 }

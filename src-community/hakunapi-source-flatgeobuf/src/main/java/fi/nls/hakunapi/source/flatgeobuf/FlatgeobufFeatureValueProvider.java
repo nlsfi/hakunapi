@@ -1,7 +1,7 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -10,11 +10,6 @@ import java.util.List;
 import java.util.UUID;
 
 import org.locationtech.jts.geom.CoordinateSequenceFilter;
-import org.wololo.flatgeobuf.ColumnMeta;
-import org.wololo.flatgeobuf.generated.ColumnType;
-import org.wololo.flatgeobuf.generated.Feature;
-import org.wololo.flatgeobuf.generated.Geometry;
-import org.wololo.flatgeobuf.generated.GeometryType;
 
 import fi.nls.hakunapi.core.ValueProvider;
 import fi.nls.hakunapi.core.geom.HakunaGeometry;
@@ -23,68 +18,77 @@ import fi.nls.hakunapi.core.projection.JTSTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 import fi.nls.hakunapi.core.util.PackedLocalDate;
 import fi.nls.hakunapi.core.util.PackedLocalTime;
+import fi.nls.hakunapi.source.flatgeobuf.geometry.HakunaGeometryFgbBase;
 import fi.nls.hakunapi.source.flatgeobuf.geometry.HakunaMultiPolygonGeometryFgb;
 import fi.nls.hakunapi.source.flatgeobuf.geometry.HakunaPolygonGeometryFgb;
 
 public class FlatgeobufFeatureValueProvider implements ValueProvider {
 
-    private final Feature f;
-    private final Geometry g;
-    private final HakunaGeometry fg;
+    private static final ValueLayout.OfByte BYTE = ValueLayout.JAVA_BYTE;
+
+    // Feature vtable slots, see feature.fbs
+    private static final int FEATURE_GEOMETRY = 4;
+    private static final int FEATURE_PROPERTIES = 6;
+
+    private final HakunaGeometryFgbBase fg;
     private final byte[] propertyTypes;
-    private final int[] propertyOffsets;
+    // Position of each property's value in seg, 0 when absent (null)
+    private final long[] propertyOffsets;
     private final int targetSrid;
     private final CoordinateSequenceFilter transform;
-    
-    private ByteBuffer bb; 
 
-    protected FlatgeobufFeatureValueProvider(int geometryType, int srid, List<ColumnMeta> columns, int targetSrid, ProjectionTransformer proj) {
+    private MemorySegment seg;
+    // Position of the Geometry table in seg, 0 when the feature has no geometry
+    private long geometry;
+
+    protected FlatgeobufFeatureValueProvider(byte geometryType, int srid, List<FlatgeobufColumn> columns, int targetSrid, ProjectionTransformer proj) {
         this.propertyTypes = new byte[columns.size()];
         for (int i = 0; i < columns.size(); i++) {
-            propertyTypes[i] = columns.get(i).type;
+            propertyTypes[i] = columns.get(i).type();
         }
-        this.f = new Feature();
-        this.g = new Geometry();
-        this.fg = initHakunapiGeometry(geometryType, srid, g);
-        this.propertyOffsets = new int[columns.size()];
+        this.fg = initHakunapiGeometry(geometryType, srid);
+        this.propertyOffsets = new long[columns.size()];
         this.targetSrid = targetSrid;
         this.transform = proj.isNOP() ? null : new JTSTransformer(proj);
     }
-    
-    private static HakunaGeometry initHakunapiGeometry(int geometryType, int srid, Geometry g) {
+
+    private static HakunaGeometryFgbBase initHakunapiGeometry(byte geometryType, int srid) {
         switch (geometryType) {
         case GeometryType.Polygon:
-            return new HakunaPolygonGeometryFgb(srid, g);
+            return new HakunaPolygonGeometryFgb(srid);
         case GeometryType.MultiPolygon:
-            return new HakunaMultiPolygonGeometryFgb(srid, g);
+            return new HakunaMultiPolygonGeometryFgb(srid);
         default:
             throw new RuntimeException("Unknown geometry type: " + geometryType);
         }
     }
 
-    protected void setFeature(ByteBuffer bb, int position) {
-        this.bb = bb;
+    /**
+     * @param pos position of the Feature buffer in seg, after its size prefix
+     */
+    protected void setFeature(MemorySegment seg, long pos) {
+        this.seg = seg;
 
-        int bb_pos = position + bb.getInt(position);
-        f.__init(bb_pos, bb);
-        
-        int vtable_start = bb_pos - bb.getInt(bb_pos);
+        long feature = FlatBuffers.root(seg, pos);
 
-        f.geometry(g);
-        
-        Arrays.fill(propertyOffsets, 0);
-        int op = bb.getShort(vtable_start + 6);
-        if (op == 0) return;
-        op += bb_pos;
-        int propertiesPtr = op + bb.getInt(op);
-        int propertiesEnd = op + bb.getInt(propertiesPtr) + 4;
-        propertiesPtr += 4;
+        long p = FlatBuffers.field(seg, feature, FEATURE_GEOMETRY);
+        geometry = p == 0 ? 0L : FlatBuffers.indirect(seg, p);
+        fg.set(seg, geometry);
 
-        while (propertiesPtr < propertiesEnd) {
-            short i = bb.getShort(propertiesPtr);
-            propertiesPtr += Short.BYTES;
-            propertyOffsets[i] = propertiesPtr;
-            propertiesPtr += byteLength(propertyTypes[i], bb, propertiesPtr);
+        Arrays.fill(propertyOffsets, 0L);
+        p = FlatBuffers.field(seg, feature, FEATURE_PROPERTIES);
+        if (p == 0) {
+            return;
+        }
+        // [ubyte] vector of (ushort column index, value) pairs
+        long properties = FlatBuffers.indirect(seg, p);
+        long ptr = properties + 4;
+        long end = ptr + Integer.toUnsignedLong(FlatBuffers.length(seg, properties));
+        while (ptr < end) {
+            int i = Short.toUnsignedInt(seg.get(FlatBuffers.SHORT, ptr));
+            ptr += Short.BYTES;
+            propertyOffsets[i] = ptr;
+            ptr += byteLength(propertyTypes[i], seg, ptr);
         }
     }
 
@@ -95,69 +99,69 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
 
     @Override
     public boolean isNull(int i) {
-        return i == 0 ? g == null : propertyOffsets[i - 1] == 0;
+        return i == 0 ? geometry == 0 : propertyOffsets[i - 1] == 0;
     }
 
     @Override
     public Boolean getBoolean(int i) {
-        return bb.get(propertyOffsets[i - 1]) > 0;
+        return seg.get(BYTE, propertyOffsets[i - 1]) > 0;
     }
 
     @Override
     public Integer getInt(int i) {
-        return bb.getInt(propertyOffsets[i - 1]);
+        return seg.get(FlatBuffers.INT, propertyOffsets[i - 1]);
     }
 
     @Override
     public Long getLong(int i) {
-        return bb.getLong(propertyOffsets[i - 1]);
+        return seg.get(FlatBuffers.LONG, propertyOffsets[i - 1]);
     }
 
     @Override
     public Float getFloat(int i) {
-        return bb.getFloat(propertyOffsets[i - 1]);
+        return seg.get(FlatBuffers.FLOAT, propertyOffsets[i - 1]);
     }
 
     @Override
     public Double getDouble(int i) {
-        return bb.getDouble(propertyOffsets[i - 1]);
+        return seg.get(FlatBuffers.DOUBLE, propertyOffsets[i - 1]);
     }
     
     @Override
     public int getPrimitiveInt(int i) {
-        return bb.getInt(propertyOffsets[i - 1]);
+        return seg.get(FlatBuffers.INT, propertyOffsets[i - 1]);
     }
     
     @Override
     public int getPrimitiveLocalDateTimeDate(int i) {
-        int off = propertyOffsets[i - 1];
+        long off = propertyOffsets[i - 1];
         if (off == 0) {
             return 0;
         }
         off += 4;
-        int yy = (bb.get(off +  0) - '0') * 1000 + (bb.get(off +  1) - '0') * 100 + (bb.get(off + 2) - '0') * 10 + (bb.get(off + 3) - '0');
-        int mo = (bb.get(off +  5) - '0') *   10 + (bb.get(off +  6) - '0');
-        int dd = (bb.get(off +  8) - '0') *   10 + (bb.get(off +  9) - '0');
+        int yy = (seg.get(BYTE, off +  0) - '0') * 1000 + (seg.get(BYTE, off +  1) - '0') * 100 + (seg.get(BYTE, off + 2) - '0') * 10 + (seg.get(BYTE, off + 3) - '0');
+        int mo = (seg.get(BYTE, off +  5) - '0') *   10 + (seg.get(BYTE, off +  6) - '0');
+        int dd = (seg.get(BYTE, off +  8) - '0') *   10 + (seg.get(BYTE, off +  9) - '0');
         return PackedLocalDate.of(yy, mo, dd);
     }
     
     @Override
     public long getPrimitiveLocalDateTimeTime(int i) {
-        int off = propertyOffsets[i - 1];
+        long off = propertyOffsets[i - 1];
         if (off == 0) {
             return 0L;
         }
-        int n = bb.getInt(off);
+        int n = seg.get(FlatBuffers.INT, off);
         off += 4;
-        int hh = (bb.get(off + 11) - '0') *   10 + (bb.get(off + 12) - '0');
-        int mi = (bb.get(off + 14) - '0') *   10 + (bb.get(off + 15) - '0');
-        int ss = (bb.get(off + 17) - '0') *   10 + (bb.get(off + 18) - '0');
+        int hh = (seg.get(BYTE, off + 11) - '0') *   10 + (seg.get(BYTE, off + 12) - '0');
+        int mi = (seg.get(BYTE, off + 14) - '0') *   10 + (seg.get(BYTE, off + 15) - '0');
+        int ss = (seg.get(BYTE, off + 17) - '0') *   10 + (seg.get(BYTE, off + 18) - '0');
         int ns = 0;
         int j = 19;
-        if (bb.get(off + j) == '.') {
+        if (seg.get(BYTE, off + j) == '.') {
             j++;
             for (; j < n; j++) {
-                ns = ns * 10 + (bb.get(off + j) - '0');
+                ns = ns * 10 + (seg.get(BYTE, off + j) - '0');
             }
         }
         return PackedLocalTime.of(hh, mi, ss, ns);
@@ -165,14 +169,11 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
 
     @Override
     public String getString(int i) {
-        int off = propertyOffsets[i - 1];
+        long off = propertyOffsets[i - 1];
         if (off == 0) {
             return null;
         }
-        int n = bb.getInt(off);
-        byte[] buf = new byte[n];
-        bb.get(off + 4, buf, 0, n);
-        return new String(buf, 0, n, StandardCharsets.UTF_8);
+        return FlatBuffers.string(seg, off);
     }
 
     @Override
@@ -182,27 +183,27 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
 
     @Override
     public LocalDateTime getLocalDateTime(int i) {
-        int off = propertyOffsets[i - 1];
+        long off = propertyOffsets[i - 1];
         if (off == 0) {
             return null;
         }
-        int n = bb.getInt(off);
-        return parseLocalDateTime(bb, n, off + 4);
+        int n = seg.get(FlatBuffers.INT, off);
+        return parseLocalDateTime(seg, n, off + 4);
     }
 
-    private static LocalDateTime parseLocalDateTime(ByteBuffer bb, int n, int off) {
-        int yy = (bb.get(off +  0) - '0') * 1000 + (bb.get(off +  1) - '0') * 100 + (bb.get(off + 2) - '0') * 10 + (bb.get(off + 3) - '0');
-        int mo = (bb.get(off +  5) - '0') *   10 + (bb.get(off +  6) - '0');
-        int dd = (bb.get(off +  8) - '0') *   10 + (bb.get(off +  9) - '0');
-        int hh = (bb.get(off + 11) - '0') *   10 + (bb.get(off + 12) - '0');
-        int mi = (bb.get(off + 14) - '0') *   10 + (bb.get(off + 15) - '0');
-        int ss = (bb.get(off + 17) - '0') *   10 + (bb.get(off + 18) - '0');
+    private static LocalDateTime parseLocalDateTime(MemorySegment seg, int n, long off) {
+        int yy = (seg.get(BYTE, off +  0) - '0') * 1000 + (seg.get(BYTE, off +  1) - '0') * 100 + (seg.get(BYTE, off + 2) - '0') * 10 + (seg.get(BYTE, off + 3) - '0');
+        int mo = (seg.get(BYTE, off +  5) - '0') *   10 + (seg.get(BYTE, off +  6) - '0');
+        int dd = (seg.get(BYTE, off +  8) - '0') *   10 + (seg.get(BYTE, off +  9) - '0');
+        int hh = (seg.get(BYTE, off + 11) - '0') *   10 + (seg.get(BYTE, off + 12) - '0');
+        int mi = (seg.get(BYTE, off + 14) - '0') *   10 + (seg.get(BYTE, off + 15) - '0');
+        int ss = (seg.get(BYTE, off + 17) - '0') *   10 + (seg.get(BYTE, off + 18) - '0');
         int ns = 0;
         int i = 19;
-        if (bb.get(off + i) == '.') {
+        if (seg.get(BYTE, off + i) == '.') {
             i++;
             for (; i < n; i++) {
-                ns = ns * 10 + (bb.get(off + i) - '0');
+                ns = ns * 10 + (seg.get(BYTE, off + i) - '0');
             }
         }
         return LocalDateTime.of(yy, mo, dd, hh, mi, ss, ns);
@@ -262,7 +263,7 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         }
     }
     
-    private static int byteLength(final byte columnType, final ByteBuffer bb, int pos) {
+    private static int byteLength(final byte columnType, final MemorySegment seg, long pos) {
         switch (columnType) {
         case ColumnType.Bool:
             return 1;
@@ -274,7 +275,7 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
             return 8;
         case ColumnType.DateTime:
         case ColumnType.String:
-            return 4 + bb.getInt(pos);
+            return 4 + seg.get(FlatBuffers.INT, pos);
         default:
             throw new IllegalArgumentException(columnType + " not yet supported");
         }

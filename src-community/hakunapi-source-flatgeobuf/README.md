@@ -6,6 +6,21 @@ file system (memory-mapped) or over HTTP with Range requests. The collection sch
 (columns, geometry type, SRID) is read from the file header, and bbox queries use the
 file's packed Hilbert R-tree index.
 
+The FlatGeobuf format is read by the module itself, following the schemas in
+[flatgeobuf/src/fbs](https://github.com/flatgeobuf/flatgeobuf/tree/master/src/fbs),
+without a FlatGeobuf or flatbuffers library.
+
+## Requirements
+
+- **Java 22 or later.** Local files are mapped with the Foreign Function & Memory
+  API (`Arena`, `MemorySegment`), which is final in Java 22. The Hakunapi build
+  compiles this module only on JDK 22+ (the `flatgeobuf` profile in
+  `src-community/pom.xml`); a build on Java 21 skips it.
+- **Optional:** `--add-modules jdk.incubator.vector` in the JVM options lets bbox
+  queries test index nodes with the incubating Vector API. Without it the same
+  test runs as scalar code, so nothing else changes. With it the JVM prints
+  `WARNING: Using incubator modules: jdk.incubator.vector` at startup.
+
 ## Usage
 
 The source is selected by class name with `db.classes`:
