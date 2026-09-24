@@ -47,8 +47,11 @@ All other columns in the file are exposed as properties, see the limits below.
 - A relative path is resolved against the directory of the service's `.properties`
   file.
 
-Pages fetched over HTTP can be kept in a shared in-memory cache. It is disabled by
-default and enabled with a service-level key:
+Pages fetched over HTTP are kept in a shared in-memory cache, enabled with a
+service-level key. The cache is disabled by default, but reading over HTTP without
+it is not practical: every value read from the file (each index node, each feature
+offset) then fetches its 1 MB page again. Always set it when any collection is
+read over HTTP:
 
 ```
 http.pageCache.maxSizeMB=256
