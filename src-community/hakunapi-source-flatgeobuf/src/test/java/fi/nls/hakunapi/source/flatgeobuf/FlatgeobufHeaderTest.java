@@ -8,7 +8,7 @@ public class FlatgeobufHeaderTest {
 
     @Test
     public void testReadCountries() throws Exception {
-        // Expected values from ogrinfo -so and ~/data/fgb/fgbheader.py
+        // Expected values from ogrinfo -so countries.fgb
         try (LargeFileMmap file = new LargeFileMmap(FlatgeobufTestUtil.getTestFile("countries.fgb"))) {
             FlatgeobufHeader header = FlatgeobufHeader.read(file);
             assertEquals("countries", header.name());

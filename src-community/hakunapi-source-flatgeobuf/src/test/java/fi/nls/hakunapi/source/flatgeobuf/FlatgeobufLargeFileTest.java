@@ -14,8 +14,10 @@ import fi.nls.hakunapi.core.projection.NOPProjectionTransformer;
 
 /**
  * Reads past 2 GB and 4 GB file offsets. The file is far too large to commit, so the
- * test runs only where it exists: suo.fgb (8.6 GB) built from the MTK GeoPackage,
- * see ~/data/fgb/README.md. Directory overridable with -Dfgb.testdata.dir.
+ * test runs only where it exists: suo.fgb (8.6 GB, 1 421 671 features), the suo layer
+ * of the NLS MTK topographic database GeoPackage, built with
+ * ogr2ogr -f FlatGeobuf -dim XY -nlt POLYGON -lco SPATIAL_INDEX=YES suo.fgb mtkmaasto.gpkg suo
+ * Looked up in ~/data/fgb, overridable with -Dfgb.testdata.dir.
  */
 public class FlatgeobufLargeFileTest {
 

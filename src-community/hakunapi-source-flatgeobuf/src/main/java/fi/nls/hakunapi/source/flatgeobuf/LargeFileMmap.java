@@ -8,11 +8,16 @@ import java.nio.channels.FileChannel.MapMode;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * The whole file mapped as one segment, 64-bit offsets. The shared arena lets
  * concurrent requests read it; a read after close() fails with IllegalStateException.
  */
 public class LargeFileMmap implements LargeFile {
+
+    private static final Logger LOG = LoggerFactory.getLogger(LargeFileMmap.class);
 
     private final Arena arena;
     private final MemorySegment segment;
@@ -54,9 +59,15 @@ public class LargeFileMmap implements LargeFile {
     @Override
     public synchronized void close() {
         // Arena.close() throws on a second call
-        if (!closed) {
-            closed = true;
+        if (closed) {
+            return;
+        }
+        try {
             arena.close();
+            closed = true;
+        } catch (IllegalStateException e) {
+            // Older JDKs refuse to close a shared arena while another thread is accessing it
+            LOG.warn("Failed to unmap FlatGeobuf file, still in use", e);
         }
     }
 

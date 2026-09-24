@@ -219,6 +219,9 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         if (i != 0) {
             throw new IllegalArgumentException();
         }
+        if (geometry == 0) {
+            return null;
+        }
         if (transform != null) {
             org.locationtech.jts.geom.Geometry g = fg.toJTSGeometry();
             g.apply(transform);
