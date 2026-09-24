@@ -35,6 +35,7 @@
 			</activation>
 			<modules>
 				<module>hakunapi-bytes</module>
+				<module>hakunapi-source-flatgeobuf</module>
 			</modules>
 		</profile>
 	</profiles>

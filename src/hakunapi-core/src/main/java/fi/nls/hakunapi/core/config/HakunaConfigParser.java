@@ -42,7 +42,6 @@ import fi.nls.hakunapi.core.PaginationStrategyHybrid;
 import fi.nls.hakunapi.core.PaginationStrategyOffset;
 import fi.nls.hakunapi.core.SimpleFeatureType;
 import fi.nls.hakunapi.core.SimpleSource;
-import fi.nls.hakunapi.core.cache.HttpPageCache;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.i18n.LocalizableKeys;
 import fi.nls.hakunapi.core.i18n.Localization;
@@ -105,7 +104,6 @@ public class HakunaConfigParser {
 
     public HakunaConfigParser(Properties cfg) {
         this.cfg = HakunapiPlaceholder.replacePlaceholders(cfg);
-        HttpPageCache.init(cfg);
     }
 
     public Info readInfo() {

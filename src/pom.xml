@@ -24,6 +24,5 @@
         <module>hakunapi-telemetry</module>
 		<module>hakunapi-source-gpkg</module>
 		<module>hakunapi-crs-properties</module>
-		<module>hakunapi-source-flatgeobuf</module>
 	</modules>
 </project>
