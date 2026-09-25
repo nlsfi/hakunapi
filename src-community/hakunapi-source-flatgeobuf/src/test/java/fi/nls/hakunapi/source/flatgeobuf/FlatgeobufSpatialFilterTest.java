@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,7 +20,9 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.io.WKTReader;
 
+import fi.nls.hakunapi.bytes.ByteReader;
 import fi.nls.hakunapi.bytes.ByteSource;
+import fi.nls.hakunapi.bytes.ByteWindow;
 import fi.nls.hakunapi.bytes.PreadFile;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.filter.Filter;
@@ -93,14 +96,15 @@ public class FlatgeobufSpatialFilterTest {
         FlatgeobufFeatureValueProvider provider = new FlatgeobufFeatureValueProvider(
                 fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), 4326, NOPProjectionTransformer.INSTANCE);
         int idColumn = 1 + indexOfId();
-        MutableLong pos = new MutableLong();
-        try (FlatgeobufReader reader = new FlatgeobufReader(file, 4096)) {
+        try (ByteReader reader = file.open(); Arena arena = Arena.ofConfined()) {
+            ByteWindow w = new ByteWindow(reader, arena, 4096, 4096);
             for (long off = fgb.featuresOffset; off < fgb.fileSize;) {
-                MemorySegment seg = reader.feature(off, pos);
-                provider.setFeature(seg, pos.v);
+                long pos = fgb.feature(w, off, 0L);
+                MemorySegment seg = w.segment();
+                provider.setFeature(seg, pos);
                 ids.add(provider.getString(idColumn));
                 geometries.add(provider.getStorageGeometry().toJTSGeometry());
-                off += 4 + seg.get(FlatBuffers.INT, pos.v - 4);
+                off += 4 + seg.get(FlatBuffers.INT, pos - 4);
             }
         }
     }

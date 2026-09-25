@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.Arrays;
@@ -13,6 +14,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.ByteReader;
 import fi.nls.hakunapi.bytes.MappedFile;
 import fi.nls.hakunapi.bytes.PreadFile;
 
@@ -93,9 +95,10 @@ public class FlatgeobufIndexSearchTest {
         Envelope query = new Envelope(-170, 170, -80, 80);
         long[] all = search(fgb, query, 1024);
         for (long skip : new long[] { 1, 3, 16, 1000 }) {
-            try (FlatgeobufReader reader = new FlatgeobufReader(fgb.source, 0)) {
-            FlatgeobufIndexSearch search = fgb.search(reader, query);
+            try (ByteReader reader = fgb.source.open(); Arena arena = Arena.ofConfined()) {
+            FlatgeobufIndexSearch search = fgb.search(reader, arena, query);
             long[] buf = new long[4];
+            long[] ends = new long[4];
             long[] rest = new long[all.length];
             int k = 0;
             long toSkip = skip;
@@ -108,7 +111,7 @@ public class FlatgeobufIndexSearchTest {
                 }
                 toSkip -= s;
                 skipped += s;
-                int n = search.fill(buf, buf.length, toSkip > 0);
+                int n = search.fill(buf, ends, buf.length, toSkip > 0);
                 if (n == 0) {
                     if (search.isDone()) {
                         break;
@@ -144,23 +147,30 @@ public class FlatgeobufIndexSearchTest {
         // South Atlantic, no country's bbox reaches it
         Envelope query = new Envelope(-25, -20, -50, -45);
         assertEquals(0, scanLeaves(query).length);
-        try (FlatgeobufReader reader = new FlatgeobufReader(fgb.source, 0)) {
-            FlatgeobufIndexSearch search = fgb.search(reader, query);
+        try (ByteReader reader = fgb.source.open(); Arena arena = Arena.ofConfined()) {
+            FlatgeobufIndexSearch search = fgb.search(reader, arena, query);
             long[] buf = new long[8];
-            assertEquals(0, search.fill(buf, buf.length, false));
+            assertEquals(0, search.fill(buf, new long[8], buf.length, false));
             assertTrue(search.isDone());
         }
     }
 
     private static long[] search(Flatgeobuf fgb, Envelope query, int n) throws Exception {
-        try (FlatgeobufReader reader = new FlatgeobufReader(fgb.source, 0)) {
-            FlatgeobufIndexSearch search = fgb.search(reader, query);
+        MemorySegment file = mapped.open().fetch(0L, 0);
+        try (ByteReader reader = fgb.source.open(); Arena arena = Arena.ofConfined()) {
+            FlatgeobufIndexSearch search = fgb.search(reader, arena, query);
             long[] buf = new long[n];
+            long[] ends = new long[n];
             long[] hits = new long[(int) fgb.meta.featuresCount()];
             int k = 0;
-            for (int m; (m = search.fill(buf, n, false)) > 0;) {
+            for (int m; (m = search.fill(buf, ends, n, false)) > 0;) {
                 System.arraycopy(buf, 0, hits, k, m);
                 k += m;
+                // Each feature ends where its size prefix says
+                for (int i = 0; i < m; i++) {
+                    long start = buf[i] & ~FlatgeobufIndexSearch.CONTAINED;
+                    assertEquals(start + 4 + file.get(FlatBuffers.INT, start), ends[i]);
+                }
             }
             assertTrue(search.isDone());
             return Arrays.copyOf(hits, k);

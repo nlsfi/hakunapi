@@ -14,6 +14,7 @@ import java.util.Properties;
 
 import org.junit.Test;
 
+import fi.nls.hakunapi.bytes.ByteReader;
 import fi.nls.hakunapi.core.SimpleFeatureType;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
 
@@ -200,8 +201,8 @@ public class FlatgeobufSourceTest {
     }
 
     private static boolean isMapped(SimpleFeatureType ft) throws Exception {
-        try (FlatgeobufReader reader = new FlatgeobufReader(((FlatgeobufFeatureType) ft).fgb.source, 0)) {
-            return reader.file() != null;
+        try (ByteReader reader = ((FlatgeobufFeatureType) ft).fgb.source.open()) {
+            return reader.fetch(0L, 0) != null;
         }
     }
 

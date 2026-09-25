@@ -2,7 +2,7 @@ package fi.nls.hakunapi.source.flatgeobuf;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.lang.foreign.MemorySegment;
+import java.lang.foreign.Arena;
 import java.util.NoSuchElementException;
 import java.util.function.Predicate;
 
@@ -10,10 +10,13 @@ import org.locationtech.jts.geom.Envelope;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import fi.nls.hakunapi.bytes.ByteReader;
+import fi.nls.hakunapi.bytes.ByteWindow;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.ValueProvider;
 import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.projection.ProjectionTransformer;
+import fi.nls.hakunapi.core.util.U;
 
 /**
  * Searches the index for a batch of hits, then reads their features, instead of
@@ -35,22 +38,29 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
     public static final int CAP = 512;
 
     /**
-     * Bytes read at a hit that is not in the window yet, see FlatgeobufReader
+     * Read-ahead of the feature window, see ByteWindow. Measured over HTTP: fewest
+     * requests for at most twice the bytes of the smallest window; with a larger
+     * maxRead the requests saved cost more bytes.
      */
-    public static final int WINDOW = 16 * 1024;
+    public static final int MIN_READ = 64 * 1024;
+    public static final int MAX_READ = 64 * 1024;
 
-    private final FlatgeobufReader reader;
+    private final Flatgeobuf fgb;
+    // The stream's buffers, freed by close(), so it must be read on the thread that created it
+    private final Arena arena;
+    private final ByteReader reader;
+    private final ByteWindow features;
     private final FlatgeobufIndexSearch search;
     private final Predicate<? super FlatgeobufFeatureValueProvider> filter;
     private final Predicate<? super FlatgeobufFeatureValueProvider> containedFilter;
     private final FlatgeobufFeatureValueProvider provider;
     private final ValueProviderFacade next;
-    private final MutableLong pos;
 
     protected final int cap;
     // offset + limit + 1 results: the writer takes one more than limit to decide the next link
     protected final long demand;
     protected final long[] featureOffsets;
+    protected final long[] featureEnds;
     protected int batchLen;
     protected int batchPos;
     protected int batchSize;
@@ -76,29 +86,39 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
             Predicate<? super FlatgeobufFeatureValueProvider> filter,
             Predicate<? super FlatgeobufFeatureValueProvider> containedFilter,
             int[] indexMap, int targetSrid, ProjectionTransformer proj, int cap) throws IOException {
+        this.fgb = fgb;
         this.filter = filter;
         this.containedFilter = containedFilter;
-        this.pos = new MutableLong();
         this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), targetSrid, proj);
         this.next = new ValueProviderFacade(provider, indexMap);
         this.cap = cap;
         this.demand = limit == LimitParam.UNLIMITED ? Long.MAX_VALUE : (long) offset + limit + 1;
         this.featureOffsets = new long[cap];
+        this.featureEnds = new long[cap];
         this.toSkip = offset;
         // Last, the buffers must be freed if anything after this fails
-        this.reader = new FlatgeobufReader(fgb.source, WINDOW);
+        this.arena = Arena.ofConfined();
+        ByteReader r = null;
         try {
-            this.search = fgb.search(reader, query);
+            r = fgb.source.open();
+            this.features = new ByteWindow(r, arena, MIN_READ, MAX_READ);
+            this.search = fgb.search(r, arena, query);
         } catch (IOException | RuntimeException e) {
-            reader.close();
+            U.closeSilent(r);
+            arena.close();
             throw e;
         }
+        this.reader = r;
     }
 
     @Override
     public void close() {
+        if (closed) {
+            return;
+        }
         closed = true;
         reader.close();
+        arena.close();
     }
 
     @Override
@@ -155,6 +175,7 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
                 close();
                 return false;
             }
+            long end = featureEnds[batchPos];
             long hit = featureOffsets[batchPos++];
             hits++;
             Predicate<? super FlatgeobufFeatureValueProvider> f = (hit & FlatgeobufIndexSearch.CONTAINED) != 0 ? containedFilter : filter;
@@ -164,8 +185,8 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
                 toSkip--;
                 continue;
             }
-            MemorySegment seg = reader.feature(hit & ~FlatgeobufIndexSearch.CONTAINED, pos);
-            provider.setFeature(seg, pos.v);
+            long p = fgb.feature(features, hit & ~FlatgeobufIndexSearch.CONTAINED, end);
+            provider.setFeature(features.segment(), p);
             if (f != null && !f.test(provider)) {
                 continue;
             }
@@ -191,7 +212,7 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
                 skipContained = toSkip > 0;
             }
             // Sized after skipping, so that it sees the demand that is left
-            batchLen = search.fill(featureOffsets, nextBatchSize(), skipContained);
+            batchLen = search.fill(featureOffsets, featureEnds, nextBatchSize(), skipContained);
             if (batchLen > 0) {
                 batches++;
                 return true;

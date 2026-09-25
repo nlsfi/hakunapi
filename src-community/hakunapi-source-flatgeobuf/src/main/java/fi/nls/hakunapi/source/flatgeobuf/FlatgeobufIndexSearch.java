@@ -1,10 +1,13 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
 import java.io.IOException;
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.ByteReader;
+import fi.nls.hakunapi.bytes.ByteWindow;
 import fi.nls.hakunapi.source.flatgeobuf.FlatgeobufGeometryIndex.NodeFilter;
 
 /**
@@ -13,17 +16,17 @@ import fi.nls.hakunapi.source.flatgeobuf.FlatgeobufGeometryIndex.NodeFilter;
  * batches that alternate with reading the features.
  *
  * The walk is a forward depth-first search, so hits come in leaf order, which is
- * the order of the features in the file.
+ * the order of the features in the file. A feature ends where the next leaf's
+ * begins, so each hit comes with its end.
  *
  * A node whose bbox is inside the query covers a contiguous range of leaves.
  * That range is emitted without testing its nodes, and can be skipped without
  * reading them at all, see skipContained().
  *
- * Unless the file is mapped or the index is in memory, nodes are read into a
- * window per level. The walk
- * visits each level's nodes in ascending order, so one read of a window serves the
- * frames after it too. Only the deepest frame is walked and the levels below it
- * have none, so contain() can use their windows.
+ * Nodes are read through a window per level (in place when the file is mapped or
+ * the index is in memory). The walk visits each level's nodes in ascending order,
+ * so one read of a window serves the frames after it too. Only the deepest frame
+ * is walked and the levels below it have none, so contain() can use their windows.
  */
 public class FlatgeobufIndexSearch {
 
@@ -34,36 +37,31 @@ public class FlatgeobufIndexSearch {
     public static final long CONTAINED = Long.MIN_VALUE;
 
     /**
-     * Bytes read at a time per level on the copy path
+     * Read-ahead of a level's window, see ByteWindow, capped at the level's size.
+     * Measured over HTTP: fewest requests for at most twice the bytes of the
+     * smallest window.
      */
-    public static final int WINDOW = 16 * 1024;
+    public static final int MIN_READ = 64 * 1024;
+    public static final int MAX_READ = 64 * 1024;
 
     private static final int NODE_ITEM_LEN = FlatgeobufGeometryIndex.NODE_ITEM_LEN;
     private static final int NODE_OFFSET = 32;
 
-    private final FlatgeobufReader reader;
-    private final long indexStart;
+    private final long nodesStart;
     private final int nodeSize;
     private final long featuresStart;
+    private final long featuresEnd;
     private final int[] levelBounds;
     private final NodeFilter filter;
-    // nodes holds the whole index, from nodesStart: the mapped file or the copy in memory
-    private final boolean inPlace;
-    private final long nodesStart;
-    // In place, or else one window per level
-    private final MemorySegment nodes;
-    // Copy path: level's window holds windowItems[level] items from windowOffset[level]
-    // in nodes, currently the items [windowPos, windowEnd)
-    private final int[] windowItems;
-    private final long[] windowOffset;
-    private final int[] windowPos;
-    private final int[] windowEnd;
+    private final ByteWindow[] windows;
 
     // One frame per level: the nodes [framePos, frameEnd) of one parent at frameLevel
     private final int[] framePos;
     private final int[] frameEnd;
     private final int[] frameLevel;
-    // Position in nodes of the item at index 0, so item pos is at frameBase + pos * NODE_ITEM_LEN
+    // The frame's segment, and the position in it of the level's item 0, so item pos
+    // is at frameBase + pos * NODE_ITEM_LEN
+    private final MemorySegment[] frameNodes;
     private final long[] frameBase;
     private int depth;
 
@@ -72,62 +70,54 @@ public class FlatgeobufIndexSearch {
     private int leafEnd;
 
     /**
-     * @param index the index in memory, or null to read it through reader
+     * @param reader reads the index, item 0 at nodesStart
+     * @param arena the windows' buffers are allocated from it
+     * @param featuresEnd where the last feature ends
      */
-    public FlatgeobufIndexSearch(FlatgeobufReader reader, FlatgeobufMemoryIndex index, long indexStart, int numItems, int nodeSize, long featuresStart, Envelope rect) throws IOException {
-        this.reader = reader;
-        this.indexStart = indexStart;
+    public FlatgeobufIndexSearch(ByteReader reader, Arena arena, long nodesStart, int numItems, int nodeSize,
+            long featuresStart, long featuresEnd, Envelope rect) throws IOException {
+        this.nodesStart = nodesStart;
         this.nodeSize = nodeSize;
         this.featuresStart = featuresStart;
+        this.featuresEnd = featuresEnd;
         this.levelBounds = FlatgeobufGeometryIndex.generateLevelBounds(numItems, nodeSize);
         this.filter = new NodeFilter(rect);
         int levels = levelBounds.length;
-        this.inPlace = index != null || reader.file() != null;
-        if (inPlace) {
-            this.nodes = index != null ? index.nodes : reader.file();
-            this.nodesStart = index != null ? 0L : indexStart;
-            this.windowItems = null;
-            this.windowOffset = null;
-            this.windowPos = null;
-            this.windowEnd = null;
-        } else {
-            // A frame must fit in a window; the levels near the root are smaller than one
-            this.windowItems = new int[levels];
-            this.windowOffset = new long[levels];
-            long bytes = 0;
-            for (int l = 0; l < levels; l++) {
-                int levelItems = levelBounds[l] - (l == levels - 1 ? 0 : levelBounds[l + 1]);
-                windowItems[l] = Math.min(levelItems, Math.max(nodeSize, WINDOW / NODE_ITEM_LEN));
-                windowOffset[l] = bytes;
-                bytes += (long) windowItems[l] * NODE_ITEM_LEN;
-            }
-            this.nodes = reader.allocate(bytes);
-            this.nodesStart = 0L;
-            this.windowPos = new int[levels];
-            this.windowEnd = new int[levels];
+        this.windows = new ByteWindow[levels];
+        for (int l = 0; l < levels; l++) {
+            long levelBytes = (long) (levelBounds[l] - (l == levels - 1 ? 0 : levelBounds[l + 1])) * NODE_ITEM_LEN;
+            int min = (int) Math.min(levelBytes, MIN_READ);
+            windows[l] = new ByteWindow(reader, arena, min, (int) Math.min(levelBytes, Math.max(min, MAX_READ)));
         }
         this.framePos = new int[levels];
         this.frameEnd = new int[levels];
         this.frameLevel = new int[levels];
+        this.frameNodes = new MemorySegment[levels];
         this.frameBase = new long[levels];
         push(0, levels - 1);
     }
 
     /**
-     * @param buf receives feature offsets, CONTAINED set on hits inside the query
+     * @param starts receives feature offsets, CONTAINED set on hits inside the query
+     * @param ends receives where each feature ends
      * @param n maximum number of hits to write
      * @param stopAtContained return as soon as the search is inside a contained
      *        range, so that the caller can skipContained() it
      * @return number of hits written, 0 when done or stopped at a contained range
      */
-    public int fill(long[] buf, int n, boolean stopAtContained) throws IOException {
+    public int fill(long[] starts, long[] ends, int n, boolean stopAtContained) throws IOException {
         int i = 0;
         while (i < n) {
             if (leafPos < leafEnd) {
                 if (stopAtContained) {
                     break;
                 }
-                buf[i++] = (featuresStart + childOffset(leafPos++, 0)) | CONTAINED;
+                int pos = leafPos++;
+                ByteWindow w = windows[0];
+                long item = w.get(nodesStart + (long) pos * NODE_ITEM_LEN, pos + 1 < levelBounds[0] ? 2 * NODE_ITEM_LEN : NODE_ITEM_LEN);
+                MemorySegment nodes = w.segment();
+                starts[i] = (featuresStart + nodes.get(FlatBuffers.LONG, item + NODE_OFFSET)) | CONTAINED;
+                ends[i++] = leafEnd(nodes, item, pos);
                 continue;
             }
             if (depth == 0) {
@@ -141,6 +131,7 @@ public class FlatgeobufIndexSearch {
             }
             framePos[d] = pos + 1;
             int level = frameLevel[d];
+            MemorySegment nodes = frameNodes[d];
             long item = frameBase[d] + (long) pos * NODE_ITEM_LEN;
             int test = filter.test(nodes, item);
             if (test == NodeFilter.DISJOINT) {
@@ -148,7 +139,8 @@ public class FlatgeobufIndexSearch {
             }
             long offset = nodes.get(FlatBuffers.LONG, item + NODE_OFFSET);
             if (level == 0) {
-                buf[i++] = test == NodeFilter.WITHIN ? (featuresStart + offset) | CONTAINED : featuresStart + offset;
+                starts[i] = test == NodeFilter.WITHIN ? (featuresStart + offset) | CONTAINED : featuresStart + offset;
+                ends[i++] = leafEnd(nodes, item, pos);
             } else if (test == NodeFilter.WITHIN) {
                 contain(pos, level);
             } else {
@@ -172,13 +164,28 @@ public class FlatgeobufIndexSearch {
         return depth == 0 && leafPos == leafEnd;
     }
 
+    /**
+     * A frame of leaves is read with the leaf after it, which gives the last one's end
+     */
     private void push(int pos, int level) throws IOException {
         int end = Math.min(pos + nodeSize, levelBounds[level]);
-        frameBase[depth] = base(level, pos, end);
+        int readEnd = level == 0 ? Math.min(end + 1, levelBounds[0]) : end;
+        ByteWindow w = windows[level];
+        long p = w.get(nodesStart + (long) pos * NODE_ITEM_LEN, (readEnd - pos) * NODE_ITEM_LEN);
+        frameNodes[depth] = w.segment();
+        frameBase[depth] = p - (long) pos * NODE_ITEM_LEN;
         framePos[depth] = pos;
         frameEnd[depth] = end;
         frameLevel[depth] = level;
         depth++;
+    }
+
+    /**
+     * Where the feature of leaf pos, at item in nodes, ends: at the next leaf's
+     * feature, which nodes holds too, or at the end of the features.
+     */
+    private long leafEnd(MemorySegment nodes, long item, int pos) {
+        return pos + 1 < levelBounds[0] ? featuresStart + nodes.get(FlatBuffers.LONG, item + NODE_ITEM_LEN + NODE_OFFSET) : featuresEnd;
     }
 
     /**
@@ -197,24 +204,9 @@ public class FlatgeobufIndexSearch {
     }
 
     private long childOffset(int pos, int level) throws IOException {
-        return nodes.get(FlatBuffers.LONG, base(level, pos, pos + 1) + (long) pos * NODE_ITEM_LEN + NODE_OFFSET);
-    }
-
-    /**
-     * Makes the items [pos, end) of level readable in nodes.
-     * @return position in nodes of item 0, so item pos is at base + pos * NODE_ITEM_LEN
-     */
-    private long base(int level, int pos, int end) throws IOException {
-        if (inPlace) {
-            return nodesStart;
-        }
-        if (pos < windowPos[level] || end > windowEnd[level]) {
-            int windowEnd = Math.min(pos + windowItems[level], levelBounds[level]);
-            reader.read(indexStart + (long) pos * NODE_ITEM_LEN, nodes, windowOffset[level], (windowEnd - pos) * NODE_ITEM_LEN);
-            this.windowPos[level] = pos;
-            this.windowEnd[level] = windowEnd;
-        }
-        return windowOffset[level] - (long) windowPos[level] * NODE_ITEM_LEN;
+        ByteWindow w = windows[level];
+        long p = w.get(nodesStart + (long) pos * NODE_ITEM_LEN + NODE_OFFSET, 8);
+        return w.segment().get(FlatBuffers.LONG, p);
     }
 
 }

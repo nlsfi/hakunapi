@@ -4,16 +4,18 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 
 import org.junit.Assume;
 import org.junit.Test;
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.ByteReader;
 import fi.nls.hakunapi.bytes.ByteSource;
 import fi.nls.hakunapi.bytes.ByteSources;
 import fi.nls.hakunapi.bytes.ByteSources.Mode;
-
+import fi.nls.hakunapi.bytes.ByteWindow;
 import fi.nls.hakunapi.core.ValueProvider;
 import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.projection.NOPProjectionTransformer;
@@ -43,7 +45,8 @@ public class FlatgeobufLargeFileTest {
 
     private static void readPastFourGigabytes(File suo, Mode mode) throws Exception {
         try (ByteSource file = ByteSources.open(suo.getPath(), 0, mode);
-                FlatgeobufReader reader = new FlatgeobufReader(file, 4096)) {
+                ByteReader reader = file.open();
+                Arena arena = Arena.ofConfined()) {
             Flatgeobuf fgb = new Flatgeobuf(file);
             assertTrue(fgb.fileSize > 2 * FOUR_GB);
             assertEquals(1_421_671L, fgb.meta.featuresCount());
@@ -52,24 +55,32 @@ public class FlatgeobufLargeFileTest {
 
             // Every feature through the index, the one furthest into the file is the last one
             long last = 0;
-            FlatgeobufIndexSearch search = fgb.search(reader, fgb.meta.envelope());
+            long lastEnd = 0;
+            FlatgeobufIndexSearch search = fgb.search(reader, arena, fgb.meta.envelope());
             long[] buf = new long[1024];
-            for (int n; (n = search.fill(buf, buf.length, false)) > 0;) {
+            long[] ends = new long[1024];
+            for (int n; (n = search.fill(buf, ends, buf.length, false)) > 0;) {
                 for (int i = 0; i < n; i++) {
-                    last = Math.max(last, buf[i] & ~FlatgeobufIndexSearch.CONTAINED);
+                    long start = buf[i] & ~FlatgeobufIndexSearch.CONTAINED;
+                    if (start > last) {
+                        last = start;
+                        lastEnd = ends[i];
+                    }
                 }
             }
             assertTrue(last > 2 * FOUR_GB);
+            assertEquals(fgb.fileSize, lastEnd);
             // ... and its size prefix must end it exactly at EOF
-            MutableLong pos = new MutableLong();
-            MemorySegment seg = reader.feature(last, pos);
-            assertEquals(fgb.fileSize, last + 4 + Integer.toUnsignedLong(seg.get(FlatBuffers.INT, pos.v - 4)));
+            ByteWindow w = new ByteWindow(reader, arena, 4096, 4096);
+            long pos = fgb.feature(w, last, 0L);
+            MemorySegment seg = w.segment();
+            assertEquals(fgb.fileSize, last + 4 + Integer.toUnsignedLong(seg.get(FlatBuffers.INT, pos - 4)));
 
             // Read it through the value provider and find it again with its own bbox
             int[] indexMap = { 0 };
             FlatgeobufFeatureValueProvider provider = new FlatgeobufFeatureValueProvider(
                     fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), 3067, NOPProjectionTransformer.INSTANCE);
-            provider.setFeature(seg, pos.v);
+            provider.setFeature(seg, pos);
             Envelope lastEnvelope = provider.getHakunaGeometry(0).toJTSGeometry().getEnvelopeInternal();
             assertTrue(fgb.meta.envelope().contains(lastEnvelope));
 
@@ -94,16 +105,18 @@ public class FlatgeobufLargeFileTest {
         Assume.assumeTrue(rakennus.isFile());
 
         try (ByteSource file = ByteSources.open(rakennus.getPath(), 0, Mode.PREAD);
-                FlatgeobufReader reader = new FlatgeobufReader(file, 0)) {
+                ByteReader reader = file.open();
+                Arena arena = Arena.ofConfined()) {
             Flatgeobuf fgb = new Flatgeobuf(file);
             // 100 km square around Helsinki, pinned from the one-hit-at-a-time search (6271716)
-            FlatgeobufIndexSearch search = fgb.search(reader, new Envelope(335000, 435000, 6622000, 6722000));
+            FlatgeobufIndexSearch search = fgb.search(reader, arena, new Envelope(335000, 435000, 6622000, 6722000));
             long[] buf = new long[1000];
+            long[] ends = new long[1000];
             long count = 0;
             long sum = 0;
             long xor = 0;
             long prev = -1;
-            for (int n; (n = search.fill(buf, buf.length, false)) > 0;) {
+            for (int n; (n = search.fill(buf, ends, buf.length, false)) > 0;) {
                 for (int i = 0; i < n; i++) {
                     long off = buf[i] & ~FlatgeobufIndexSearch.CONTAINED;
                     // Leaf order is file order

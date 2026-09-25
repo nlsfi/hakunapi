@@ -1,10 +1,13 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
 import java.io.IOException;
+import java.lang.foreign.Arena;
 
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.ByteReader;
 import fi.nls.hakunapi.bytes.ByteSource;
+import fi.nls.hakunapi.bytes.ByteWindow;
 
 public class Flatgeobuf implements AutoCloseable {
 
@@ -33,8 +36,36 @@ public class Flatgeobuf implements AutoCloseable {
         this.index = indexSource != null ? new FlatgeobufMemoryIndex(indexSource, meta.offset(), geometryIndexSize) : null;
     }
 
-    public FlatgeobufIndexSearch search(FlatgeobufReader reader, Envelope e) throws IOException {
-        return new FlatgeobufIndexSearch(reader, index, meta.offset(), (int) meta.featuresCount(), meta.indexNodeSize(), featuresOffset, e);
+    /**
+     * @param reader the stream's, read unless the index is in memory
+     * @param arena the search's buffers are allocated from it
+     */
+    public FlatgeobufIndexSearch search(ByteReader reader, Arena arena, Envelope e) throws IOException {
+        return index != null
+                ? new FlatgeobufIndexSearch(index.reader, arena, 0L, (int) meta.featuresCount(), meta.indexNodeSize(), featuresOffset, fileSize, e)
+                : new FlatgeobufIndexSearch(reader, arena, meta.offset(), (int) meta.featuresCount(), meta.indexNodeSize(), featuresOffset, fileSize, e);
+    }
+
+    /**
+     * Makes the feature whose size prefix is at off readable in w.segment().
+     * @param end where the feature ends, from the index, or 0 when not known: then
+     *        its size prefix is read first
+     * @return the position of its Feature buffer (after the prefix) in w.segment()
+     */
+    public long feature(ByteWindow w, long off, long end) throws IOException {
+        long len = end - off;
+        if (len < 4 || len > Integer.MAX_VALUE) {
+            len = 4;
+        }
+        long p = w.get(off, (int) len);
+        int size = w.segment().get(FlatBuffers.INT, p);
+        if (size < 0 || size > Integer.MAX_VALUE - 4 || off + 4 + size > fileSize) {
+            throw new IOException("Invalid feature size " + size + " at " + off);
+        }
+        if (4 + size > len) {
+            p = w.get(off, 4 + size);
+        }
+        return p + 4;
     }
 
     /**

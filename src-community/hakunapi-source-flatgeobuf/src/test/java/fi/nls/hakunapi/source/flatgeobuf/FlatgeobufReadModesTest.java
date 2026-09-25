@@ -2,12 +2,11 @@ package fi.nls.hakunapi.source.flatgeobuf;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.file.Files;
@@ -22,6 +21,7 @@ import fi.nls.hakunapi.bytes.ByteReader;
 import fi.nls.hakunapi.bytes.ByteSource;
 import fi.nls.hakunapi.bytes.ByteSources;
 import fi.nls.hakunapi.bytes.ByteSources.Mode;
+import fi.nls.hakunapi.bytes.ByteWindow;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.ValueProvider;
 import fi.nls.hakunapi.core.param.LimitParam;
@@ -30,8 +30,9 @@ import fi.nls.hakunapi.core.projection.NOPProjectionTransformer;
 /**
  * Every way of reading the file gives the same features: in place (mmap, memory)
  * and copied (pread, HTTP with and without the block cache, SOZip with 4 KiB
- * chunks, locally and over HTTP). countries.fgb has features larger than the
- * index stream's window, so the window also grows.
+ * chunks, locally and over HTTP, with and without the cache, and inflated into
+ * memory). countries.fgb has features larger than the index stream's window, so
+ * the window also grows.
  */
 public class FlatgeobufReadModesTest {
 
@@ -65,9 +66,11 @@ public class FlatgeobufReadModesTest {
                     "/vsizip/" + zip + "/countries.fgb",
                     "/vsizip/" + zip,
                     "/vsizip/{/vsicurl/" + zipServer.getURL() + "}/countries.fgb",
+                    "/vsizip/{/vsicurl/" + zipServer.getURL() + "}/countries.fgb",
+                    "/vsizip/" + zip,
             };
-            long[] cacheBytes = { 0, 0, 0, 1 << 20, 1 << 20, 0, 1 << 20 };
-            Mode[] modes = { Mode.PREAD, Mode.MEMORY, Mode.PREAD, Mode.PREAD, Mode.PREAD, Mode.PREAD, Mode.PREAD };
+            long[] cacheBytes = { 0, 0, 0, 1 << 20, 1 << 20, 0, 1 << 20, 0, 0 };
+            Mode[] modes = { Mode.PREAD, Mode.MEMORY, Mode.PREAD, Mode.PREAD, Mode.PREAD, Mode.PREAD, Mode.PREAD, Mode.PREAD, Mode.MEMORY };
             for (int i = 0; i < locations.length; i++) {
                 try (ByteSource src = ByteSources.open(locations[i], cacheBytes[i], modes[i])) {
                     assertEquals(locations[i] + " " + modes[i], expected, readAll(src, false));
@@ -82,15 +85,13 @@ public class FlatgeobufReadModesTest {
         try (ByteSource mapped = ByteSources.open(FlatgeobufTestUtil.getTestFile("countries.fgb").toString(), 0, Mode.MMAP);
                 ByteSource pread = ByteSources.open(FlatgeobufTestUtil.getTestFile("countries.fgb").toString(), 0, Mode.PREAD)) {
             Flatgeobuf fgb = new Flatgeobuf(pread);
-            List<byte[]> expected;
-            try (FlatgeobufReader reader = new FlatgeobufReader(mapped, 0)) {
-                expected = features(reader, fgb);
-            }
-            // One feature per read, a window that ends inside a size prefix, many features per read
-            for (int window : new int[] { 1, 6, 4096, 1 << 20 }) {
-                try (FlatgeobufReader reader = new FlatgeobufReader(pread, window)) {
-                    assertNull(reader.file());
-                    List<byte[]> actual = features(reader, fgb);
+            List<byte[]> expected = features(mapped, fgb, 1, 1, false);
+            // One feature per read, a window that ends inside a size prefix, many features
+            // per read, and read-ahead that grows; with the size prefix read first, and
+            // with the end known
+            for (int[] window : new int[][] { { 1, 1 }, { 6, 6 }, { 4096, 4096 }, { 1 << 20, 1 << 20 }, { 100, 1 << 16 } }) {
+                for (boolean endKnown : new boolean[] { false, true }) {
+                    List<byte[]> actual = features(pread, fgb, window[0], window[1], endKnown);
                     assertEquals(expected.size(), actual.size());
                     for (int i = 0; i < expected.size(); i++) {
                         assertArrayEquals(expected.get(i), actual.get(i));
@@ -103,21 +104,24 @@ public class FlatgeobufReadModesTest {
     @Test
     public void testInvalidFeatureSize() throws Exception {
         try (ByteSource pread = ByteSources.open(FlatgeobufTestUtil.getTestFile("countries.fgb").toString(), 0, Mode.PREAD);
-                FlatgeobufReader reader = new FlatgeobufReader(pread, 4096)) {
+                ByteReader reader = pread.open();
+                Arena arena = Arena.ofConfined()) {
+            Flatgeobuf fgb = new Flatgeobuf(pread);
+            ByteWindow w = new ByteWindow(reader, arena, 4096, 4096);
             // The first magic bytes read as a size far past the end of the file
-            assertThrows(IOException.class, () -> reader.feature(0L, new MutableLong()));
+            assertThrows(IOException.class, () -> fgb.feature(w, 0L, 0L));
         }
     }
 
     @Test
-    public void testMappedHasNoBuffers() throws Exception {
+    public void testMappedIsReadInPlace() throws Exception {
         try (ByteSource mapped = ByteSources.open(FlatgeobufTestUtil.getTestFile("countries.fgb").toString(), 0, Mode.MMAP);
-                FlatgeobufReader reader = new FlatgeobufReader(mapped, 4096)) {
-            assertNotNull(reader.file());
-            MutableLong pos = new MutableLong();
+                ByteReader reader = mapped.open()) {
             Flatgeobuf fgb = new Flatgeobuf(mapped);
-            assertEquals(reader.file(), reader.feature(fgb.featuresOffset, pos));
-            assertEquals(fgb.featuresOffset + 4, pos.v);
+            // No arena, nothing is allocated
+            ByteWindow w = new ByteWindow(reader, null, 4096, 4096);
+            assertEquals(fgb.featuresOffset + 4, fgb.feature(w, fgb.featuresOffset, 0L));
+            assertEquals(reader.fetch(0L, 0), w.segment());
         }
     }
 
@@ -175,20 +179,31 @@ public class FlatgeobufReadModesTest {
     /**
      * Each feature's bytes, size prefix included
      */
-    private static List<byte[]> features(FlatgeobufReader reader, Flatgeobuf fgb) throws IOException {
+    private static List<byte[]> features(ByteSource src, Flatgeobuf fgb, int minRead, int maxRead, boolean endKnown) throws IOException {
         List<byte[]> features = new ArrayList<>();
-        MutableLong pos = new MutableLong();
-        for (long off = fgb.featuresOffset; off < fgb.fileSize;) {
-            MemorySegment seg = reader.feature(off, pos);
-            int len = seg.get(FlatBuffers.INT, pos.v - 4);
-            features.add(seg.asSlice(pos.v - 4, 4 + len).toArray(ValueLayout.JAVA_BYTE));
-            off += 4 + len;
+        try (ByteReader reader = src.open(); Arena arena = Arena.ofConfined()) {
+            ByteWindow w = new ByteWindow(reader, arena, minRead, maxRead);
+            for (long off = fgb.featuresOffset; off < fgb.fileSize;) {
+                long end = 0L;
+                if (endKnown) {
+                    // As the index gives it, found without the window
+                    byte[] prefix = new byte[4];
+                    reader.read(off, prefix, 0, 4);
+                    end = off + 4 + MemorySegment.ofArray(prefix).get(FlatBuffers.INT, 0);
+                }
+                long pos = fgb.feature(w, off, end);
+                MemorySegment seg = w.segment();
+                int len = seg.get(FlatBuffers.INT, pos - 4);
+                features.add(seg.asSlice(pos - 4, 4 + len).toArray(ValueLayout.JAVA_BYTE));
+                off += 4 + len;
+            }
         }
         return features;
     }
 
     /**
-     * Fails every read at or past failFrom
+     * Fails every read that starts at or past failFrom; the header and index reads
+     * read ahead past it
      */
     private static class FailingSource implements ByteSource {
 
@@ -211,7 +226,7 @@ public class FlatgeobufReadModesTest {
             return new ByteReader() {
                 @Override
                 public int read(long off, MemorySegment dst, long dstOff, int len) throws IOException {
-                    if (off + len > failFrom) {
+                    if (off >= failFrom) {
                         throw new IOException("Failing at " + off);
                     }
                     return r.read(off, dst, dstOff, len);

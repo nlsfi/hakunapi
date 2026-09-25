@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
 import java.io.IOException;
+import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.ArrayList;
@@ -8,7 +9,9 @@ import java.util.List;
 
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.ByteReader;
 import fi.nls.hakunapi.bytes.ByteSource;
+import fi.nls.hakunapi.bytes.ByteWindow;
 
 /**
  * The Header table fields of header.fbs this module uses, see
@@ -31,6 +34,7 @@ public record FlatgeobufHeader(
     private static final byte[] MAGIC = { 'f', 'g', 'b', 3 };
     // 8 magic bytes + uint32 header size
     private static final int PREAMBLE_LEN = 12;
+    private static final int HEADER_READ = 16 * 1024;
 
     // Header vtable slots
     private static final int NAME = 4;
@@ -52,34 +56,33 @@ public record FlatgeobufHeader(
     private static final int COLUMN_UNIQUE = 20;
 
     public static FlatgeobufHeader read(ByteSource src) throws IOException {
-        try (FlatgeobufReader reader = new FlatgeobufReader(src, 0)) {
-            return read(reader);
+        if (src.size() < PREAMBLE_LEN) {
+            throw new IOException("This is not a flatgeobuf!");
+        }
+        try (ByteReader reader = src.open(); Arena arena = Arena.ofConfined()) {
+            // Most headers are read with the preamble
+            ByteWindow w = new ByteWindow(reader, arena, HEADER_READ, HEADER_READ);
+            long p = w.get(0L, PREAMBLE_LEN);
+            MemorySegment seg = w.segment();
+            for (int i = 0; i < MAGIC.length; i++) {
+                if (seg.get(ValueLayout.JAVA_BYTE, p + i) != MAGIC[i]) {
+                    throw new IOException("This is not a flatgeobuf!");
+                }
+            }
+            long headerSize = Integer.toUnsignedLong(seg.get(FlatBuffers.INT, p + 8));
+            if (headerSize > Integer.MAX_VALUE - PREAMBLE_LEN || PREAMBLE_LEN + headerSize > src.size()) {
+                throw new IOException("Invalid header size " + headerSize);
+            }
+            p = w.get(0L, (int) (PREAMBLE_LEN + headerSize));
+            return read(w.segment(), p, headerSize);
         }
     }
 
-    private static FlatgeobufHeader read(FlatgeobufReader reader) throws IOException {
-        if (reader.size() < PREAMBLE_LEN) {
-            throw new IOException("This is not a flatgeobuf!");
-        }
-        MemorySegment seg = reader.file();
-        if (seg == null) {
-            seg = reader.allocate(PREAMBLE_LEN);
-            reader.read(0L, seg, 0L, PREAMBLE_LEN);
-        }
-        for (int i = 0; i < MAGIC.length; i++) {
-            if (seg.get(ValueLayout.JAVA_BYTE, i) != MAGIC[i]) {
-                throw new IOException("This is not a flatgeobuf!");
-            }
-        }
-        long headerSize = Integer.toUnsignedLong(seg.get(FlatBuffers.INT, 8));
-        if (headerSize > Integer.MAX_VALUE - PREAMBLE_LEN || PREAMBLE_LEN + headerSize > reader.size()) {
-            throw new IOException("Invalid header size " + headerSize);
-        }
-        if (reader.file() == null) {
-            seg = reader.allocate(PREAMBLE_LEN + headerSize);
-            reader.read(0L, seg, 0L, (int) (PREAMBLE_LEN + headerSize));
-        }
-        long header = FlatBuffers.root(seg, PREAMBLE_LEN);
+    /**
+     * The file's first bytes at start in seg
+     */
+    private static FlatgeobufHeader read(MemorySegment seg, long start, long headerSize) {
+        long header = FlatBuffers.root(seg, start + PREAMBLE_LEN);
 
         String name = FlatBuffers.stringField(seg, header, NAME);
         Envelope envelope = readEnvelope(seg, header);
