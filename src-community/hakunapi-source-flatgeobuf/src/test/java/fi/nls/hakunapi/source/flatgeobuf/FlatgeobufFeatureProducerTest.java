@@ -14,6 +14,7 @@ import org.locationtech.jts.geom.Envelope;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.geom.HakunaGeometryType;
+import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.projection.NOPProjectionTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionTransformerFactory;
@@ -167,7 +168,7 @@ public class FlatgeobufFeatureProducerTest {
         Envelope europeBbox = new Envelope(-10, 40, 35, 70);
 
         int count = 0;
-        try (FlatgeobufIndexedFeatureStream stream = new FlatgeobufIndexedFeatureStream(fgb, europeBbox, 0, vp -> true, new int[0],0,  NOPProjectionTransformer.INSTANCE)) {
+        try (FlatgeobufIndexedFeatureStream stream = new FlatgeobufIndexedFeatureStream(fgb, europeBbox, 0, LimitParam.UNLIMITED, null, null, new int[0], 0,  NOPProjectionTransformer.INSTANCE)) {
             while (stream.hasNext()) {
                 stream.next();
                 count++;
@@ -185,7 +186,7 @@ public class FlatgeobufFeatureProducerTest {
         Envelope smallBbox = new Envelope(24, 26, 60, 62); // Around Finland
 
         int count = 0;
-        try (FlatgeobufIndexedFeatureStream stream = new FlatgeobufIndexedFeatureStream(fgb, smallBbox, 0, vp -> true, new int[0],0,  NOPProjectionTransformer.INSTANCE)) {
+        try (FlatgeobufIndexedFeatureStream stream = new FlatgeobufIndexedFeatureStream(fgb, smallBbox, 0, LimitParam.UNLIMITED, null, null, new int[0], 0,  NOPProjectionTransformer.INSTANCE)) {
             while (stream.hasNext()) {
                 stream.next();
                 count++;

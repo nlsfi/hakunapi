@@ -25,6 +25,12 @@ public abstract class HakunaGeometryFgbBase implements HakunaGeometry {
         this.geometry = geometry;
     }
 
+    /**
+     * Does this geometry intersect the closed rectangle, as JTS intersects() would.
+     * Reads the coordinates straight from the segment.
+     */
+    public abstract boolean intersectsRectangle(double minX, double minY, double maxX, double maxY);
+
     @Override
     public byte[] toEWKB() {
         return new HakunaGeometryJTS(toJTSGeometry()).toEWKB();

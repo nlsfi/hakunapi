@@ -1,31 +1,31 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.BinaryOperator;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
-import org.locationtech.jts.geom.CoordinateSequenceFilter;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
 
 import fi.nls.hakunapi.core.FeatureProducer;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.QueryContext;
-import fi.nls.hakunapi.core.ValueProvider;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.filter.FilterOp;
 import fi.nls.hakunapi.core.filter.LikeFilter;
-import fi.nls.hakunapi.core.projection.JTSTransformer;
-import fi.nls.hakunapi.core.projection.ProjectionHelper;
+import fi.nls.hakunapi.core.param.LimitParam;
+import fi.nls.hakunapi.core.projection.NOPProjectionTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyGeometry;
 import fi.nls.hakunapi.core.request.GetFeatureCollection;
 import fi.nls.hakunapi.core.request.GetFeatureRequest;
 import fi.nls.hakunapi.core.util.EmptyFeatureStream;
+import fi.nls.hakunapi.source.flatgeobuf.geometry.HakunaGeometryFgbBase;
 
 public class FlatgeobufFeatureProducer implements FeatureProducer {
 
@@ -50,22 +50,21 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
 
         int[] indexMap = select(ft, col.getProperties(), ctx);
 
-        Optional<Filter> intersectsFilter = filters.stream().filter(f -> f.getOp() == FilterOp.INTERSECTS || f.getOp() == FilterOp.INTERSECTS_INDEX).findAny();
-        if (intersectsFilter.isPresent()) {
-            Filter f = intersectsFilter.get();
-            HakunaPropertyGeometry prop = (HakunaPropertyGeometry) f.getProp();
-            Geometry geom = ProjectionHelper.reprojectToStorageCRS(prop, (Geometry) f.getValue());
-            Envelope envelope = geom.getEnvelopeInternal();
-            filters.remove(f);
-            if (!envelope.contains(ft.fgb.meta.envelope())) {
-                // Use spatial index for bbox filtering
-                Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
-                return new FlatgeobufIndexedFeatureStream(ft.fgb, envelope, request.getOffset(), filterFn, indexMap, request.getSRID(), proj);
-            }
+        List<Filter> conjuncts = new ArrayList<>();
+        addConjuncts(filters, conjuncts);
+        Envelope query = getIndexQuery(conjuncts);
+        if (query != null && query.isNull()) {
+            // Spatial conjuncts with disjoint envelopes
+            return new EmptyFeatureStream();
+        }
+        if (useIndex(ft, query)) {
+            return new FlatgeobufIndexedFeatureStream(ft.fgb, query, request.getOffset(), request.getLimit(),
+                    and(ft, conjuncts, FlatgeobufFeatureProducer::isImpliedByHit),
+                    and(ft, conjuncts, FlatgeobufFeatureProducer::isImpliedByContainedHit),
+                    indexMap, request.getSRID(), proj);
         }
 
-        Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
-        return new FlatgeobufSequentialFeatureStream(ft.fgb, request.getOffset(), filterFn, indexMap, request.getSRID(), proj);
+        return new FlatgeobufSequentialFeatureStream(ft.fgb, request.getOffset(), orPassAll(and(ft, conjuncts, __ -> false)), indexMap, request.getSRID(), proj);
     }
 
     @Override
@@ -81,25 +80,123 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
             return (int) ft.fgb.meta.featuresCount();
         }
 
-        Optional<Filter> intersectsFilter = filters.stream()
-                .filter(f -> f.getOp() == FilterOp.INTERSECTS || f.getOp() == FilterOp.INTERSECTS_INDEX)
-                .findAny();
-
-        if (intersectsFilter.isPresent()) {
-            Filter f = intersectsFilter.get();
-            HakunaPropertyGeometry prop = (HakunaPropertyGeometry) f.getProp();
-            Geometry geom = ProjectionHelper.reprojectToStorageCRS(prop, (Geometry) f.getValue());
-            Envelope envelope = geom.getEnvelopeInternal();
-            filters.remove(f);
-            if (!envelope.contains(ft.fgb.meta.envelope())) {
-                // Use spatial index for bbox filtering
-                Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
-                return countFeatures(new FlatgeobufIndexedFeatureStream(ft.fgb, envelope, 0, filterFn, new int[0], 0, null));
+        List<Filter> conjuncts = new ArrayList<>();
+        addConjuncts(filters, conjuncts);
+        Envelope query = getIndexQuery(conjuncts);
+        if (query != null && query.isNull()) {
+            return 0;
+        }
+        if (useIndex(ft, query)) {
+            try (FlatgeobufIndexedFeatureStream stream = new FlatgeobufIndexedFeatureStream(ft.fgb, query, 0, LimitParam.UNLIMITED,
+                    and(ft, conjuncts, FlatgeobufFeatureProducer::isImpliedByHit),
+                    and(ft, conjuncts, FlatgeobufFeatureProducer::isImpliedByContainedHit),
+                    new int[0], 0, NOPProjectionTransformer.INSTANCE)) {
+                return (int) stream.countRemaining();
             }
         }
 
-        Predicate<ValueProvider> filterFn = toPredicate(ft, filters, Predicate::and);
-        return countFeatures(new FlatgeobufSequentialFeatureStream(ft.fgb, 0, filterFn, new int[0], 0, null));
+        Predicate<FlatgeobufFeatureValueProvider> filterFn = orPassAll(and(ft, conjuncts, __ -> false));
+        return countFeatures(new FlatgeobufSequentialFeatureStream(ft.fgb, 0, filterFn, new int[0], 0, NOPProjectionTransformer.INSTANCE));
+    }
+
+    /**
+     * Flattens the top-level AND: the filter list itself and any AND nested in it.
+     * OR and NOT stay whole, a spatial predicate under them is only a residual test.
+     */
+    private static void addConjuncts(List<Filter> filters, List<Filter> conjuncts) {
+        for (Filter f : filters) {
+            if (f.getOp() == FilterOp.AND) {
+                addConjuncts((List<Filter>) f.getValue(), conjuncts);
+            } else {
+                conjuncts.add(f);
+            }
+        }
+    }
+
+    /**
+     * Like the implicit && of PostGIS ST_Intersects and friends: a spatial
+     * predicate whose truth implies that the envelopes intersect narrows the index
+     * query to its envelope, and the exact predicate runs on the hits.
+     *
+     * @return intersection of the envelopes of such conjuncts, a null Envelope if
+     *         they are disjoint, or null if there are none
+     */
+    private static Envelope getIndexQuery(List<Filter> conjuncts) {
+        Envelope query = null;
+        for (Filter f : conjuncts) {
+            if (!isEnvelopeIntersecting(f)) {
+                continue;
+            }
+            Envelope e = ((Geometry) f.getValue()).getEnvelopeInternal();
+            query = query == null ? new Envelope(e) : query.intersection(e);
+        }
+        return query;
+    }
+
+    private static boolean isEnvelopeIntersecting(Filter f) {
+        if (!(f.getValue() instanceof Geometry)) {
+            return false;
+        }
+        switch (f.getOp()) {
+        case INTERSECTS_INDEX:
+        case INTERSECTS:
+        case EQUALS:
+        case TOUCHES:
+        case WITHIN:
+        case OVERLAPS:
+        case CROSSES:
+        case CONTAINS:
+            return true;
+        default:
+            // DISJOINT does not imply that the envelopes intersect
+            return false;
+        }
+    }
+
+    private static boolean useIndex(FlatgeobufFeatureType ft, Envelope query) {
+        if (query == null) {
+            return false;
+        }
+        Envelope all = ft.fgb.meta.envelope();
+        return all == null || !query.covers(all);
+    }
+
+    /**
+     * Every hit's bbox intersects the index query, the intersection of all
+     * spatial conjuncts' envelopes, and a hit's bbox is its feature's envelope
+     */
+    private static boolean isImpliedByHit(Filter f) {
+        return f.getOp() == FilterOp.INTERSECTS_INDEX;
+    }
+
+    /**
+     * A hit whose bbox is inside the index query is inside every conjunct's
+     * envelope, so it intersects every rectangle
+     */
+    private static boolean isImpliedByContainedHit(Filter f) {
+        return isImpliedByHit(f) || f.getOp() == FilterOp.INTERSECTS && ((Geometry) f.getValue()).isRectangle();
+    }
+
+    /**
+     * @param implied conjuncts that hold for every feature the predicate is tested on
+     * @return AND of the other conjuncts, null if nothing is left to test
+     */
+    private Predicate<FlatgeobufFeatureValueProvider> and(FlatgeobufFeatureType ft, List<Filter> conjuncts, Predicate<Filter> implied) {
+        Predicate<FlatgeobufFeatureValueProvider> and = null;
+        for (Filter f : conjuncts) {
+            if (implied.test(f)) {
+                continue;
+            }
+            Predicate<FlatgeobufFeatureValueProvider> p = toPredicate(ft, f);
+            if (p != null) {
+                and = and == null ? p : and.and(p);
+            }
+        }
+        return and;
+    }
+
+    private static Predicate<FlatgeobufFeatureValueProvider> orPassAll(Predicate<FlatgeobufFeatureValueProvider> p) {
+        return p != null ? p : __ -> true;
     }
 
     private int countFeatures(FeatureStream stream) throws Exception {
@@ -127,7 +224,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         return indexMap;
     }
 
-    private Predicate<ValueProvider> toPredicate(FlatgeobufFeatureType ft, List<Filter> filters, BinaryOperator<Predicate<ValueProvider>> reduce) {
+    private Predicate<FlatgeobufFeatureValueProvider> toPredicate(FlatgeobufFeatureType ft, List<Filter> filters, BinaryOperator<Predicate<FlatgeobufFeatureValueProvider>> reduce) {
         return filters.stream()
                 .map(f -> toPredicate(ft, f))
                 .filter(p -> p != null)
@@ -135,7 +232,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
                 .orElseGet(() -> __ -> true);
     }
 
-    private Predicate<ValueProvider> toPredicate(FlatgeobufFeatureType ft, Filter filter) {
+    private Predicate<FlatgeobufFeatureValueProvider> toPredicate(FlatgeobufFeatureType ft, Filter filter) {
         switch (filter.getOp()) {
         case PASS:
             return null;
@@ -211,26 +308,41 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
             }
         }
         if (value instanceof Geometry) {
+            // Filter geometries are in storage CRS, so is the geometry they are tested on
             Geometry g = (Geometry) value;
             switch (filter.getOp()) {
             case INTERSECTS_INDEX:
-                return vp -> !vp.isNull(i) && g.getEnvelopeInternal().intersects(vp.getHakunaGeometry(i).toJTSGeometry().getEnvelopeInternal());
+                Envelope env = g.getEnvelopeInternal();
+                return geometry(it -> env.intersects(it.getEnvelopeInternal()));
             case INTERSECTS:
-                return vp -> !vp.isNull(i) && g.intersects(vp.getHakunaGeometry(i).toJTSGeometry());
+                if (g.isRectangle()) {
+                    Envelope rect = g.getEnvelopeInternal();
+                    double minX = rect.getMinX();
+                    double minY = rect.getMinY();
+                    double maxX = rect.getMaxX();
+                    double maxY = rect.getMaxY();
+                    return vp -> {
+                        HakunaGeometryFgbBase fg = vp.getStorageGeometry();
+                        return fg != null && fg.intersectsRectangle(minX, minY, maxX, maxY);
+                    };
+                }
+                return geometry(PreparedGeometryFactory.prepare(g)::intersects);
             case EQUALS:
-                return vp -> !vp.isNull(i) && g.equals(vp.getHakunaGeometry(i).toJTSGeometry());
+                return geometry(g::equals);
             case DISJOINT:
-                return vp -> !vp.isNull(i) && g.disjoint(vp.getHakunaGeometry(i).toJTSGeometry());
+                return geometry(PreparedGeometryFactory.prepare(g)::disjoint);
             case TOUCHES:
-                return vp -> !vp.isNull(i) && g.touches(vp.getHakunaGeometry(i).toJTSGeometry());
+                return geometry(PreparedGeometryFactory.prepare(g)::touches);
             case WITHIN:
-                return vp -> !vp.isNull(i) && g.within(vp.getHakunaGeometry(i).toJTSGeometry());
+                // The feature within g, as in ST_Within(feature, g)
+                return geometry(PreparedGeometryFactory.prepare(g)::contains);
             case OVERLAPS:
-                return vp -> !vp.isNull(i) && g.overlaps(vp.getHakunaGeometry(i).toJTSGeometry());
+                return geometry(PreparedGeometryFactory.prepare(g)::overlaps);
             case CROSSES:
-                return vp -> !vp.isNull(i) && g.crosses(vp.getHakunaGeometry(i).toJTSGeometry());
+                return geometry(PreparedGeometryFactory.prepare(g)::crosses);
             case CONTAINS:
-                return vp -> !vp.isNull(i) && g.contains(vp.getHakunaGeometry(i).toJTSGeometry());                
+                // The feature contains g, as in ST_Contains(feature, g)
+                return geometry(PreparedGeometryFactory.prepare(g)::within);
             }
         }
         if (filter.getOp() == FilterOp.ARRAY_OVERLAPS) {
@@ -241,7 +353,14 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         throw new IllegalArgumentException("Could not convert to predicate: " + filter.getOp() + " " + prop.getName());
     }
 
-    private static Predicate<ValueProvider> toPredicate(LikeFilter like, int idx) {
+    private static Predicate<FlatgeobufFeatureValueProvider> geometry(Predicate<Geometry> p) {
+        return vp -> {
+            HakunaGeometryFgbBase fg = vp.getStorageGeometry();
+            return fg != null && p.test(fg.toJTSGeometry());
+        };
+    }
+
+    private static Predicate<FlatgeobufFeatureValueProvider> toPredicate(LikeFilter like, int idx) {
         char wild = like.getWildCard();
         char single = like.getSingleChar();
         char escape = like.getEscape();

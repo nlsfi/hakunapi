@@ -19,6 +19,11 @@ public class HakunaPolygonGeometryFgb extends HakunaGeometryFgbBase {
     }
 
     @Override
+    public boolean intersectsRectangle(double minX, double minY, double maxX, double maxY) {
+        return GeometryTable.polygonIntersects(seg, geometry, minX, minY, maxX, maxY);
+    }
+
+    @Override
     protected Geometry deserialize() {
         return GeometryTable.toPolygon(seg, geometry);
     }

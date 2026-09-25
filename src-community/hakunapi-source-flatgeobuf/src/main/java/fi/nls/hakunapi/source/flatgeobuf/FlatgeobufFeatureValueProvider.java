@@ -231,6 +231,14 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         return fg;
     }
 
+    /**
+     * @return the geometry in storage CRS, the one filters are expressed in, or
+     *         null if the feature has none. Valid until the next setFeature().
+     */
+    public HakunaGeometryFgbBase getStorageGeometry() {
+        return geometry == 0 ? null : fg;
+    }
+
     @Override
     public Object[] getArray(int i) {
         return null;

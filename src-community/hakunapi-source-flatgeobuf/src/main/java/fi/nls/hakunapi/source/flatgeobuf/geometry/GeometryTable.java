@@ -69,6 +69,70 @@ public final class GeometryTable {
         writer.endRing();
     }
 
+    /**
+     * Does the Polygon at geometry intersect the closed rectangle, as JTS
+     * intersects() would (touching counts). One pass over the coordinates, no
+     * objects: a ring segment meeting the rectangle means yes, otherwise the
+     * rectangle is either wholly inside the polygon or wholly outside it, and an
+     * even-odd crossing count of one corner over all rings (holes included) tells
+     * which.
+     */
+    public static boolean polygonIntersects(MemorySegment seg, long geometry, double minX, double minY, double maxX, double maxY) {
+        long xy = vector(seg, geometry, XY);
+        if (xy == 0) {
+            return false;
+        }
+        long coords = xy + 4;
+        int numCoords = FlatBuffers.length(seg, xy) / 2;
+        long ends = vector(seg, geometry, ENDS);
+        int numRings = ends == 0 ? 1 : FlatBuffers.length(seg, ends);
+        boolean inside = false;
+        int start = 0;
+        for (int ring = 0; ring < numRings; ring++) {
+            int end = ends == 0 ? numCoords : seg.get(FlatBuffers.INT, ends + 4 + 4L * ring);
+            if (end > start) {
+                long p = coords + 16L * start;
+                long last = coords + 16L * (end - 1);
+                // Start from the last vertex so that the ring is closed even if the file does not repeat the first one
+                double x0 = seg.get(FlatBuffers.DOUBLE, last);
+                double y0 = seg.get(FlatBuffers.DOUBLE, last + 8);
+                for (; p <= last; p += 16) {
+                    double x1 = seg.get(FlatBuffers.DOUBLE, p);
+                    double y1 = seg.get(FlatBuffers.DOUBLE, p + 8);
+                    if (segmentIntersects(x0, y0, x1, y1, minX, minY, maxX, maxY)) {
+                        return true;
+                    }
+                    // Ray from (minX, minY) towards +x
+                    if ((y0 > minY) != (y1 > minY) && minX < x0 + (minY - y0) * (x1 - x0) / (y1 - y0)) {
+                        inside = !inside;
+                    }
+                    x0 = x1;
+                    y0 = y1;
+                }
+            }
+            start = end;
+        }
+        return inside;
+    }
+
+    /**
+     * Separating axis test of a segment and a closed rectangle: the bboxes overlap
+     * and the line through the segment does not have all four corners strictly on
+     * one side.
+     */
+    private static boolean segmentIntersects(double x0, double y0, double x1, double y1, double minX, double minY, double maxX, double maxY) {
+        if (Math.max(x0, x1) < minX || Math.min(x0, x1) > maxX || Math.max(y0, y1) < minY || Math.min(y0, y1) > maxY) {
+            return false;
+        }
+        double dx = x1 - x0;
+        double dy = y1 - y0;
+        double a = dx * (minY - y0) - dy * (minX - x0);
+        double b = dx * (minY - y0) - dy * (maxX - x0);
+        double c = dx * (maxY - y0) - dy * (minX - x0);
+        double d = dx * (maxY - y0) - dy * (maxX - x0);
+        return !(a > 0 && b > 0 && c > 0 && d > 0) && !(a < 0 && b < 0 && c < 0 && d < 0);
+    }
+
     public static Polygon toPolygon(MemorySegment seg, long geometry) {
         long xy = vector(seg, geometry, XY);
         long ends = vector(seg, geometry, ENDS);

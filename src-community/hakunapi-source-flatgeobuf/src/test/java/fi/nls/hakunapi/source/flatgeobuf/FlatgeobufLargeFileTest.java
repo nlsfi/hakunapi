@@ -10,6 +10,7 @@ import org.junit.Test;
 import org.locationtech.jts.geom.Envelope;
 
 import fi.nls.hakunapi.core.ValueProvider;
+import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.projection.NOPProjectionTransformer;
 
 /**
@@ -37,7 +38,14 @@ public class FlatgeobufLargeFileTest {
             assertEquals(3067, fgb.meta.srid());
 
             // Every feature through the index, the one furthest into the file is the last one
-            long last = fgb.boundingBoxStream(fgb.meta.envelope()).max().getAsLong();
+            long last = 0;
+            FlatgeobufIndexSearch search = fgb.search(fgb.meta.envelope());
+            long[] buf = new long[1024];
+            for (int n; (n = search.fill(buf, buf.length, false)) > 0;) {
+                for (int i = 0; i < n; i++) {
+                    last = Math.max(last, buf[i] & ~FlatgeobufIndexSearch.CONTAINED);
+                }
+            }
             assertTrue(last > 2 * FOUR_GB);
             // ... and its size prefix must end it exactly at EOF
             assertEquals(fgb.fileSize, last + 4 + Integer.toUnsignedLong(file.getInt(last)));
@@ -53,7 +61,7 @@ public class FlatgeobufLargeFileTest {
 
             int count = 0;
             try (FlatgeobufIndexedFeatureStream stream = new FlatgeobufIndexedFeatureStream(
-                    fgb, lastEnvelope, 0, vp -> true, indexMap, 3067, NOPProjectionTransformer.INSTANCE)) {
+                    fgb, lastEnvelope, 0, LimitParam.UNLIMITED, null, null, indexMap, 3067, NOPProjectionTransformer.INSTANCE)) {
                 while (stream.hasNext()) {
                     ValueProvider vp = stream.next();
                     // The index only returns features whose bbox intersects the query
@@ -62,6 +70,38 @@ public class FlatgeobufLargeFileTest {
                 }
             }
             assertTrue(count >= 1);
+        }
+    }
+
+    @Test
+    public void testSameHitsAsBeforeBatching() throws Exception {
+        File dir = new File(System.getProperty("fgb.testdata.dir", System.getProperty("user.home") + "/data/fgb"));
+        File rakennus = new File(dir, "rakennus.fgb");
+        Assume.assumeTrue(rakennus.isFile());
+
+        try (LargeFileMmap file = new LargeFileMmap(rakennus.toPath())) {
+            Flatgeobuf fgb = new Flatgeobuf(file);
+            // 100 km square around Helsinki, pinned from the one-hit-at-a-time search (6271716)
+            FlatgeobufIndexSearch search = fgb.search(new Envelope(335000, 435000, 6622000, 6722000));
+            long[] buf = new long[1000];
+            long count = 0;
+            long sum = 0;
+            long xor = 0;
+            long prev = -1;
+            for (int n; (n = search.fill(buf, buf.length, false)) > 0;) {
+                for (int i = 0; i < n; i++) {
+                    long off = buf[i] & ~FlatgeobufIndexSearch.CONTAINED;
+                    // Leaf order is file order
+                    assertTrue(off > prev);
+                    prev = off;
+                    count++;
+                    sum += off;
+                    xor ^= off * 0x9E3779B97F4A7C15L;
+                }
+            }
+            assertEquals(455760L, count);
+            assertEquals(511701932822480L, sum);
+            assertEquals(0xfe15537033e49020L, xor);
         }
     }
 

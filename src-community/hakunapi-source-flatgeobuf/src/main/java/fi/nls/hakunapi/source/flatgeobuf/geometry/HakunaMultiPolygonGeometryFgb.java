@@ -32,6 +32,20 @@ public class HakunaMultiPolygonGeometryFgb extends HakunaGeometryFgbBase {
     }
 
     @Override
+    public boolean intersectsRectangle(double minX, double minY, double maxX, double maxY) {
+        long parts = GeometryTable.vector(seg, geometry, GeometryTable.PARTS);
+        if (parts == 0) {
+            return false;
+        }
+        for (int i = 0, n = FlatBuffers.length(seg, parts); i < n; i++) {
+            if (GeometryTable.polygonIntersects(seg, GeometryTable.part(seg, parts, i), minX, minY, maxX, maxY)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     protected Geometry deserialize() {
         long parts = GeometryTable.vector(seg, geometry, GeometryTable.PARTS);
         int n = parts == 0 ? 0 : FlatBuffers.length(seg, parts);

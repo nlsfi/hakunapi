@@ -11,7 +11,7 @@ import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 public class FlatgeobufSequentialFeatureStream implements FeatureStream {
 
     private final Flatgeobuf fgb;
-    private final Predicate<ValueProvider> filterFn;
+    private final Predicate<? super FlatgeobufFeatureValueProvider> filterFn;
     private final FlatgeobufFeatureValueProvider provider;
     private final ValueProviderFacade next;
 
@@ -22,7 +22,7 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
     private boolean closed;
     private boolean buffered;
 
-    public FlatgeobufSequentialFeatureStream(Flatgeobuf fgb, int offset, Predicate<ValueProvider> filterFn, int[] indexMap, int targetSrid, ProjectionTransformer proj) {
+    public FlatgeobufSequentialFeatureStream(Flatgeobuf fgb, int offset, Predicate<? super FlatgeobufFeatureValueProvider> filterFn, int[] indexMap, int targetSrid, ProjectionTransformer proj) {
         this.fgb = fgb;
         this.fileSize = fgb.fileSize;
         this.filterFn = filterFn;
