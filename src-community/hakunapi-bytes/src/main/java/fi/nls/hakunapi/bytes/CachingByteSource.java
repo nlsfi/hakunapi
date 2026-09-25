@@ -16,10 +16,11 @@ import org.slf4j.LoggerFactory;
 /**
  * A shared LRU cache of fixed-size blocks over another source.
  *
- * Read-ahead is per reader: a miss that starts where
- * the reader's previous fetch ended fetches twice as many blocks as that fetch
- * did, up to maxReadAhead, in one request. Any other miss fetches one block.
- * Blocks served from the cache keep a scan sequential.
+ * A miss fetches, in one request, the blocks the read still needs from it on,
+ * up to maxReadAhead. Read-ahead is per reader: a miss that starts where the
+ * reader's previous fetch ended fetches at least twice as many blocks as the
+ * read-ahead of that fetch, up to maxReadAhead; any other miss has a read-ahead
+ * of one block. Blocks served from the cache keep a scan sequential.
  *
  * A miss is fetched outside the lock, and concurrent misses of the same block
  * make one request.
@@ -145,12 +146,13 @@ public class CachingByteSource implements ByteSource {
             return 0;
         }
         int want = (int) Math.min(len, size - off);
+        long lastNeeded = (off + want - 1) / blockSize;
         int done = 0;
         while (done < want) {
             long offset = off + done;
             long blockIndex = offset / blockSize;
             int within = (int) (offset % blockSize);
-            byte[] block = block(h, blockIndex);
+            byte[] block = block(h, blockIndex, lastNeeded);
             int n = Math.min(want - done, block.length - within);
             if (dstArray != null) {
                 System.arraycopy(block, within, dstArray, (int) dstOff + done, n);
@@ -164,8 +166,9 @@ public class CachingByteSource implements ByteSource {
 
     /**
      * The block at blockIndex, fetching it and maybe the ones after it on a miss.
+     * The read needs the blocks up to lastNeeded.
      */
-    private byte[] block(Reader h, long blockIndex) throws IOException {
+    private byte[] block(Reader h, long blockIndex, long lastNeeded) throws IOException {
         while (true) {
             Pending running;
             int count = 0;
@@ -186,7 +189,7 @@ public class CachingByteSource implements ByteSource {
                     hits++;
                     h.passed(blockIndex);
                 } else {
-                    count = startRun(h, blockIndex);
+                    count = startRun(h, blockIndex, lastNeeded);
                     fetches++;
                     if (fetches % LOG_EVERY == 0) {
                         LOG.info("Block cache: {} hits, {} fetches, {} blocks held", hits, fetches, blocks.size());
@@ -211,9 +214,11 @@ public class CachingByteSource implements ByteSource {
      * Decides how many blocks from blockIndex this miss fetches and claims them
      * in {@link #inFlight}. Called under the lock.
      */
-    private int startRun(Reader h, long blockIndex) {
+    private int startRun(Reader h, long blockIndex, long lastNeeded) {
         boolean sequential = blockIndex * blockSize == h.lastFetchEnd;
-        int want = sequential ? Math.min(h.readAhead * 2, maxReadAhead) : 1;
+        int readAhead = sequential ? Math.min(h.readAhead * 2, maxReadAhead) : 1;
+        int needed = (int) Math.min(lastNeeded - blockIndex + 1, maxReadAhead);
+        int want = Math.max(needed, readAhead);
         int count = 1;
         while (count < want
                 && blockIndex + count <= lastBlock
@@ -224,7 +229,7 @@ public class CachingByteSource implements ByteSource {
         for (int i = 0; i < count; i++) {
             inFlight.put(blockIndex + i, new Pending());
         }
-        h.readAhead = want;
+        h.readAhead = readAhead;
         h.lastFetchEnd = (blockIndex + count) * blockSize;
         return count;
     }
@@ -310,7 +315,8 @@ public class CachingByteSource implements ByteSource {
          */
         private long lastFetchEnd = -1;
         /**
-         * Blocks the previous fetch asked for.
+         * The previous fetch's read-ahead in blocks: what the doubling rule asked
+         * for, whatever its read needed.
          */
         private int readAhead = 1;
 

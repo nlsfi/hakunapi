@@ -95,13 +95,12 @@ public class PreadFile implements ByteSource {
     }
 
     /**
-     * Reuses the ByteBuffer view of the caller's last buffer. A segment over
-     * 2 GB has no view, so only the part read is viewed.
+     * Reuses the ByteBuffer views of the caller's buffers. A segment over 2 GB has
+     * no view, so only the part read is viewed.
      */
     private class Reader implements ByteReader {
 
-        private MemorySegment lastSegment;
-        private ByteBuffer segmentBuffer;
+        private final SegmentViews views = new SegmentViews();
         private byte[] lastArray;
         private ByteBuffer arrayBuffer;
 
@@ -114,12 +113,9 @@ public class PreadFile implements ByteSource {
             if (dst.byteSize() > Integer.MAX_VALUE) {
                 return PreadFile.this.read(off, dst.asSlice(dstOff, want).asByteBuffer());
             }
-            if (dst != lastSegment) {
-                lastSegment = dst;
-                segmentBuffer = dst.asByteBuffer();
-            }
-            segmentBuffer.clear().position((int) dstOff).limit((int) dstOff + want);
-            return PreadFile.this.read(off, segmentBuffer);
+            ByteBuffer bb = views.view(dst);
+            bb.clear().position((int) dstOff).limit((int) dstOff + want);
+            return PreadFile.this.read(off, bb);
         }
 
         @Override

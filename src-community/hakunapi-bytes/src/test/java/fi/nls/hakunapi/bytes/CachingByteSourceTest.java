@@ -50,6 +50,29 @@ public class CachingByteSourceTest {
     }
 
     @Test
+    public void testReadFetchesWhatItNeedsInOneRun() throws Exception {
+        RecordingSource src = new RecordingSource(SIZE);
+        try (CachingByteSource r = new CachingByteSource(src, 4096, 1 << 20, 128);
+                ByteReader h = r.open()) {
+            byte[] buf = new byte[256 * 1024];
+            h.read(100, buf, 0, buf.length);
+            assertEquals(List.of("0+266240"), src.ranges);
+
+            // Around a cached block: a run on each side of it
+            h.read(100 * 4096, buf, 0, 1);
+            h.read(98 * 4096, buf, 0, 5 * 4096);
+            assertEquals(List.of("409600+4096", "401408+8192", "413696+8192"), src.ranges.subList(1, 4));
+        }
+        try (CachingByteSource r = new CachingByteSource(src, 4096, 1 << 20, 8);
+                ByteReader h = r.open()) {
+            src.ranges.clear();
+            // Capped, then sequential
+            h.read(0, new byte[64 * 1024], 0, 64 * 1024);
+            assertEquals(List.of("0+32768", "32768+32768"), src.ranges);
+        }
+    }
+
+    @Test
     public void testBlocksAreExactlyBlockSize() throws Exception {
         RecordingSource src = new RecordingSource(SIZE);
         try (CachingByteSource r = new CachingByteSource(src, 5000, 1 << 20, 4);
