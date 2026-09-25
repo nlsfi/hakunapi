@@ -25,6 +25,36 @@ closed. Every other source returns
 State per stream (read-ahead, staging buffers) lives in the reader. Caches are
 shared by every reader on the source, and bounded.
 
+## Reading in place: `ByteWindow`
+
+A consumer that parses a format in place (FlatGeobuf) reads through a
+`ByteWindow` over its stream's reader, and codes as if the file were mapped:
+
+```java
+long p = w.get(off, len);           // [off, off + len) is now readable
+int v = w.segment().get(INT, p);    // at p in segment(), valid until the next get
+```
+
+- Where `fetch` works (mmap, memory), `segment()` is the whole file and `get`
+  returns `off`: no buffer, no copy.
+- Otherwise the window reads into a buffer of its own, allocated from an `Arena`
+  the caller passes and owns. A range inside the bytes last read is served from
+  there; a miss reads at least `minRead` bytes, and one that continues forward
+  from the previous read (starts in it, or in the gap the next read would have
+  covered) reads twice as much as that one, up to `maxRead`. Anything else starts
+  over at `minRead`. A range longer than that is read whole. The consumer sets
+  `minRead` and `maxRead`, so the tuning is the format's, not the source's.
+- Several windows can share one reader and one arena, e.g. one per index level
+  and one for the records.
+- Truly mmap-like access (any offset, any time, without naming the range first)
+  exists only where `fetch` works. Over pread, HTTP or SOZip only what a `get`
+  named is readable, until the next `get` on that window.
+
+A view into a cache block, zero-copy for HTTP and SOZip, was left out: it would
+need every source to offer a second contract, and a rule for when a block may be
+evicted while it is read. The window copies instead (one memcpy per miss served
+from the cache).
+
 ## Opening a location
 
 `ByteSources.open(location, cacheBytes, mode)` takes a location in a subset of
@@ -63,13 +93,19 @@ memory at open, with no cache).
 | `HttpRangeReader` | one HTTP Range request per read |
 | `SOZipEntry` | inflates the chunks a read covers |
 | `CachingByteSource` | shared LRU of blocks with per-reader adaptive read-ahead |
+| `ByteWindow` | a stream's ranges of any source as one segment, see above |
 
 - For `PreadFile`, pass native memory as `dst`, or the JDK stages every read
-  through a temporary direct buffer.
+  through a temporary direct buffer. `PreadFile` and `SOZipEntry` keep the
+  `ByteBuffer` views of the last 16 segments a reader was given, so windows that
+  take turns on one reader do not allocate a view per read.
 - An interrupt closes a `FileChannel` for every thread sharing it. `PreadFile`
   reopens it for the others.
 - `HttpRangeReader` reuses sockets through the JDK's keep-alive pool, which
   keeps at most `http.maxConnections` (default 5) idle connections per host.
+- `CachingByteSource`: a miss fetches, in one request, the blocks the read still
+  needs from there on, or the read-ahead if that is more, up to the read-ahead
+  cap; a run stops at a block that is cached or being fetched.
 - `CachingByteSource.hits()` and `fetches()` show whether the cache evicts.
 
 ## SOZip

@@ -90,12 +90,19 @@ twice, and with `io=mmap` the copy stays in memory where the mapped pages can be
 evicted. It is meant for a file read over HTTP or from a SOZip archive, where
 otherwise every request reads the index levels near the root again.
 
+A request reads the file through windows of its own (`ByteWindow` in
+`hakunapi-bytes`): one per index level and one for the features, read in place
+with `mmap` or `memory`. A feature found through the index is read as one range,
+from its start to where the next one begins; a scan without a bbox reads 256 KiB
+at a time, growing to 8 MiB.
+
 Unless it is read into memory, a file read over HTTP or from a SOZip archive goes
 through its block cache: 4 KiB blocks over HTTP, one inflated chunk per block from
 an archive, and over HTTP read-ahead that grows on sequential reads up to 512 KiB. The cache
-belongs to one file, so the memory it takes adds up per collection. Reading over
-HTTP without the cache is not practical: every read of the index or of a feature is
-then a request.
+belongs to one file, so the memory it takes adds up per collection. It is what
+shares the index levels near the root between requests: with `cacheSizeMB=0` and
+`index=read` a small query over HTTP makes about three times the requests. With
+`index=memory` the cache makes little difference.
 
 ### Example
 
