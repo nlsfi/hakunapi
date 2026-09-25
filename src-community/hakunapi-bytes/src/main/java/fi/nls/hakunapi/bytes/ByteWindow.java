@@ -60,7 +60,7 @@ public class ByteWindow {
     public long get(long off, int len) throws IOException {
         if (file != null) {
             if (off < 0 || len < 0 || off + len > file.byteSize()) {
-                throw new EOFException("Range " + off + "+" + len + " past the end of the file, " + file.byteSize() + " bytes");
+                throw pastTheEnd(off, len, file.byteSize() - off);
             }
             return off;
         }
@@ -82,6 +82,14 @@ public class ByteWindow {
         return file != null ? file : buf;
     }
 
+    /**
+     * Apart from get, which a consumer calls per record, so that it stays small enough
+     * to inline
+     */
+    private static EOFException pastTheEnd(long off, int len, long available) {
+        return new EOFException("Range " + off + "+" + len + " past the end of the file, " + available + " bytes there");
+    }
+
     private void fill(long off, int need, int len) throws IOException {
         if (buf == null || buf.byteSize() < len) {
             long cap = buf == null ? minRead : buf.byteSize();
@@ -95,7 +103,7 @@ public class ByteWindow {
         bufLen = 0;
         int n = reader.read(off, buf, 0L, len);
         if (n < need) {
-            throw new EOFException("Range " + off + "+" + need + " past the end of the file, read " + n + " bytes");
+            throw pastTheEnd(off, need, n);
         }
         bufStart = off;
         bufLen = n;
