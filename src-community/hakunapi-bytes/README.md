@@ -1,9 +1,9 @@
 # hakunapi-bytes
 
 Community module: one layer that file-backed sources read their bytes through,
-from a local file, over HTTP Range, or from an entry of a SOZip archive. It has
-no users yet; FlatGeobuf, GeoPackage over the SQLite VFS and PMTiles are meant
-to move onto it.
+from a local file, over HTTP Range, or from an entry of a SOZip archive. The
+FlatGeobuf source reads through it; GeoPackage over the SQLite VFS and PMTiles are
+meant to move onto it.
 
 Requires Java 22+ (the FFM API): it is built only via the `ffm` profile in
 `src-community/pom.xml`, so a Java 21 build skips it. Dependencies: `slf4j-api`.

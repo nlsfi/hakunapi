@@ -1,8 +1,9 @@
 # hakunapi-source-flatgeobuf
 
 Community module providing a [FlatGeobuf](https://flatgeobuf.org/) data source for
-Hakunapi. Each collection is served from one `.fgb` file, read either from the local
-file system (memory-mapped) or over HTTP with Range requests. The collection schema
+Hakunapi. Each collection is served from one `.fgb` file, read from the local file
+system, over HTTP with Range requests, or from an entry of a SOZip (seek-optimized ZIP)
+archive, through [`hakunapi-bytes`](../hakunapi-bytes/README.md). The collection schema
 (columns, geometry type, SRID) is read from the file header, and bbox queries use the
 file's packed Hilbert R-tree index.
 
@@ -12,10 +13,10 @@ without a FlatGeobuf or flatbuffers library.
 
 ## Requirements
 
-- **Java 22 or later.** Local files are mapped with the Foreign Function & Memory
-  API (`Arena`, `MemorySegment`), which is final in Java 22. The Hakunapi build
-  compiles this module only on JDK 22+ (the `flatgeobuf` profile in
-  `src-community/pom.xml`); a build on Java 21 skips it.
+- **Java 22 or later.** The file is read with the Foreign Function & Memory API
+  (`Arena`, `MemorySegment`), which is final in Java 22. The Hakunapi build compiles
+  this module and `hakunapi-bytes` only on JDK 22+ (the `ffm` profile in
+  `src-community/pom.xml`); a build on Java 21 skips them.
 
 ## Usage
 
@@ -43,33 +44,48 @@ Per collection, with the prefix `collections.<id>.`:
 | Key | Required | Description |
 | --- | --- | --- |
 | `type` | no | `fgb`. Only needed when more than one source is configured. |
-| `db` | yes | Path or URL of the `.fgb` file, see below. |
+| `db` | yes | Where the `.fgb` file is, see below. |
 | `id.mapping` | yes | Name of the column used as the feature id, matched case-insensitively. The column must be of type `Int`, `Long` or `String`; startup fails if no column matches or the type is another. |
 | `srid.storage` | no | SRID of the stored coordinates. Used only when the file header does not carry one; if both are set, the file wins and a warning is logged. Startup fails if neither is set. |
+| `io` | no | How a local file is read: `pread` (default), `mmap` or `memory`, see below. Defaults to the service-level `fgb.io`. |
+| `cacheSizeMB` | no | Block cache of this file when it is read over HTTP or from a SOZip archive, in MiB. `0` disables it. Defaults to the service-level `fgb.cacheSizeMB`, 64 by default. A value that is not an integer fails startup. |
 
 All other columns in the file are exposed as properties, see the limits below.
 
-`db` is resolved as follows:
+`db` is a location in the subset of GDAL's virtual file syntax that
+[`hakunapi-bytes`](../hakunapi-bytes/README.md#opening-a-location) reads:
 
-- A value containing `://` is a URL, and its scheme must be `http` or `https` (in
-  any case). Startup fails for any other scheme. The file size is read with a `HEAD`
-  request and the content in 1 MB pages with `Range` requests, so the server must
-  support both.
-- An absolute path is used as is.
-- A relative path is resolved against the directory of the service's `.properties`
-  file.
+| `db` | Reads |
+| --- | --- |
+| `data/foo.fgb`, `/data/foo.fgb` | a local file; a relative path is resolved against the directory of the service's `.properties` file |
+| `https://h/foo.fgb` | over HTTP Range requests |
+| `/vsizip//data/foo.fgb.zip/foo.fgb` | an entry of a local SOZip archive; the archive path must be absolute |
+| `/vsizip//vsicurl/https://h/foo.fgb.zip/foo.fgb` | an entry of a remote SOZip archive |
+| `/vsizip/{/vsicurl/https://h/foo.zip?sig}/foo.fgb` | the same with a query string in the URL, e.g. a presigned URL |
 
-Pages fetched over HTTP are kept in a shared in-memory cache, 64 MB by default,
-sized with a service-level key:
+- A URL must be `http` or `https` (in any case); startup fails for any other scheme.
+  The server must answer `HEAD` (or a one-byte `Range`) with the file size, and
+  `Range` requests with `206`.
+- A SOZip archive is made with GDAL's `sozip` utility, e.g.
+  `sozip -j foo.fgb.zip foo.fgb`. An entry larger than 1 MiB needs its SOZip index;
+  a plain ZIP entry of that size fails startup.
 
-```
-http.pageCache.maxSizeMB=256
-```
+`io` chooses how the file is read:
 
-A value `<= 0` disables the cache, and a value that is not an integer fails
-startup. Reading over HTTP without the cache is not practical: every value read
-from the file (each index node, each feature offset) then fetches its 1 MB page
-again.
+- `pread`: positional reads into each request's own buffer, with the OS page cache
+  as the only cache.
+- `mmap`: a local file is mapped whole once, and read in place without copying.
+  On Windows the mapping keeps the file locked until the service stops. Anything
+  else is read as with `pread`.
+- `memory`: the whole file, wherever it is, is read into native memory at startup,
+  and read in place. Only for files that fit in memory comfortably.
+
+Unless it is read into memory, a file read over HTTP or from a SOZip archive goes
+through its block cache: 4 KiB blocks over HTTP, one inflated chunk per block from
+an archive, and over HTTP read-ahead that grows on sequential reads up to 512 KiB. The cache
+belongs to one file, so the memory it takes adds up per collection. Reading over
+HTTP without the cache is not practical: every read of the index or of a feature is
+then a request.
 
 ### Example
 
@@ -79,6 +95,18 @@ collections=countries
 collections.countries.db=data/countries.fgb
 collections.countries.id.mapping=id
 collections.countries.srid.storage=4326
+```
+
+Two collections from object storage, one of them from a SOZip archive, with a larger
+cache for each:
+
+```
+fgb.cacheSizeMB=256
+collections=jarvi,suo
+collections.jarvi.db=https://example.org/fgb/jarvi.fgb
+collections.jarvi.id.mapping=mtk_id
+collections.suo.db=/vsizip//vsicurl/https://example.org/fgb/suo.fgb.zip/suo.fgb
+collections.suo.id.mapping=mtk_id
 ```
 
 ### Maven
