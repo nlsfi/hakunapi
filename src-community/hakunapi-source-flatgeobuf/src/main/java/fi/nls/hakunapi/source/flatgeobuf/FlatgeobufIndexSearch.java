@@ -53,7 +53,7 @@ public class FlatgeobufIndexSearch {
         this.nodeSize = nodeSize;
         this.featuresStart = featuresStart;
         this.levelBounds = FlatgeobufGeometryIndex.generateLevelBounds(numItems, nodeSize);
-        this.filter = FlatgeobufGeometryIndex.getNodeFilter(rect);
+        this.filter = new NodeFilter(rect);
         this.nodePos = new MutableLong();
         int levels = levelBounds.length;
         this.framePos = new int[levels];

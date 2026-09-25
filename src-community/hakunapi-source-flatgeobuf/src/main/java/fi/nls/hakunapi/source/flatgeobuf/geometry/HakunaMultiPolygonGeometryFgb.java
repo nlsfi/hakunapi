@@ -46,6 +46,21 @@ public class HakunaMultiPolygonGeometryFgb extends HakunaGeometryFgbBase {
     }
 
     @Override
+    public boolean envelopeIntersects(double minX, double minY, double maxX, double maxY) {
+        GeometryTable.clear(envelope);
+        long parts = GeometryTable.vector(seg, geometry, GeometryTable.PARTS);
+        if (parts == 0) {
+            return false;
+        }
+        for (int i = 0, n = FlatBuffers.length(seg, parts); i < n; i++) {
+            if (GeometryTable.envelopeIntersects(seg, GeometryTable.part(seg, parts, i), envelope, minX, minY, maxX, maxY)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     protected Geometry deserialize() {
         long parts = GeometryTable.vector(seg, geometry, GeometryTable.PARTS);
         int n = parts == 0 ? 0 : FlatBuffers.length(seg, parts);

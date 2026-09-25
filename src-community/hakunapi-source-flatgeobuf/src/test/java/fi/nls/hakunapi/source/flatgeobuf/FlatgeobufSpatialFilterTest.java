@@ -204,6 +204,29 @@ public class FlatgeobufSpatialFilterTest {
     }
 
     @Test
+    public void testIntersectsIndexComparesEnvelopes() throws Exception {
+        // The polygon's envelope reaches countries the polygon itself does not
+        Geometry triangle = polygon("POLYGON ((-10 35, 40 35, -10 70, -10 35))");
+        List<String> expected = expected(triangle, (g, q) -> g.getEnvelopeInternal().intersects(q.getEnvelopeInternal()));
+        assertTrue(expected.size() > expected(triangle, Geometry::intersects).size());
+        Result r = run(Filter.intersectsIndex(geom, triangle));
+        assertTrue(r.indexed);
+        assertEquals(expected, r.ids);
+
+        // A query covering the whole file skips the index, the residual runs on every feature
+        Geometry all = rect(new Envelope(-180, 180, -90, 90));
+        r = run(Filter.intersectsIndex(geom, all));
+        assertFalse(r.indexed);
+        assertEquals(ids, r.ids);
+        // Under OR only a residual, on the sequential path
+        GetFeatureCollection c = collection();
+        c.addFilter(Filter.or(Filter.intersectsIndex(geom, triangle), Filter.intersectsIndex(geom, rect(new Envelope(-25, -20, -50, -45)))));
+        r = run(c, 0, LimitParam.UNLIMITED);
+        assertFalse(r.indexed);
+        assertEquals(expected, r.ids);
+    }
+
+    @Test
     public void testEmptyResult() throws Exception {
         Result r = run(Filter.intersects(geom, rect(new Envelope(-25, -20, -50, -45))));
         assertTrue(r.indexed);

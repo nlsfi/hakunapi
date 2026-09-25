@@ -311,9 +311,17 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
             // Filter geometries are in storage CRS, so is the geometry they are tested on
             Geometry g = (Geometry) value;
             switch (filter.getOp()) {
-            case INTERSECTS_INDEX:
+            case INTERSECTS_INDEX: {
                 Envelope env = g.getEnvelopeInternal();
-                return geometry(it -> env.intersects(it.getEnvelopeInternal()));
+                double minX = env.getMinX();
+                double minY = env.getMinY();
+                double maxX = env.getMaxX();
+                double maxY = env.getMaxY();
+                return vp -> {
+                    HakunaGeometryFgbBase fg = vp.getStorageGeometry();
+                    return fg != null && fg.envelopeIntersects(minX, minY, maxX, maxY);
+                };
+            }
             case INTERSECTS:
                 if (g.isRectangle()) {
                     Envelope rect = g.getEnvelopeInternal();

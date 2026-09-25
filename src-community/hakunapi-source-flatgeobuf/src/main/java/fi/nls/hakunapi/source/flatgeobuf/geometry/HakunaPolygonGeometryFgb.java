@@ -24,6 +24,12 @@ public class HakunaPolygonGeometryFgb extends HakunaGeometryFgbBase {
     }
 
     @Override
+    public boolean envelopeIntersects(double minX, double minY, double maxX, double maxY) {
+        GeometryTable.clear(envelope);
+        return GeometryTable.envelopeIntersects(seg, geometry, envelope, minX, minY, maxX, maxY);
+    }
+
+    @Override
     protected Geometry deserialize() {
         return GeometryTable.toPolygon(seg, geometry);
     }

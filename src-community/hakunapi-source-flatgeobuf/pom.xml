@@ -34,31 +34,4 @@
         </dependency>
     </dependencies>
 
-    <build>
-        <plugins>
-            <plugin>
-                <!--
-                    The Vector API is an incubator module. It is compiled against
-                    here, but optional at runtime: without add-modules the index
-                    falls back to scalar code, see FlatgeobufGeometryIndex.
-                -->
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <compilerArgs>
-                        <arg>--add-modules</arg>
-                        <arg>jdk.incubator.vector</arg>
-                    </compilerArgs>
-                </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <configuration>
-                    <argLine>--add-modules jdk.incubator.vector</argLine>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
-
 </project>

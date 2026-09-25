@@ -13,6 +13,8 @@ import fi.nls.hakunapi.core.geom.HakunaGeometryJTS;
 public abstract class HakunaGeometryFgbBase implements HakunaGeometry {
 
     protected final int srid;
+    // Running envelope of envelopeIntersects(), see GeometryTable.envelopeIntersects()
+    protected final double[] envelope = new double[4];
     protected MemorySegment seg;
     protected long geometry;
 
@@ -30,6 +32,13 @@ public abstract class HakunaGeometryFgbBase implements HakunaGeometry {
      * Reads the coordinates straight from the segment.
      */
     public abstract boolean intersectsRectangle(double minX, double minY, double maxX, double maxY);
+
+    /**
+     * Does the envelope of this geometry intersect the closed rectangle, as
+     * toJTSGeometry().getEnvelopeInternal().intersects() would. Reads the
+     * coordinates straight from the segment.
+     */
+    public abstract boolean envelopeIntersects(double minX, double minY, double maxX, double maxY);
 
     @Override
     public byte[] toEWKB() {

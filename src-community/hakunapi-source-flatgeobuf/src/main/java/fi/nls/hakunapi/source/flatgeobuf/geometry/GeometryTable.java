@@ -133,6 +133,70 @@ public final class GeometryTable {
         return !(a > 0 && b > 0 && c > 0 && d > 0) && !(a < 0 && b < 0 && c < 0 && d < 0);
     }
 
+    /**
+     * Empties a running envelope [minX, minY, maxX, maxY], like a null JTS Envelope
+     */
+    public static void clear(double[] env) {
+        env[0] = 0;
+        env[1] = 0;
+        env[2] = -1;
+        env[3] = -1;
+    }
+
+    /**
+     * Expands the running envelope env over the shell of the Polygon at geometry
+     * (JTS takes a Polygon's envelope from its shell) and returns true as soon as
+     * env intersects the closed rectangle: env only grows, so the rest of the
+     * coordinates need not be read. NaN as in JTS Envelope.expandToInclude: a NaN
+     * first coordinate gives an envelope that intersects everything, a later one
+     * is ignored.
+     */
+    public static boolean envelopeIntersects(MemorySegment seg, long geometry, double[] env, double minX, double minY, double maxX, double maxY) {
+        long xy = vector(seg, geometry, XY);
+        if (xy == 0) {
+            return false;
+        }
+        long ends = vector(seg, geometry, ENDS);
+        // Without ends the whole xy vector is the shell, as in toPolygon()
+        int numCoords = ends == 0 || FlatBuffers.length(seg, ends) == 0
+                ? FlatBuffers.length(seg, xy) / 2
+                : seg.get(FlatBuffers.INT, ends + 4);
+        double envMinX = env[0];
+        double envMinY = env[1];
+        double envMaxX = env[2];
+        double envMaxY = env[3];
+        for (long p = xy + 4, end = p + 16L * numCoords; p < end; p += 16) {
+            double x = seg.get(FlatBuffers.DOUBLE, p);
+            double y = seg.get(FlatBuffers.DOUBLE, p + 8);
+            if (envMaxX < envMinX) {
+                envMinX = envMaxX = x;
+                envMinY = envMaxY = y;
+            } else {
+                if (x < envMinX) {
+                    envMinX = x;
+                }
+                if (x > envMaxX) {
+                    envMaxX = x;
+                }
+                if (y < envMinY) {
+                    envMinY = y;
+                }
+                if (y > envMaxY) {
+                    envMaxY = y;
+                }
+            }
+            // As JTS Envelope.intersects
+            if (!(minX > envMaxX || maxX < envMinX || minY > envMaxY || maxY < envMinY)) {
+                return true;
+            }
+        }
+        env[0] = envMinX;
+        env[1] = envMinY;
+        env[2] = envMaxX;
+        env[3] = envMaxY;
+        return false;
+    }
+
     public static Polygon toPolygon(MemorySegment seg, long geometry) {
         long xy = vector(seg, geometry, XY);
         long ends = vector(seg, geometry, ENDS);

@@ -16,10 +16,6 @@ without a FlatGeobuf or flatbuffers library.
   API (`Arena`, `MemorySegment`), which is final in Java 22. The Hakunapi build
   compiles this module only on JDK 22+ (the `flatgeobuf` profile in
   `src-community/pom.xml`); a build on Java 21 skips it.
-- **Optional:** `--add-modules jdk.incubator.vector` in the JVM options lets bbox
-  queries test index nodes with the incubating Vector API. Without it the same
-  test runs as scalar code, so nothing else changes. With it the JVM prints
-  `WARNING: Using incubator modules: jdk.incubator.vector` at startup.
 
 ## Usage
 
