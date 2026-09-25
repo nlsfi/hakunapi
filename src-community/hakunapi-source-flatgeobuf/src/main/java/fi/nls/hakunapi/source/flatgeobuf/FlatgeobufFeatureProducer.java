@@ -96,7 +96,9 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         }
 
         Predicate<FlatgeobufFeatureValueProvider> filterFn = orPassAll(and(ft, conjuncts, __ -> false));
-        return countFeatures(new FlatgeobufSequentialFeatureStream(ft.fgb, 0, filterFn, new int[0], 0, NOPProjectionTransformer.INSTANCE));
+        try (FlatgeobufSequentialFeatureStream stream = new FlatgeobufSequentialFeatureStream(ft.fgb, 0, filterFn, new int[0], 0, NOPProjectionTransformer.INSTANCE)) {
+            return (int) stream.countRemaining();
+        }
     }
 
     /**
@@ -199,16 +201,6 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         return p != null ? p : __ -> true;
     }
 
-    private int countFeatures(FeatureStream stream) throws Exception {
-        int count = 0;
-        try (stream) {
-            while (stream.hasNext()) {
-                stream.next();
-                count++;
-            }
-        }
-        return count;
-    }
 
     private static int[] select(FlatgeobufFeatureType ft, List<HakunaProperty> properties, QueryContext ctx) {
         List<FlatgeobufColumn> allColumns = ft.fgb.meta.columns();

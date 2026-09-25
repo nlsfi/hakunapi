@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.foreign.MemorySegment;
 import java.util.NoSuchElementException;
 import java.util.function.Predicate;
@@ -32,6 +33,8 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
 
     private boolean closed;
     private boolean buffered;
+    // A feature has been returned, so the response may be committed
+    private boolean started;
 
     public FlatgeobufSequentialFeatureStream(Flatgeobuf fgb, int offset, Predicate<? super FlatgeobufFeatureValueProvider> filterFn, int[] indexMap, int targetSrid, ProjectionTransformer proj) throws IOException {
         this.fileSize = fgb.fileSize;
@@ -41,7 +44,12 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
         this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), targetSrid, proj);
         this.next = new ValueProviderFacade(provider, indexMap);
         this.reader = new FlatgeobufReader(fgb.source, WINDOW);
-        for (int i = 0; i < offset && readNext(); i++); // Skip offset
+        try {
+            for (int i = 0; i < offset && readNext(); i++); // Skip offset
+        } catch (RuntimeException e) {
+            reader.close();
+            throw e;
+        }
         buffered = false;
     }
 
@@ -56,18 +64,47 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
         return !closed && (buffered || readNext());
     }
 
+    /**
+     * Counts the remaining features without returning them. Not streaming, so a
+     * failed read fails the count instead of shortening it.
+     */
+    public long countRemaining() throws IOException {
+        long n = buffered ? 1 : 0;
+        buffered = false;
+        while (read()) {
+            buffered = false;
+            n++;
+        }
+        return n;
+    }
+
+    /**
+     * The file is first read here, not in the producer, so a failure before the
+     * first feature is thrown: nothing is committed yet and the request can fail.
+     * After that it is logged and ends the stream.
+     */
     private boolean readNext() {
         try {
-            while (off < fileSize) {
-                MemorySegment seg = reader.feature(off, pos);
-                provider.setFeature(seg, pos.v);
-                off += 4 + Integer.toUnsignedLong(seg.get(FlatBuffers.INT, pos.v - 4));
-                if (filterFn.test(provider)) {
-                    return buffered = true;
-                }
-            }
+            return read();
         } catch (IOException e) {
+            if (!started) {
+                close();
+                throw new UncheckedIOException(e);
+            }
             LOG.error("Failed to read FlatGeobuf features", e);
+            close();
+            return false;
+        }
+    }
+
+    private boolean read() throws IOException {
+        while (off < fileSize) {
+            MemorySegment seg = reader.feature(off, pos);
+            provider.setFeature(seg, pos.v);
+            off += 4 + Integer.toUnsignedLong(seg.get(FlatBuffers.INT, pos.v - 4));
+            if (filterFn.test(provider)) {
+                return buffered = true;
+            }
         }
         close();
         return false;
@@ -79,6 +116,7 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
             throw new NoSuchElementException();
         }
         buffered = false;
+        started = true;
         return next;
     }
 

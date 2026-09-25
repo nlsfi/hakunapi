@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.foreign.MemorySegment;
 import java.util.NoSuchElementException;
 import java.util.function.Predicate;
@@ -61,6 +62,8 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
     private long toSkip;
     private boolean closed;
     private boolean buffered;
+    // A feature has been returned, so the response may be committed
+    private boolean started;
 
     public FlatgeobufIndexedFeatureStream(Flatgeobuf fgb, Envelope query, int offset, int limit,
             Predicate<? super FlatgeobufFeatureValueProvider> filter,
@@ -109,26 +112,37 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
             throw new NoSuchElementException();
         }
         buffered = false;
+        started = true;
         return next;
     }
 
     /**
      * Counts the remaining results without returning them, reading only the
-     * features a filter has to be tested on
+     * features a filter has to be tested on. Not streaming, so a failed read
+     * fails the count instead of shortening it.
      */
-    public long countRemaining() {
+    public long countRemaining() throws IOException {
         long n = buffered ? 1 : 0;
         buffered = false;
         long before = results;
         toSkip = Long.MAX_VALUE;
-        readNext();
+        read();
         return n + results - before;
     }
 
+    /**
+     * The file is first read here, not in the producer, so a failure before the
+     * first feature is thrown: nothing is committed yet and the request can fail.
+     * After that it is logged and ends the stream.
+     */
     private boolean readNext() {
         try {
             return read();
         } catch (IOException e) {
+            if (!started) {
+                close();
+                throw new UncheckedIOException(e);
+            }
             LOG.error("Failed to read FlatGeobuf features", e);
             close();
             return false;

@@ -32,6 +32,7 @@ import fi.nls.hakunapi.core.property.simple.HakunaPropertyInt;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyLong;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyString;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyTimestamp;
+import fi.nls.hakunapi.core.util.U;
 
 public class FlatgeobufSource implements SimpleSource {
 
@@ -67,7 +68,7 @@ public class FlatgeobufSource implements SimpleSource {
             sources.add(src);
             return ft;
         } catch (Exception e) {
-            src.close();
+            U.closeSilent(src);
             throw e;
         }
     }

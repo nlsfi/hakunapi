@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.file.Files;
@@ -17,6 +18,7 @@ import java.util.List;
 import org.junit.Test;
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.ByteReader;
 import fi.nls.hakunapi.bytes.ByteSource;
 import fi.nls.hakunapi.bytes.ByteSources;
 import fi.nls.hakunapi.bytes.ByteSources.Mode;
@@ -118,6 +120,32 @@ public class FlatgeobufReadModesTest {
         }
     }
 
+    @Test
+    public void testReadFailure() throws Exception {
+        try (ByteSource pread = ByteSources.open(FlatgeobufTestUtil.getTestFile("countries.fgb").toString(), 0, Mode.PREAD)) {
+            Flatgeobuf ok = new Flatgeobuf(pread);
+            // Reads of the features fail, the header and the index read fine
+            Flatgeobuf fgb = new Flatgeobuf(new FailingSource(pread, ok.featuresOffset));
+            Envelope all = new Envelope(-180, 180, -90, 90);
+
+            // Before the first feature nothing is committed: thrown, so the request fails
+            try (FeatureStream stream = new FlatgeobufSequentialFeatureStream(fgb, 0, __ -> true, INDEX_MAP, 4326, NOPProjectionTransformer.INSTANCE)) {
+                assertThrows(UncheckedIOException.class, () -> stream.hasNext());
+            }
+            try (FeatureStream stream = new FlatgeobufIndexedFeatureStream(fgb, all, 0, LimitParam.UNLIMITED, null, null, INDEX_MAP, 4326, NOPProjectionTransformer.INSTANCE)) {
+                assertThrows(UncheckedIOException.class, () -> stream.hasNext());
+            }
+
+            // A count is not streamed: thrown, never an undercount
+            try (FlatgeobufSequentialFeatureStream stream = new FlatgeobufSequentialFeatureStream(fgb, 0, __ -> true, INDEX_MAP, 4326, NOPProjectionTransformer.INSTANCE)) {
+                assertThrows(IOException.class, () -> stream.countRemaining());
+            }
+            try (FlatgeobufIndexedFeatureStream stream = new FlatgeobufIndexedFeatureStream(fgb, all, 0, LimitParam.UNLIMITED, vp -> true, vp -> true, INDEX_MAP, 4326, NOPProjectionTransformer.INSTANCE)) {
+                assertThrows(IOException.class, () -> stream.countRemaining());
+            }
+        }
+    }
+
     /**
      * Every feature, sequentially, then the hits of each query
      */
@@ -155,6 +183,60 @@ public class FlatgeobufReadModesTest {
             off += 4 + len;
         }
         return features;
+    }
+
+    /**
+     * Fails every read at or past failFrom
+     */
+    private static class FailingSource implements ByteSource {
+
+        private final ByteSource src;
+        private final long failFrom;
+
+        FailingSource(ByteSource src, long failFrom) {
+            this.src = src;
+            this.failFrom = failFrom;
+        }
+
+        @Override
+        public long size() {
+            return src.size();
+        }
+
+        @Override
+        public ByteReader open() throws IOException {
+            ByteReader r = src.open();
+            return new ByteReader() {
+                @Override
+                public int read(long off, MemorySegment dst, long dstOff, int len) throws IOException {
+                    if (off + len > failFrom) {
+                        throw new IOException("Failing at " + off);
+                    }
+                    return r.read(off, dst, dstOff, len);
+                }
+
+                @Override
+                public int read(long off, byte[] dst, int dstOff, int len) throws IOException {
+                    throw new IOException("Failing at " + off);
+                }
+
+                @Override
+                public MemorySegment fetch(long off, int len) {
+                    return null;
+                }
+
+                @Override
+                public void close() {
+                    r.close();
+                }
+            };
+        }
+
+        @Override
+        public void close() {
+            // NOP, src belongs to the test
+        }
+
     }
 
 }
