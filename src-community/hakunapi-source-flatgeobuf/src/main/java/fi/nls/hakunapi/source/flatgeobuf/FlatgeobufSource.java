@@ -42,7 +42,7 @@ public class FlatgeobufSource implements SimpleSource {
      */
     public static final String PROP_IO = "fgb.io";
     public static final String PROP_CACHE_SIZE_MB = "fgb.cacheSizeMB";
-    public static final String DEFAULT_IO = "pread";
+    public static final String DEFAULT_IO = "mmap";
     public static final long DEFAULT_CACHE_SIZE_MB = 64;
 
     private final List<ByteSource> sources = new ArrayList<>();

@@ -78,23 +78,32 @@ public class FlatgeobufSourceTest {
 
     @Test
     public void testCloseClosesFiles() throws Exception {
+        // Unmapped: reading fails with IllegalStateException
         FlatgeobufSource source = new FlatgeobufSource();
         FlatgeobufFeatureType ft = (FlatgeobufFeatureType) parse(source, "countries.fgb", "id");
         FlatgeobufHeader.read(ft.fgb.source);
         source.close();
-        assertThrows(IOException.class, () -> FlatgeobufHeader.read(ft.fgb.source));
+        assertThrows(IllegalStateException.class, () -> FlatgeobufHeader.read(ft.fgb.source));
         // Closing twice is fine
         source.close();
+
+        // The channel closed: reading fails with IOException
+        Properties props = new Properties();
+        props.setProperty("collections.countries.io", "pread");
+        FlatgeobufSource preadSource = new FlatgeobufSource();
+        FlatgeobufFeatureType preadFt = (FlatgeobufFeatureType) parse(preadSource, "countries.fgb", "id", props);
+        preadSource.close();
+        assertThrows(IOException.class, () -> FlatgeobufHeader.read(preadFt.fgb.source));
     }
 
     @Test
     public void testIo() throws Exception {
-        // pread by default
-        assertEquals(false, isMapped(parse("countries.fgb", "id")));
+        // mmap by default
+        assertEquals(true, isMapped(parse("countries.fgb", "id")));
 
         Properties props = new Properties();
-        props.setProperty("collections.countries.io", "MMAP");
-        assertEquals(true, isMapped(parse(new FlatgeobufSource(), "countries.fgb", "id", props)));
+        props.setProperty("collections.countries.io", "PREAD");
+        assertEquals(false, isMapped(parse(new FlatgeobufSource(), "countries.fgb", "id", props)));
 
         // The service-level default, and a collection overriding it
         props = new Properties();

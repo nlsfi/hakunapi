@@ -19,9 +19,10 @@ import fi.nls.hakunapi.source.flatgeobuf.FlatgeobufGeometryIndex.NodeFilter;
  * That range is emitted without testing its nodes, and can be skipped without
  * reading them at all, see skipContained().
  *
- * The siblings a frame tests are contiguous in the file, so pushing a frame reads
- * them all at once into that level's slot of a node buffer, unless the file is
- * mapped. A buffer, not a cache: it holds only the frames of the current path.
+ * Unless the file is mapped, nodes are read into a window per level. The walk
+ * visits each level's nodes in ascending order, so one read of a window serves the
+ * frames after it too. Only the deepest frame is walked and the levels below it
+ * have none, so contain() can use their windows.
  */
 public class FlatgeobufIndexSearch {
 
@@ -30,6 +31,11 @@ public class FlatgeobufIndexSearch {
      * file positions, a signed long, so the top bit is free.
      */
     public static final long CONTAINED = Long.MIN_VALUE;
+
+    /**
+     * Bytes read at a time per level on the copy path
+     */
+    public static final int WINDOW = 16 * 1024;
 
     private static final int NODE_ITEM_LEN = FlatgeobufGeometryIndex.NODE_ITEM_LEN;
     private static final int NODE_OFFSET = 32;
@@ -41,10 +47,14 @@ public class FlatgeobufIndexSearch {
     private final int[] levelBounds;
     private final NodeFilter filter;
     private final boolean mapped;
-    // The whole file when mapped, else one slot of nodeSize items per level
+    // The whole file when mapped, else one window per level
     private final MemorySegment nodes;
-    // Copy path only, a single child offset read by contain()
-    private final MemorySegment scratch;
+    // Copy path: level's window holds windowItems[level] items from windowOffset[level]
+    // in nodes, currently the items [windowPos, windowEnd)
+    private final int[] windowItems;
+    private final long[] windowOffset;
+    private final int[] windowPos;
+    private final int[] windowEnd;
 
     // One frame per level: the nodes [framePos, frameEnd) of one parent at frameLevel
     private final int[] framePos;
@@ -69,10 +79,24 @@ public class FlatgeobufIndexSearch {
         this.mapped = reader.file() != null;
         if (mapped) {
             this.nodes = reader.file();
-            this.scratch = null;
+            this.windowItems = null;
+            this.windowOffset = null;
+            this.windowPos = null;
+            this.windowEnd = null;
         } else {
-            this.nodes = reader.allocate((long) levels * nodeSize * NODE_ITEM_LEN);
-            this.scratch = reader.allocate(Long.BYTES);
+            // A frame must fit in a window; the levels near the root are smaller than one
+            this.windowItems = new int[levels];
+            this.windowOffset = new long[levels];
+            long bytes = 0;
+            for (int l = 0; l < levels; l++) {
+                int levelItems = levelBounds[l] - (l == levels - 1 ? 0 : levelBounds[l + 1]);
+                windowItems[l] = Math.min(levelItems, Math.max(nodeSize, WINDOW / NODE_ITEM_LEN));
+                windowOffset[l] = bytes;
+                bytes += (long) windowItems[l] * NODE_ITEM_LEN;
+            }
+            this.nodes = reader.allocate(bytes);
+            this.windowPos = new int[levels];
+            this.windowEnd = new int[levels];
         }
         this.framePos = new int[levels];
         this.frameEnd = new int[levels];
@@ -95,7 +119,7 @@ public class FlatgeobufIndexSearch {
                 if (stopAtContained) {
                     break;
                 }
-                buf[i++] = (featuresStart + childOffset(leafPos++)) | CONTAINED;
+                buf[i++] = (featuresStart + childOffset(leafPos++, 0)) | CONTAINED;
                 continue;
             }
             if (depth == 0) {
@@ -142,13 +166,7 @@ public class FlatgeobufIndexSearch {
 
     private void push(int pos, int level) throws IOException {
         int end = Math.min(pos + nodeSize, levelBounds[level]);
-        if (mapped) {
-            frameBase[depth] = indexStart;
-        } else {
-            long slot = (long) depth * nodeSize * NODE_ITEM_LEN;
-            reader.read(indexStart + (long) pos * NODE_ITEM_LEN, nodes, slot, (end - pos) * NODE_ITEM_LEN);
-            frameBase[depth] = slot - (long) pos * NODE_ITEM_LEN;
-        }
+        frameBase[depth] = base(level, pos, end);
         framePos[depth] = pos;
         frameEnd[depth] = end;
         frameLevel[depth] = level;
@@ -163,20 +181,32 @@ public class FlatgeobufIndexSearch {
         int first = pos;
         int last = pos;
         for (int l = level; l > 0; l--) {
-            first = (int) childOffset(first);
-            last = Math.min((int) childOffset(last) + nodeSize, levelBounds[l - 1]) - 1;
+            first = (int) childOffset(first, l);
+            last = Math.min((int) childOffset(last, l) + nodeSize, levelBounds[l - 1]) - 1;
         }
         leafPos = first;
         leafEnd = last + 1;
     }
 
-    private long childOffset(int pos) throws IOException {
-        long off = indexStart + (long) pos * NODE_ITEM_LEN + NODE_OFFSET;
+    private long childOffset(int pos, int level) throws IOException {
+        return nodes.get(FlatBuffers.LONG, base(level, pos, pos + 1) + (long) pos * NODE_ITEM_LEN + NODE_OFFSET);
+    }
+
+    /**
+     * Makes the items [pos, end) of level readable in nodes.
+     * @return position in nodes of item 0, so item pos is at base + pos * NODE_ITEM_LEN
+     */
+    private long base(int level, int pos, int end) throws IOException {
         if (mapped) {
-            return nodes.get(FlatBuffers.LONG, off);
+            return indexStart;
         }
-        reader.read(off, scratch, 0L, Long.BYTES);
-        return scratch.get(FlatBuffers.LONG, 0L);
+        if (pos < windowPos[level] || end > windowEnd[level]) {
+            int windowEnd = Math.min(pos + windowItems[level], levelBounds[level]);
+            reader.read(indexStart + (long) pos * NODE_ITEM_LEN, nodes, windowOffset[level], (windowEnd - pos) * NODE_ITEM_LEN);
+            this.windowPos[level] = pos;
+            this.windowEnd[level] = windowEnd;
+        }
+        return windowOffset[level] - (long) windowPos[level] * NODE_ITEM_LEN;
     }
 
 }

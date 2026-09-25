@@ -47,7 +47,7 @@ Per collection, with the prefix `collections.<id>.`:
 | `db` | yes | Where the `.fgb` file is, see below. |
 | `id.mapping` | yes | Name of the column used as the feature id, matched case-insensitively. The column must be of type `Int`, `Long` or `String`; startup fails if no column matches or the type is another. |
 | `srid.storage` | no | SRID of the stored coordinates. Used only when the file header does not carry one; if both are set, the file wins and a warning is logged. Startup fails if neither is set. |
-| `io` | no | How a local file is read: `pread` (default), `mmap` or `memory`, see below. Defaults to the service-level `fgb.io`. |
+| `io` | no | How the file is read: `mmap` (default), `pread` or `memory`, see below. Defaults to the service-level `fgb.io`. |
 | `cacheSizeMB` | no | Block cache of this file when it is read over HTTP or from a SOZip archive, in MiB. `0` disables it. Defaults to the service-level `fgb.cacheSizeMB`, 64 by default. A value that is not an integer fails startup. |
 
 All other columns in the file are exposed as properties, see the limits below.
@@ -72,11 +72,12 @@ All other columns in the file are exposed as properties, see the limits below.
 
 `io` chooses how the file is read:
 
-- `pread`: positional reads into each request's own buffer, with the OS page cache
-  as the only cache.
-- `mmap`: a local file is mapped whole once, and read in place without copying.
-  On Windows the mapping keeps the file locked until the service stops. Anything
-  else is read as with `pread`.
+- `mmap` (default): a local file is mapped whole once, and read in place without
+  copying. On Windows the mapping keeps the file locked until the service stops.
+  Anything else (HTTP, a SOZip entry) is read as with `pread`.
+- `pread`: positional reads into each request's own buffers, with the OS page cache
+  as the only cache. Measured slower than `mmap` for small requests and never
+  faster; for when a mapping is unwanted.
 - `memory`: the whole file, wherever it is, is read into native memory at startup,
   and read in place. Only for files that fit in memory comfortably.
 
