@@ -313,6 +313,10 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
             switch (filter.getOp()) {
             case INTERSECTS_INDEX: {
                 Envelope env = g.getEnvelopeInternal();
+                if (env.isNull()) {
+                    // As JTS: an empty envelope intersects nothing, not even a NaN one
+                    return __ -> false;
+                }
                 double minX = env.getMinX();
                 double minY = env.getMinY();
                 double maxX = env.getMaxX();
