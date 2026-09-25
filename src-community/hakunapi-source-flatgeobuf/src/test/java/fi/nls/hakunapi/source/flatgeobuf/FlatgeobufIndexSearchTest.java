@@ -5,6 +5,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.util.Arrays;
 
 import org.junit.AfterClass;
@@ -39,7 +40,8 @@ public class FlatgeobufIndexSearchTest {
         mapped = new MappedFile(FlatgeobufTestUtil.getTestFile("countries.fgb"));
         fgbMapped = new Flatgeobuf(mapped);
         fgb = new Flatgeobuf(new PreadFile(FlatgeobufTestUtil.getTestFile("countries.fgb")));
-        fgbMemory = new Flatgeobuf(new PreadFile(FlatgeobufTestUtil.getTestFile("countries.fgb")), true);
+        PreadFile pread = new PreadFile(FlatgeobufTestUtil.getTestFile("countries.fgb"));
+        fgbMemory = new Flatgeobuf(pread, pread);
     }
 
     @AfterClass
@@ -59,6 +61,16 @@ public class FlatgeobufIndexSearchTest {
                 assertArrayEquals(query + " n=" + n, expected, search(fgbMapped, query, n));
                 assertArrayEquals(query + " n=" + n, expected, search(fgbMemory, query, n));
             }
+        }
+    }
+
+    @Test
+    public void testIndexCopiedInChunks() throws Exception {
+        MemorySegment file = mapped.open().fetch(0L, 0);
+        byte[] expected = file.asSlice(fgb.meta.offset(), fgb.geometryIndexSize).toArray(ValueLayout.JAVA_BYTE);
+        // Chunks that end inside a node, and a last one shorter than the others
+        try (FlatgeobufMemoryIndex index = new FlatgeobufMemoryIndex(fgb.source, fgb.meta.offset(), fgb.geometryIndexSize, 1000)) {
+            assertArrayEquals(expected, index.nodes.toArray(ValueLayout.JAVA_BYTE));
         }
     }
 

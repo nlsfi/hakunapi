@@ -151,7 +151,7 @@ public class FlatgeobufReadModesTest {
      * Every feature, sequentially, then the hits of each query
      */
     private static List<List<String>> readAll(ByteSource src, boolean indexInMemory) throws Exception {
-        try (Flatgeobuf fgb = new Flatgeobuf(src, indexInMemory)) {
+        try (Flatgeobuf fgb = new Flatgeobuf(src, indexInMemory ? src : null)) {
             List<List<String>> all = new ArrayList<>();
             all.add(read(new FlatgeobufSequentialFeatureStream(fgb, 0, __ -> true, INDEX_MAP, 4326, NOPProjectionTransformer.INSTANCE)));
             for (Envelope query : QUERIES) {

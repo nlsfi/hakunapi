@@ -84,7 +84,8 @@ All other columns in the file are exposed as properties, see the limits below.
 
 `index=memory` copies the spatial index (the packed Hilbert R-tree, about 40 bytes
 per feature) into native memory at startup, where every request's index walk then
-reads it. It takes effect whatever `io` is: with `io=memory` the index is in memory
+reads it. The copy is read once, past the block cache (over HTTP one request per
+8 MiB). It takes effect whatever `io` is: with `io=memory` the index is in memory
 twice, and with `io=mmap` the copy stays in memory where the mapped pages can be
 evicted. It is meant for a file read over HTTP or from a SOZip archive, where
 otherwise every request reads the index levels near the root again.

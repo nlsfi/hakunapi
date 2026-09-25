@@ -69,7 +69,14 @@ public class FlatgeobufSource implements SimpleSource {
         ByteSource src = ByteSources.open(location, cacheSizeMB << 20, mode);
         Flatgeobuf fgb = null;
         try {
-            fgb = new Flatgeobuf(src, indexInMemory);
+            if (indexInMemory) {
+                // Past the block cache; pread, as io=memory would read the whole file again
+                try (ByteSource uncached = ByteSources.open(location, 0, ByteSources.Mode.PREAD)) {
+                    fgb = new Flatgeobuf(src, uncached);
+                }
+            } else {
+                fgb = new Flatgeobuf(src);
+            }
             FlatgeobufFeatureType ft = parse(cfg, p, collectionId, srids, fgb);
             files.add(fgb);
             return ft;
@@ -102,6 +109,10 @@ public class FlatgeobufSource implements SimpleSource {
         for (Flatgeobuf fgb : files) {
             try {
                 fgb.close();
+            } catch (RuntimeException e) {
+                LOG.warn("Failed to free FlatGeobuf index", e);
+            }
+            try {
                 fgb.source.close();
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Failed to close FlatGeobuf file", e);

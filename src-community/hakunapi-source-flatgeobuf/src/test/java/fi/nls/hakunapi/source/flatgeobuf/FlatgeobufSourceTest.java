@@ -151,6 +151,21 @@ public class FlatgeobufSourceTest {
     }
 
     @Test
+    public void testIndexCopiedPastCache() throws Exception {
+        byte[] content = Files.readAllBytes(FlatgeobufTestUtil.getTestFile("countries.fgb"));
+        try (RangeHttpServer server = new RangeHttpServer(content)) {
+            Properties props = new Properties();
+            props.setProperty("collections.countries.index", "memory");
+            FlatgeobufSource source = new FlatgeobufSource();
+            FlatgeobufFeatureType ft = (FlatgeobufFeatureType) parse(source, server.getURL(), "id", props);
+            // The header through the block cache, then the whole index in one request
+            assertEquals(2, server.gets.get());
+            assertEquals(ft.fgb.geometryIndexSize, ft.fgb.index.nodes.byteSize());
+            source.close();
+        }
+    }
+
+    @Test
     public void testCloseFreesIndex() throws Exception {
         Properties props = new Properties();
         props.setProperty("collections.countries.index", "memory");

@@ -17,19 +17,20 @@ public class Flatgeobuf implements AutoCloseable {
     public final FlatgeobufMemoryIndex index;
 
     public Flatgeobuf(ByteSource source) throws IOException {
-        this(source, false);
+        this(source, null);
     }
 
     /**
-     * @param indexInMemory copy the index into memory
+     * @param indexSource the index is copied into memory from it, or null to read it
+     *        from source on every search
      */
-    public Flatgeobuf(ByteSource source, boolean indexInMemory) throws IOException {
+    public Flatgeobuf(ByteSource source, ByteSource indexSource) throws IOException {
         this.source = source;
         this.fileSize = source.size();
         this.meta = FlatgeobufHeader.read(source);
         this.geometryIndexSize = FlatgeobufGeometryIndex.calcSize((int) meta.featuresCount(), meta.indexNodeSize());
         this.featuresOffset = meta.offset() + geometryIndexSize;
-        this.index = indexInMemory ? new FlatgeobufMemoryIndex(source, meta.offset(), geometryIndexSize) : null;
+        this.index = indexSource != null ? new FlatgeobufMemoryIndex(indexSource, meta.offset(), geometryIndexSize) : null;
     }
 
     public FlatgeobufIndexSearch search(FlatgeobufReader reader, Envelope e) throws IOException {
