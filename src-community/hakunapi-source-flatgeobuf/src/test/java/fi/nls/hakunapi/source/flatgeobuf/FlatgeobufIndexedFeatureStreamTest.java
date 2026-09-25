@@ -3,6 +3,7 @@ package fi.nls.hakunapi.source.flatgeobuf;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
@@ -12,6 +13,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.ByteSource;
+import fi.nls.hakunapi.bytes.PreadFile;
 import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.projection.NOPProjectionTransformer;
 
@@ -20,14 +23,14 @@ public class FlatgeobufIndexedFeatureStreamTest {
     // Most of the world: every country is a hit, many through contained subtrees
     private static final Envelope LARGE = new Envelope(-170, 170, -80, 80);
 
-    private static LargeFileMmap file;
+    private static ByteSource file;
     private static Flatgeobuf fgb;
     private static int[] indexMap;
     private static List<String> all;
 
     @BeforeClass
     public static void setup() throws Exception {
-        file = new LargeFileMmap(FlatgeobufTestUtil.getTestFile("countries.fgb"));
+        file = new PreadFile(FlatgeobufTestUtil.getTestFile("countries.fgb"));
         fgb = new Flatgeobuf(file);
         List<FlatgeobufColumn> columns = fgb.meta.columns();
         for (int i = 0; i < columns.size(); i++) {
@@ -195,11 +198,11 @@ public class FlatgeobufIndexedFeatureStreamTest {
         private long filled;
         private int contained;
 
-        Recording(int offset, int limit, Predicate<FlatgeobufFeatureValueProvider> filter, Predicate<FlatgeobufFeatureValueProvider> containedFilter, int cap) {
+        Recording(int offset, int limit, Predicate<FlatgeobufFeatureValueProvider> filter, Predicate<FlatgeobufFeatureValueProvider> containedFilter, int cap) throws IOException {
             this(LARGE, offset, limit, filter, containedFilter, cap);
         }
 
-        Recording(Envelope query, int offset, int limit, Predicate<FlatgeobufFeatureValueProvider> filter, Predicate<FlatgeobufFeatureValueProvider> containedFilter, int cap) {
+        Recording(Envelope query, int offset, int limit, Predicate<FlatgeobufFeatureValueProvider> filter, Predicate<FlatgeobufFeatureValueProvider> containedFilter, int cap) throws IOException {
             super(fgb, query, offset, limit, filter, containedFilter, indexMap, 4326, NOPProjectionTransformer.INSTANCE, cap);
         }
 

@@ -1,5 +1,6 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
+import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 
 import org.locationtech.jts.geom.Envelope;
@@ -17,6 +18,10 @@ import fi.nls.hakunapi.source.flatgeobuf.FlatgeobufGeometryIndex.NodeFilter;
  * A node whose bbox is inside the query covers a contiguous range of leaves.
  * That range is emitted without testing its nodes, and can be skipped without
  * reading them at all, see skipContained().
+ *
+ * The siblings a frame tests are contiguous in the file, so pushing a frame reads
+ * them all at once into that level's slot of a node buffer, unless the file is
+ * mapped. A buffer, not a cache: it holds only the frames of the current path.
  */
 public class FlatgeobufIndexSearch {
 
@@ -29,36 +34,50 @@ public class FlatgeobufIndexSearch {
     private static final int NODE_ITEM_LEN = FlatgeobufGeometryIndex.NODE_ITEM_LEN;
     private static final int NODE_OFFSET = 32;
 
-    private final LargeFile file;
+    private final FlatgeobufReader reader;
     private final long indexStart;
     private final int nodeSize;
     private final long featuresStart;
     private final int[] levelBounds;
     private final NodeFilter filter;
-    private final MutableLong nodePos;
+    private final boolean mapped;
+    // The whole file when mapped, else one slot of nodeSize items per level
+    private final MemorySegment nodes;
+    // Copy path only, a single child offset read by contain()
+    private final MemorySegment scratch;
 
     // One frame per level: the nodes [framePos, frameEnd) of one parent at frameLevel
     private final int[] framePos;
     private final int[] frameEnd;
     private final int[] frameLevel;
+    // Position in nodes of the item at index 0, so item pos is at frameBase + pos * NODE_ITEM_LEN
+    private final long[] frameBase;
     private int depth;
 
     // Leaves [leafPos, leafEnd) of a node that is inside the query
     private int leafPos;
     private int leafEnd;
 
-    public FlatgeobufIndexSearch(LargeFile file, long indexStart, int numItems, int nodeSize, long featuresStart, Envelope rect) {
-        this.file = file;
+    public FlatgeobufIndexSearch(FlatgeobufReader reader, long indexStart, int numItems, int nodeSize, long featuresStart, Envelope rect) throws IOException {
+        this.reader = reader;
         this.indexStart = indexStart;
         this.nodeSize = nodeSize;
         this.featuresStart = featuresStart;
         this.levelBounds = FlatgeobufGeometryIndex.generateLevelBounds(numItems, nodeSize);
         this.filter = new NodeFilter(rect);
-        this.nodePos = new MutableLong();
         int levels = levelBounds.length;
+        this.mapped = reader.file() != null;
+        if (mapped) {
+            this.nodes = reader.file();
+            this.scratch = null;
+        } else {
+            this.nodes = reader.allocate((long) levels * nodeSize * NODE_ITEM_LEN);
+            this.scratch = reader.allocate(Long.BYTES);
+        }
         this.framePos = new int[levels];
         this.frameEnd = new int[levels];
         this.frameLevel = new int[levels];
+        this.frameBase = new long[levels];
         push(0, levels - 1);
     }
 
@@ -69,7 +88,7 @@ public class FlatgeobufIndexSearch {
      *        range, so that the caller can skipContained() it
      * @return number of hits written, 0 when done or stopped at a contained range
      */
-    public int fill(long[] buf, int n, boolean stopAtContained) {
+    public int fill(long[] buf, int n, boolean stopAtContained) throws IOException {
         int i = 0;
         while (i < n) {
             if (leafPos < leafEnd) {
@@ -90,12 +109,12 @@ public class FlatgeobufIndexSearch {
             }
             framePos[d] = pos + 1;
             int level = frameLevel[d];
-            MemorySegment seg = file.getBytes(indexStart + (long) pos * NODE_ITEM_LEN, NODE_ITEM_LEN, nodePos);
-            int test = filter.test(seg, nodePos.v);
+            long item = frameBase[d] + (long) pos * NODE_ITEM_LEN;
+            int test = filter.test(nodes, item);
             if (test == NodeFilter.DISJOINT) {
                 continue;
             }
-            long offset = seg.get(FlatBuffers.LONG, nodePos.v + NODE_OFFSET);
+            long offset = nodes.get(FlatBuffers.LONG, item + NODE_OFFSET);
             if (level == 0) {
                 buf[i++] = test == NodeFilter.WITHIN ? (featuresStart + offset) | CONTAINED : featuresStart + offset;
             } else if (test == NodeFilter.WITHIN) {
@@ -121,9 +140,17 @@ public class FlatgeobufIndexSearch {
         return depth == 0 && leafPos == leafEnd;
     }
 
-    private void push(int pos, int level) {
+    private void push(int pos, int level) throws IOException {
+        int end = Math.min(pos + nodeSize, levelBounds[level]);
+        if (mapped) {
+            frameBase[depth] = indexStart;
+        } else {
+            long slot = (long) depth * nodeSize * NODE_ITEM_LEN;
+            reader.read(indexStart + (long) pos * NODE_ITEM_LEN, nodes, slot, (end - pos) * NODE_ITEM_LEN);
+            frameBase[depth] = slot - (long) pos * NODE_ITEM_LEN;
+        }
         framePos[depth] = pos;
-        frameEnd[depth] = Math.min(pos + nodeSize, levelBounds[level]);
+        frameEnd[depth] = end;
         frameLevel[depth] = level;
         depth++;
     }
@@ -132,7 +159,7 @@ public class FlatgeobufIndexSearch {
      * The leaves under a node are contiguous: follow the first child down for the
      * start and the last child down for the end, one node read per level each.
      */
-    private void contain(int pos, int level) {
+    private void contain(int pos, int level) throws IOException {
         int first = pos;
         int last = pos;
         for (int l = level; l > 0; l--) {
@@ -143,8 +170,13 @@ public class FlatgeobufIndexSearch {
         leafEnd = last + 1;
     }
 
-    private long childOffset(int pos) {
-        return file.getLong(indexStart + (long) pos * NODE_ITEM_LEN + NODE_OFFSET);
+    private long childOffset(int pos) throws IOException {
+        long off = indexStart + (long) pos * NODE_ITEM_LEN + NODE_OFFSET;
+        if (mapped) {
+            return nodes.get(FlatBuffers.LONG, off);
+        }
+        reader.read(off, scratch, 0L, Long.BYTES);
+        return scratch.get(FlatBuffers.LONG, 0L);
     }
 
 }

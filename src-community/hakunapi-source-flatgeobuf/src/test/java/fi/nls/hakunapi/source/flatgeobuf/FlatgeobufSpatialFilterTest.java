@@ -19,6 +19,8 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.io.WKTReader;
 
+import fi.nls.hakunapi.bytes.ByteSource;
+import fi.nls.hakunapi.bytes.PreadFile;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.geom.HakunaGeometryType;
@@ -44,7 +46,7 @@ public class FlatgeobufSpatialFilterTest {
     // A fake response CRS whose transform moves every coordinate far away
     private static final int SHIFTED_SRID = 9999;
 
-    private static LargeFileMmap file;
+    private static ByteSource file;
     private static Flatgeobuf fgb;
     private static FlatgeobufFeatureType ft;
     private static HakunaPropertyGeometry geom;
@@ -54,7 +56,7 @@ public class FlatgeobufSpatialFilterTest {
 
     @BeforeClass
     public static void setup() throws Exception {
-        file = new LargeFileMmap(FlatgeobufTestUtil.getTestFile("countries.fgb"));
+        file = new PreadFile(FlatgeobufTestUtil.getTestFile("countries.fgb"));
         fgb = new Flatgeobuf(file);
         ft = new FlatgeobufFeatureType(fgb);
         ft.setName("countries");
@@ -92,13 +94,14 @@ public class FlatgeobufSpatialFilterTest {
                 fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), 4326, NOPProjectionTransformer.INSTANCE);
         int idColumn = 1 + indexOfId();
         MutableLong pos = new MutableLong();
-        for (long off = fgb.featuresOffset; off < fgb.fileSize;) {
-            int len = file.getInt(off);
-            MemorySegment seg = file.getBytes(off + 4, len, pos);
-            provider.setFeature(seg, pos.v);
-            ids.add(provider.getString(idColumn));
-            geometries.add(provider.getStorageGeometry().toJTSGeometry());
-            off += 4 + len;
+        try (FlatgeobufReader reader = new FlatgeobufReader(file, 4096)) {
+            for (long off = fgb.featuresOffset; off < fgb.fileSize;) {
+                MemorySegment seg = reader.feature(off, pos);
+                provider.setFeature(seg, pos.v);
+                ids.add(provider.getString(idColumn));
+                geometries.add(provider.getStorageGeometry().toJTSGeometry());
+                off += 4 + seg.get(FlatBuffers.INT, pos.v - 4);
+            }
         }
     }
 

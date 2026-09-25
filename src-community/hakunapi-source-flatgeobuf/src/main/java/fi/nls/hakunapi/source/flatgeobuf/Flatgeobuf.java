@@ -4,24 +4,26 @@ import java.io.IOException;
 
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.ByteSource;
+
 public class Flatgeobuf {
 
     public final FlatgeobufHeader meta;
-    public final LargeFile file;
+    public final ByteSource source;
     public final long fileSize;
     public final long geometryIndexSize;
     public final long featuresOffset;
 
-    public Flatgeobuf(LargeFile file) throws IOException {
-        this.file = file;
-        this.fileSize = file.getSize();
-        this.meta = FlatgeobufHeader.read(file);
+    public Flatgeobuf(ByteSource source) throws IOException {
+        this.source = source;
+        this.fileSize = source.size();
+        this.meta = FlatgeobufHeader.read(source);
         this.geometryIndexSize = FlatgeobufGeometryIndex.calcSize((int) meta.featuresCount(), meta.indexNodeSize());
         this.featuresOffset = meta.offset() + geometryIndexSize;
     }
 
-    public FlatgeobufIndexSearch search(Envelope e) {
-        return new FlatgeobufIndexSearch(file, meta.offset(), (int) meta.featuresCount(), meta.indexNodeSize(), featuresOffset, e);
+    public FlatgeobufIndexSearch search(FlatgeobufReader reader, Envelope e) throws IOException {
+        return new FlatgeobufIndexSearch(reader, meta.offset(), (int) meta.featuresCount(), meta.indexNodeSize(), featuresOffset, e);
     }
 
 }

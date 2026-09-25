@@ -8,6 +8,8 @@ import java.lang.foreign.MemorySegment;
 import org.junit.Test;
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.MappedFile;
+
 import fi.nls.hakunapi.source.flatgeobuf.FlatgeobufGeometryIndex.NodeFilter;
 
 public class FlatgeobufGeometryIndexTest {
@@ -21,22 +23,21 @@ public class FlatgeobufGeometryIndexTest {
                 new Envelope(0, 0, 0, 0),
                 new Envelope(170, 180, -90, -80),
         };
-        try (LargeFileMmap file = new LargeFileMmap(FlatgeobufTestUtil.getTestFile("countries.fgb"))) {
+        try (MappedFile file = new MappedFile(FlatgeobufTestUtil.getTestFile("countries.fgb"))) {
             Flatgeobuf fgb = new Flatgeobuf(file);
             long numNodes = fgb.geometryIndexSize / FlatgeobufGeometryIndex.NODE_ITEM_LEN;
-            MutableLong pos = new MutableLong();
+            MemorySegment seg = file.open().fetch(0L, 0);
             int[] counts = new int[3];
             for (Envelope query : queries) {
                 NodeFilter filter = new NodeFilter(query);
                 for (long i = 0; i < numNodes; i++) {
                     long offset = fgb.meta.offset() + i * FlatgeobufGeometryIndex.NODE_ITEM_LEN;
-                    MemorySegment seg = file.getBytes(offset, FlatgeobufGeometryIndex.NODE_ITEM_LEN, pos);
-                    Envelope node = new Envelope(seg.get(FlatBuffers.DOUBLE, pos.v), seg.get(FlatBuffers.DOUBLE, pos.v + 16),
-                            seg.get(FlatBuffers.DOUBLE, pos.v + 8), seg.get(FlatBuffers.DOUBLE, pos.v + 24));
+                    Envelope node = new Envelope(seg.get(FlatBuffers.DOUBLE, offset), seg.get(FlatBuffers.DOUBLE, offset + 16),
+                            seg.get(FlatBuffers.DOUBLE, offset + 8), seg.get(FlatBuffers.DOUBLE, offset + 24));
                     int expected = !query.intersects(node) ? NodeFilter.DISJOINT
                             : query.covers(node) ? NodeFilter.WITHIN
                             : NodeFilter.INTERSECTS;
-                    assertEquals(expected, filter.test(seg, pos.v));
+                    assertEquals(expected, filter.test(seg, offset));
                     counts[expected]++;
                 }
             }

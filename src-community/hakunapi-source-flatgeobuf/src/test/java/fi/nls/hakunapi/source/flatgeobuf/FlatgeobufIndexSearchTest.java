@@ -12,6 +12,9 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.MappedFile;
+import fi.nls.hakunapi.bytes.PreadFile;
+
 public class FlatgeobufIndexSearchTest {
 
     private static final Envelope[] QUERIES = {
@@ -24,35 +27,40 @@ public class FlatgeobufIndexSearchTest {
             new Envelope(-25, -20, -50, -45),
     };
 
-    private static LargeFileMmap file;
+    private static MappedFile mapped;
     private static Flatgeobuf fgb;
+    // Read in place, where fgb copies into node buffers
+    private static Flatgeobuf fgbMapped;
 
     @BeforeClass
     public static void setup() throws Exception {
-        file = new LargeFileMmap(FlatgeobufTestUtil.getTestFile("countries.fgb"));
-        fgb = new Flatgeobuf(file);
+        mapped = new MappedFile(FlatgeobufTestUtil.getTestFile("countries.fgb"));
+        fgbMapped = new Flatgeobuf(mapped);
+        fgb = new Flatgeobuf(new PreadFile(FlatgeobufTestUtil.getTestFile("countries.fgb")));
     }
 
     @AfterClass
     public static void teardown() throws Exception {
-        file.close();
+        mapped.close();
+        fgb.source.close();
     }
 
     @Test
-    public void testHitsMatchLeafScan() {
+    public void testHitsMatchLeafScan() throws Exception {
         for (Envelope query : QUERIES) {
             long[] expected = scanLeaves(query);
             for (int n : new int[] { 1, 2, 7, 16, 17, 1024 }) {
-                assertArrayEquals(query + " n=" + n, expected, search(query, n));
+                assertArrayEquals(query + " n=" + n, expected, search(fgb, query, n));
+                assertArrayEquals(query + " n=" + n, expected, search(fgbMapped, query, n));
             }
         }
     }
 
     @Test
-    public void testContainedRangesAreUsed() {
+    public void testContainedRangesAreUsed() throws Exception {
         // Most of the world: whole subtrees are inside the query
         Envelope query = new Envelope(-170, 170, -80, 80);
-        long[] hits = search(query, 5);
+        long[] hits = search(fgb, query, 5);
         int contained = 0;
         for (long hit : hits) {
             if ((hit & FlatgeobufIndexSearch.CONTAINED) != 0) {
@@ -63,11 +71,12 @@ public class FlatgeobufIndexSearchTest {
     }
 
     @Test
-    public void testSkipContained() {
+    public void testSkipContained() throws Exception {
         Envelope query = new Envelope(-170, 170, -80, 80);
-        long[] all = search(query, 1024);
+        long[] all = search(fgb, query, 1024);
         for (long skip : new long[] { 1, 3, 16, 1000 }) {
-            FlatgeobufIndexSearch search = fgb.search(query);
+            try (FlatgeobufReader reader = new FlatgeobufReader(fgb.source, 0)) {
+            FlatgeobufIndexSearch search = fgb.search(reader, query);
             long[] buf = new long[4];
             long[] rest = new long[all.length];
             int k = 0;
@@ -108,31 +117,36 @@ public class FlatgeobufIndexSearchTest {
             }
             assertEquals(k, j);
             assertEquals(skipped, removed);
+            }
         }
     }
 
     @Test
-    public void testDoneWhenEmpty() {
+    public void testDoneWhenEmpty() throws Exception {
         // South Atlantic, no country's bbox reaches it
         Envelope query = new Envelope(-25, -20, -50, -45);
         assertEquals(0, scanLeaves(query).length);
-        FlatgeobufIndexSearch search = fgb.search(query);
-        long[] buf = new long[8];
-        assertEquals(0, search.fill(buf, buf.length, false));
-        assertTrue(search.isDone());
+        try (FlatgeobufReader reader = new FlatgeobufReader(fgb.source, 0)) {
+            FlatgeobufIndexSearch search = fgb.search(reader, query);
+            long[] buf = new long[8];
+            assertEquals(0, search.fill(buf, buf.length, false));
+            assertTrue(search.isDone());
+        }
     }
 
-    private static long[] search(Envelope query, int n) {
-        FlatgeobufIndexSearch search = fgb.search(query);
-        long[] buf = new long[n];
-        long[] hits = new long[(int) fgb.meta.featuresCount()];
-        int k = 0;
-        for (int m; (m = search.fill(buf, n, false)) > 0;) {
-            System.arraycopy(buf, 0, hits, k, m);
-            k += m;
+    private static long[] search(Flatgeobuf fgb, Envelope query, int n) throws Exception {
+        try (FlatgeobufReader reader = new FlatgeobufReader(fgb.source, 0)) {
+            FlatgeobufIndexSearch search = fgb.search(reader, query);
+            long[] buf = new long[n];
+            long[] hits = new long[(int) fgb.meta.featuresCount()];
+            int k = 0;
+            for (int m; (m = search.fill(buf, n, false)) > 0;) {
+                System.arraycopy(buf, 0, hits, k, m);
+                k += m;
+            }
+            assertTrue(search.isDone());
+            return Arrays.copyOf(hits, k);
         }
-        assertTrue(search.isDone());
-        return Arrays.copyOf(hits, k);
     }
 
     /**
@@ -141,21 +155,20 @@ public class FlatgeobufIndexSearchTest {
     private static long[] scanLeaves(Envelope query) {
         int numItems = (int) fgb.meta.featuresCount();
         long numNodes = fgb.geometryIndexSize / FlatgeobufGeometryIndex.NODE_ITEM_LEN;
-        MutableLong pos = new MutableLong();
+        MemorySegment seg = mapped.open().fetch(0L, 0);
         long[] hits = new long[numItems];
         int k = 0;
         for (long i = numNodes - numItems; i < numNodes; i++) {
             long offset = fgb.meta.offset() + i * FlatgeobufGeometryIndex.NODE_ITEM_LEN;
-            MemorySegment seg = file.getBytes(offset, FlatgeobufGeometryIndex.NODE_ITEM_LEN, pos);
-            double minX = seg.get(FlatBuffers.DOUBLE, pos.v);
-            double minY = seg.get(FlatBuffers.DOUBLE, pos.v + 8);
-            double maxX = seg.get(FlatBuffers.DOUBLE, pos.v + 16);
-            double maxY = seg.get(FlatBuffers.DOUBLE, pos.v + 24);
+            double minX = seg.get(FlatBuffers.DOUBLE, offset);
+            double minY = seg.get(FlatBuffers.DOUBLE, offset + 8);
+            double maxX = seg.get(FlatBuffers.DOUBLE, offset + 16);
+            double maxY = seg.get(FlatBuffers.DOUBLE, offset + 24);
             Envelope leaf = new Envelope(minX, maxX, minY, maxY);
             if (!query.intersects(leaf)) {
                 continue;
             }
-            long hit = fgb.featuresOffset + seg.get(FlatBuffers.LONG, pos.v + 32);
+            long hit = fgb.featuresOffset + seg.get(FlatBuffers.LONG, offset + 32);
             hits[k++] = query.covers(leaf) ? hit | FlatgeobufIndexSearch.CONTAINED : hit;
         }
         return Arrays.copyOf(hits, k);

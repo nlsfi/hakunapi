@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
@@ -65,7 +66,7 @@ public class FlatgeobufSourceTest {
         try (RangeHttpServer server = new RangeHttpServer(content)) {
             SimpleFeatureType ft = parse(server.getURL().replace("http://", "HTTP://"), "id");
             assertEquals("id", ft.getId().getColumn());
-            // The header is read twice from the same page, the page cache (on by default) serves the second read
+            // The header is read twice from the same block, the block cache (on by default) serves the second read
             assertEquals(1, server.gets.get());
         }
     }
@@ -76,14 +77,67 @@ public class FlatgeobufSourceTest {
     }
 
     @Test
-    public void testCloseUnmapsFiles() throws Exception {
+    public void testCloseClosesFiles() throws Exception {
         FlatgeobufSource source = new FlatgeobufSource();
         FlatgeobufFeatureType ft = (FlatgeobufFeatureType) parse(source, "countries.fgb", "id");
-        ft.fgb.file.getInt(0);
+        FlatgeobufHeader.read(ft.fgb.source);
         source.close();
-        assertThrows(IllegalStateException.class, () -> ft.fgb.file.getInt(0));
+        assertThrows(IOException.class, () -> FlatgeobufHeader.read(ft.fgb.source));
         // Closing twice is fine
         source.close();
+    }
+
+    @Test
+    public void testIo() throws Exception {
+        // pread by default
+        assertEquals(false, isMapped(parse("countries.fgb", "id")));
+
+        Properties props = new Properties();
+        props.setProperty("collections.countries.io", "MMAP");
+        assertEquals(true, isMapped(parse(new FlatgeobufSource(), "countries.fgb", "id", props)));
+
+        // The service-level default, and a collection overriding it
+        props = new Properties();
+        props.setProperty(FlatgeobufSource.PROP_IO, "memory");
+        assertEquals(true, isMapped(parse(new FlatgeobufSource(), "countries.fgb", "id", props)));
+        props.setProperty("collections.countries.io", "pread");
+        assertEquals(false, isMapped(parse(new FlatgeobufSource(), "countries.fgb", "id", props)));
+
+        props = new Properties();
+        props.setProperty("collections.countries.io", "direct");
+        Properties invalid = props;
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> parse(new FlatgeobufSource(), "countries.fgb", "id", invalid));
+        assertEquals("Invalid value for collections.countries.io: direct, must be pread, mmap or memory!", e.getMessage());
+    }
+
+    @Test
+    public void testInvalidCacheSize() throws Exception {
+        Properties props = new Properties();
+        props.setProperty(FlatgeobufSource.PROP_CACHE_SIZE_MB, "64M");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> parse(new FlatgeobufSource(), "countries.fgb", "id", props));
+        assertEquals("Invalid value for collections.countries.cacheSizeMB: 64M", e.getMessage());
+    }
+
+    @Test
+    public void testSOZip() throws Exception {
+        String zip = FlatgeobufTestUtil.getTestFile("countries.fgb.zip").toString();
+        assertEquals("countries", parse("/vsizip/" + zip + "/countries.fgb", "id").getTitle());
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> parse("/vsizip/countries.fgb.zip/countries.fgb", "id"));
+        assertEquals("Collection countries db: the archive path inside /vsizip/ must be absolute!", e.getMessage());
+
+        e = assertThrows(IllegalArgumentException.class,
+                () -> parse("/vsis3/bucket/countries.fgb", "id"));
+        assertTrue(e.getMessage().startsWith("Collection countries db: Unsupported virtual file in /vsis3/bucket/countries.fgb"));
+    }
+
+    private static boolean isMapped(SimpleFeatureType ft) throws Exception {
+        try (FlatgeobufReader reader = new FlatgeobufReader(((FlatgeobufFeatureType) ft).fgb.source, 0)) {
+            return reader.file() != null;
+        }
     }
 
     private static SimpleFeatureType parse(String db, String idMapping) throws Exception {
@@ -91,7 +145,10 @@ public class FlatgeobufSourceTest {
     }
 
     private static SimpleFeatureType parse(FlatgeobufSource source, String db, String idMapping) throws Exception {
-        Properties props = new Properties();
+        return parse(source, db, idMapping, new Properties());
+    }
+
+    private static SimpleFeatureType parse(FlatgeobufSource source, String db, String idMapping, Properties props) throws Exception {
         if (db != null) {
             props.setProperty("collections.countries.db", db);
         }

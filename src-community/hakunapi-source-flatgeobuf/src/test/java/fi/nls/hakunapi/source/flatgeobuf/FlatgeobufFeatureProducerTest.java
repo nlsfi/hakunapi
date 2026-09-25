@@ -11,6 +11,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.ByteSource;
+import fi.nls.hakunapi.bytes.PreadFile;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.geom.HakunaGeometryType;
@@ -34,7 +36,7 @@ public class FlatgeobufFeatureProducerTest {
     @BeforeClass
     public static void setup() throws Exception {
         Path testFile = FlatgeobufTestUtil.getTestFile("countries.fgb");
-        LargeFile file = new LargeFileMmap(testFile);
+        ByteSource file = new PreadFile(testFile);
         fgb = new Flatgeobuf(file);
 
         ft = new FlatgeobufFeatureType(fgb);

@@ -1,10 +1,13 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
+import java.io.IOException;
 import java.lang.foreign.MemorySegment;
 import java.util.NoSuchElementException;
 import java.util.function.Predicate;
 
 import org.locationtech.jts.geom.Envelope;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.ValueProvider;
@@ -21,6 +24,8 @@ import fi.nls.hakunapi.core.projection.ProjectionTransformer;
  */
 public class FlatgeobufIndexedFeatureStream implements FeatureStream {
 
+    private static final Logger LOG = LoggerFactory.getLogger(FlatgeobufIndexedFeatureStream.class);
+
     /**
      * Not a cache parameter: bounds the traversal wasted when a query stops early.
      * Measured over 32..1024, a file larger than RAM needed about 10 % fewer
@@ -28,7 +33,12 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
      */
     public static final int CAP = 512;
 
-    private final Flatgeobuf fgb;
+    /**
+     * Bytes read at a hit that is not in the window yet, see FlatgeobufReader
+     */
+    public static final int WINDOW = 16 * 1024;
+
+    private final FlatgeobufReader reader;
     private final FlatgeobufIndexSearch search;
     private final Predicate<? super FlatgeobufFeatureValueProvider> filter;
     private final Predicate<? super FlatgeobufFeatureValueProvider> containedFilter;
@@ -55,16 +65,14 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
     public FlatgeobufIndexedFeatureStream(Flatgeobuf fgb, Envelope query, int offset, int limit,
             Predicate<? super FlatgeobufFeatureValueProvider> filter,
             Predicate<? super FlatgeobufFeatureValueProvider> containedFilter,
-            int[] indexMap, int targetSrid, ProjectionTransformer proj) {
+            int[] indexMap, int targetSrid, ProjectionTransformer proj) throws IOException {
         this(fgb, query, offset, limit, filter, containedFilter, indexMap, targetSrid, proj, CAP);
     }
 
     protected FlatgeobufIndexedFeatureStream(Flatgeobuf fgb, Envelope query, int offset, int limit,
             Predicate<? super FlatgeobufFeatureValueProvider> filter,
             Predicate<? super FlatgeobufFeatureValueProvider> containedFilter,
-            int[] indexMap, int targetSrid, ProjectionTransformer proj, int cap) {
-        this.fgb = fgb;
-        this.search = fgb.search(query);
+            int[] indexMap, int targetSrid, ProjectionTransformer proj, int cap) throws IOException {
         this.filter = filter;
         this.containedFilter = containedFilter;
         this.pos = new MutableLong();
@@ -74,11 +82,20 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
         this.demand = limit == LimitParam.UNLIMITED ? Long.MAX_VALUE : (long) offset + limit + 1;
         this.featureOffsets = new long[cap];
         this.toSkip = offset;
+        // Last, the buffers must be freed if anything after this fails
+        this.reader = new FlatgeobufReader(fgb.source, WINDOW);
+        try {
+            this.search = fgb.search(reader, query);
+        } catch (IOException | RuntimeException e) {
+            reader.close();
+            throw e;
+        }
     }
 
     @Override
     public void close() {
         closed = true;
+        reader.close();
     }
 
     @Override
@@ -109,6 +126,16 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
     }
 
     private boolean readNext() {
+        try {
+            return read();
+        } catch (IOException e) {
+            LOG.error("Failed to read FlatGeobuf features", e);
+            close();
+            return false;
+        }
+    }
+
+    private boolean read() throws IOException {
         while (true) {
             if (batchPos == batchLen && !refill()) {
                 close();
@@ -123,9 +150,7 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
                 toSkip--;
                 continue;
             }
-            long off = hit & ~FlatgeobufIndexSearch.CONTAINED;
-            int len = fgb.file.getInt(off);
-            MemorySegment seg = fgb.file.getBytes(off + 4, len, pos);
+            MemorySegment seg = reader.feature(hit & ~FlatgeobufIndexSearch.CONTAINED, pos);
             provider.setFeature(seg, pos.v);
             if (f != null && !f.test(provider)) {
                 continue;
@@ -139,7 +164,7 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
         }
     }
 
-    private boolean refill() {
+    private boolean refill() throws IOException {
         // Contained ranges that are sure results are skipped without reading their leaves
         boolean skipContained = toSkip > 0 && containedFilter == null;
         batchPos = 0;

@@ -171,7 +171,7 @@ graph TD
     gpkg_source --> hikari
     gpkg_source -.-> proj_gt
     fgb_source["hakunapi-source-flatgeobuf (community)"] --> core
-    fgb_source --> caffeine[caffeine]
+    fgb_source --> bytes["hakunapi-bytes (community)"]
     
     %% Telemetry
     telemetry[hakunapi-telemetry] --> core
@@ -424,7 +424,7 @@ The `hakunapi-telemetry` module (use `log-json` for the mode in configuration) p
 
 Hakunapi code modules require Java 21 as minimum. Other Java versions are not currently tested.
 
-Community modules built on the FFM API (currently `hakunapi-bytes`) require Java 22+. They are built only when Maven runs on a 22+ JDK (the `ffm` profile in `src-community/pom.xml`), so a Java 21 build skips them.
+Community modules built on the FFM API (currently `hakunapi-bytes` and `hakunapi-source-flatgeobuf`) require Java 22+. They are built only when Maven runs on a 22+ JDK (the `ffm` profile in `src-community/pom.xml`), so a Java 21 build skips them.
 
 The support for Java 8 was dropped in 2023, see issue [#17](https://github.com/nlsfi/hakunapi/issues/17).
 

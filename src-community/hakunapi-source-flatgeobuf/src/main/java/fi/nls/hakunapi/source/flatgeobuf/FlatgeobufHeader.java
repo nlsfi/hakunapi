@@ -8,6 +8,8 @@ import java.util.List;
 
 import org.locationtech.jts.geom.Envelope;
 
+import fi.nls.hakunapi.bytes.ByteSource;
+
 /**
  * The Header table fields of header.fbs this module uses, see
  * https://github.com/flatgeobuf/flatgeobuf/blob/master/src/fbs/header.fbs
@@ -49,17 +51,35 @@ public record FlatgeobufHeader(
     private static final int COLUMN_NULLABLE = 18;
     private static final int COLUMN_UNIQUE = 20;
 
-    public static FlatgeobufHeader read(LargeFile file) throws IOException {
-        MutableLong pos = new MutableLong();
-        MemorySegment seg = file.getBytes(0L, PREAMBLE_LEN, pos);
+    public static FlatgeobufHeader read(ByteSource src) throws IOException {
+        try (FlatgeobufReader reader = new FlatgeobufReader(src, 0)) {
+            return read(reader);
+        }
+    }
+
+    private static FlatgeobufHeader read(FlatgeobufReader reader) throws IOException {
+        if (reader.size() < PREAMBLE_LEN) {
+            throw new IOException("This is not a flatgeobuf!");
+        }
+        MemorySegment seg = reader.file();
+        if (seg == null) {
+            seg = reader.allocate(PREAMBLE_LEN);
+            reader.read(0L, seg, 0L, PREAMBLE_LEN);
+        }
         for (int i = 0; i < MAGIC.length; i++) {
-            if (seg.get(ValueLayout.JAVA_BYTE, pos.v + i) != MAGIC[i]) {
+            if (seg.get(ValueLayout.JAVA_BYTE, i) != MAGIC[i]) {
                 throw new IOException("This is not a flatgeobuf!");
             }
         }
-        int headerSize = seg.get(FlatBuffers.INT, pos.v + 8);
-        seg = file.getBytes(0L, PREAMBLE_LEN + headerSize, pos);
-        long header = FlatBuffers.root(seg, pos.v + PREAMBLE_LEN);
+        long headerSize = Integer.toUnsignedLong(seg.get(FlatBuffers.INT, 8));
+        if (headerSize > Integer.MAX_VALUE - PREAMBLE_LEN || PREAMBLE_LEN + headerSize > reader.size()) {
+            throw new IOException("Invalid header size " + headerSize);
+        }
+        if (reader.file() == null) {
+            seg = reader.allocate(PREAMBLE_LEN + headerSize);
+            reader.read(0L, seg, 0L, (int) (PREAMBLE_LEN + headerSize));
+        }
+        long header = FlatBuffers.root(seg, PREAMBLE_LEN);
 
         String name = FlatBuffers.stringField(seg, header, NAME);
         Envelope envelope = readEnvelope(seg, header);
@@ -80,7 +100,7 @@ public record FlatgeobufHeader(
             srid = p == 0 ? 0 : seg.get(FlatBuffers.INT, p);
         }
 
-        long offset = PREAMBLE_LEN + Integer.toUnsignedLong(headerSize);
+        long offset = PREAMBLE_LEN + headerSize;
         return new FlatgeobufHeader(name, envelope, geometryType, columns, featuresCount, indexNodeSize, srid, offset);
     }
 

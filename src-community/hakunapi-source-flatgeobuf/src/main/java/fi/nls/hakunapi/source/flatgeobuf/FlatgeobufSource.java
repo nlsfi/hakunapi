@@ -1,20 +1,21 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
 import java.io.File;
-import java.net.MalformedURLException;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.URL;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import fi.nls.hakunapi.bytes.ByteSource;
+import fi.nls.hakunapi.bytes.ByteSources;
 import fi.nls.hakunapi.core.SimpleFeatureType;
 import fi.nls.hakunapi.core.SimpleSource;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
@@ -36,7 +37,15 @@ public class FlatgeobufSource implements SimpleSource {
 
     private static final Logger LOG = LoggerFactory.getLogger(FlatgeobufSource.class);
 
-    private final List<LargeFile> files = new ArrayList<>();
+    /**
+     * Service-level defaults of collections.<id>.io and collections.<id>.cacheSizeMB
+     */
+    public static final String PROP_IO = "fgb.io";
+    public static final String PROP_CACHE_SIZE_MB = "fgb.cacheSizeMB";
+    public static final String DEFAULT_IO = "pread";
+    public static final long DEFAULT_CACHE_SIZE_MB = 64;
+
+    private final List<ByteSource> sources = new ArrayList<>();
 
     @Override
     public String getType() {
@@ -48,22 +57,17 @@ public class FlatgeobufSource implements SimpleSource {
         // Current prefix for properties
         String p = "collections." + collectionId + ".";
 
-        LargeFile largeFile;
-        String db = cfg.getRequired(p + "db");
-        if (db.contains("://")) {
-            URL url = toHttpURL(collectionId, db);
-            HttpPageCache.init(cfg);
-            largeFile = new LargeFileHttp(url);
-        } else {
-            largeFile = new LargeFileMmap(getFile(db, path).toPath());
-        }
+        String location = toLocation(collectionId, cfg.getRequired(p + "db"), path);
+        ByteSources.Mode mode = parseMode(p + "io", cfg.get(p + "io", cfg.get(PROP_IO, DEFAULT_IO)));
+        long cacheSizeMB = parseLong(p + "cacheSizeMB", cfg.get(p + "cacheSizeMB", cfg.get(PROP_CACHE_SIZE_MB, Long.toString(DEFAULT_CACHE_SIZE_MB))));
 
+        ByteSource src = ByteSources.open(location, cacheSizeMB << 20, mode);
         try {
-            FlatgeobufFeatureType ft = parse(cfg, p, collectionId, srids, new Flatgeobuf(largeFile));
-            files.add(largeFile);
+            FlatgeobufFeatureType ft = parse(cfg, p, collectionId, srids, new Flatgeobuf(src));
+            sources.add(src);
             return ft;
         } catch (Exception e) {
-            largeFile.close();
+            src.close();
             throw e;
         }
     }
@@ -83,15 +87,18 @@ public class FlatgeobufSource implements SimpleSource {
     }
 
     /**
-     * Unmaps the collections' files. A request still reading one fails with
-     * IllegalStateException.
+     * Closes the collections' files. A request still reading one fails.
      */
     @Override
     public void close() {
-        for (LargeFile file : files) {
-            file.close();
+        for (ByteSource src : sources) {
+            try {
+                src.close();
+            } catch (IOException | RuntimeException e) {
+                LOG.warn("Failed to close FlatGeobuf file", e);
+            }
         }
-        files.clear();
+        sources.clear();
     }
 
     private List<HakunaProperty> toProperties(FlatgeobufHeader meta, String idColumnName) {
@@ -128,7 +135,36 @@ public class FlatgeobufSource implements SimpleSource {
         }
     }
 
-    private static URL toHttpURL(String collectionId, String db) throws MalformedURLException {
+    /**
+     * db as a hakunapi-bytes location: a URL, a /vsizip/ or /vsicurl/ path, or a
+     * local path, relative to the directory of the config file
+     */
+    protected static String toLocation(String collectionId, String db, Path configPath) throws IllegalArgumentException {
+        if (db.contains("://") && !db.startsWith("/vsi")) {
+            checkHttpURL(collectionId, db);
+            return db;
+        }
+        ByteSources.Location loc;
+        try {
+            loc = ByteSources.parse(db);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Collection " + collectionId + " db: " + e.getMessage());
+        }
+        if (loc.http()) {
+            return db;
+        }
+        if (loc.zip()) {
+            // The layer would resolve it against the working directory
+            if (!new File(loc.path()).isAbsolute()) {
+                throw new IllegalArgumentException("Collection " + collectionId + " db: the archive path inside /vsizip/ must be absolute!");
+            }
+            return db;
+        }
+        File file = new File(db);
+        return file.isAbsolute() ? db : new File(configPath.getParent().toFile(), db).getPath();
+    }
+
+    private static void checkHttpURL(String collectionId, String db) throws IllegalArgumentException {
         URI uri;
         try {
             uri = new URI(db);
@@ -139,12 +175,27 @@ public class FlatgeobufSource implements SimpleSource {
         if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
             throw new IllegalArgumentException(String.format("Collection %s db has unsupported scheme %s, only http and https are supported!", collectionId, scheme));
         }
-        return uri.toURL();
     }
 
-    private File getFile(String name, Path configPath) {
-        File file = new File(name);
-        return file.isAbsolute() ? file : new File(configPath.getParent().toFile(), name);
+    private static ByteSources.Mode parseMode(String key, String value) throws IllegalArgumentException {
+        switch (value.toLowerCase(Locale.ROOT)) {
+        case "pread":
+            return ByteSources.Mode.PREAD;
+        case "mmap":
+            return ByteSources.Mode.MMAP;
+        case "memory":
+            return ByteSources.Mode.MEMORY;
+        default:
+            throw new IllegalArgumentException("Invalid value for " + key + ": " + value + ", must be pread, mmap or memory!");
+        }
+    }
+
+    private static long parseLong(String key, String value) throws IllegalArgumentException {
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid value for " + key + ": " + value);
+        }
     }
 
     private static HakunaProperty getIdProperty(FlatgeobufFeatureType ft, String idMapping) {

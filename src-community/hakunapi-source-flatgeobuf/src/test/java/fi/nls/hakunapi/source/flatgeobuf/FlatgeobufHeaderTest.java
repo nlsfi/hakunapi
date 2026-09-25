@@ -4,13 +4,20 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
+import fi.nls.hakunapi.bytes.ByteSource;
+import fi.nls.hakunapi.bytes.MappedFile;
+import fi.nls.hakunapi.bytes.PreadFile;
+
 public class FlatgeobufHeaderTest {
 
     @Test
     public void testReadCountries() throws Exception {
         // Expected values from ogrinfo -so countries.fgb
-        try (LargeFileMmap file = new LargeFileMmap(FlatgeobufTestUtil.getTestFile("countries.fgb"))) {
-            FlatgeobufHeader header = FlatgeobufHeader.read(file);
+        try (ByteSource pread = new PreadFile(FlatgeobufTestUtil.getTestFile("countries.fgb"));
+                ByteSource mapped = new MappedFile(FlatgeobufTestUtil.getTestFile("countries.fgb"))) {
+            // Copied, and read in place
+            assertEquals(FlatgeobufHeader.read(mapped), FlatgeobufHeader.read(pread));
+            FlatgeobufHeader header = FlatgeobufHeader.read(pread);
             assertEquals("countries", header.name());
             assertEquals(GeometryType.MultiPolygon, header.geometryType());
             assertEquals(179L, header.featuresCount());

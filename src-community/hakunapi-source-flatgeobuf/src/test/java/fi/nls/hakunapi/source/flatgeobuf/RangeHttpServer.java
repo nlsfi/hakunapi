@@ -4,8 +4,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.URI;
-import java.net.URL;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -13,12 +11,11 @@ import com.sun.net.httpserver.HttpServer;
 
 /**
  * Serves one file on an ephemeral local port, answering HEAD with
- * Content-Length and GET with a single Range. Counts the GET requests.
+ * Content-Length and Accept-Ranges and GET with a single Range. Counts the GET requests.
  */
 public class RangeHttpServer implements AutoCloseable {
 
-    // Unique path per server: HttpPageCache is JVM-wide and keyed by URL, and an
-    // ephemeral port may be handed out again after stop()
+    // Unique path per server: an ephemeral port may be handed out again after stop()
     private static final AtomicInteger SEQ = new AtomicInteger();
 
     public final AtomicInteger gets = new AtomicInteger();
@@ -38,14 +35,11 @@ public class RangeHttpServer implements AutoCloseable {
         return "http://localhost:" + server.getAddress().getPort() + path;
     }
 
-    public URL toURL() throws Exception {
-        return new URI(getURL()).toURL();
-    }
-
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             if ("HEAD".equals(exchange.getRequestMethod())) {
                 exchange.getResponseHeaders().set("Content-Length", Integer.toString(content.length));
+                exchange.getResponseHeaders().set("Accept-Ranges", "bytes");
                 exchange.sendResponseHeaders(200, -1);
                 return;
             }
