@@ -31,18 +31,23 @@ public class FlatgeobufIndexSearchTest {
     private static Flatgeobuf fgb;
     // Read in place, where fgb copies into node buffers
     private static Flatgeobuf fgbMapped;
+    // Unmapped, but the index is in memory
+    private static Flatgeobuf fgbMemory;
 
     @BeforeClass
     public static void setup() throws Exception {
         mapped = new MappedFile(FlatgeobufTestUtil.getTestFile("countries.fgb"));
         fgbMapped = new Flatgeobuf(mapped);
         fgb = new Flatgeobuf(new PreadFile(FlatgeobufTestUtil.getTestFile("countries.fgb")));
+        fgbMemory = new Flatgeobuf(new PreadFile(FlatgeobufTestUtil.getTestFile("countries.fgb")), true);
     }
 
     @AfterClass
     public static void teardown() throws Exception {
         mapped.close();
         fgb.source.close();
+        fgbMemory.close();
+        fgbMemory.source.close();
     }
 
     @Test
@@ -52,6 +57,7 @@ public class FlatgeobufIndexSearchTest {
             for (int n : new int[] { 1, 2, 7, 16, 17, 1024 }) {
                 assertArrayEquals(query + " n=" + n, expected, search(fgb, query, n));
                 assertArrayEquals(query + " n=" + n, expected, search(fgbMapped, query, n));
+                assertArrayEquals(query + " n=" + n, expected, search(fgbMemory, query, n));
             }
         }
     }

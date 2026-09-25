@@ -51,7 +51,7 @@ public class FlatgeobufReadModesTest {
         String zip = FlatgeobufTestUtil.getTestFile("countries.fgb.zip").toString();
         List<List<String>> expected;
         try (ByteSource mapped = ByteSources.open(fgb, 0, Mode.MMAP)) {
-            expected = readAll(mapped);
+            expected = readAll(mapped, false);
         }
         assertEquals(179, expected.get(0).size());
 
@@ -70,7 +70,8 @@ public class FlatgeobufReadModesTest {
             Mode[] modes = { Mode.PREAD, Mode.MEMORY, Mode.PREAD, Mode.PREAD, Mode.PREAD, Mode.PREAD, Mode.PREAD };
             for (int i = 0; i < locations.length; i++) {
                 try (ByteSource src = ByteSources.open(locations[i], cacheBytes[i], modes[i])) {
-                    assertEquals(locations[i] + " " + modes[i], expected, readAll(src));
+                    assertEquals(locations[i] + " " + modes[i], expected, readAll(src, false));
+                    assertEquals(locations[i] + " " + modes[i] + " index in memory", expected, readAll(src, true));
                 }
             }
         }
@@ -149,14 +150,15 @@ public class FlatgeobufReadModesTest {
     /**
      * Every feature, sequentially, then the hits of each query
      */
-    private static List<List<String>> readAll(ByteSource src) throws Exception {
-        Flatgeobuf fgb = new Flatgeobuf(src);
-        List<List<String>> all = new ArrayList<>();
-        all.add(read(new FlatgeobufSequentialFeatureStream(fgb, 0, __ -> true, INDEX_MAP, 4326, NOPProjectionTransformer.INSTANCE)));
-        for (Envelope query : QUERIES) {
-            all.add(read(new FlatgeobufIndexedFeatureStream(fgb, query, 0, LimitParam.UNLIMITED, null, null, INDEX_MAP, 4326, NOPProjectionTransformer.INSTANCE)));
+    private static List<List<String>> readAll(ByteSource src, boolean indexInMemory) throws Exception {
+        try (Flatgeobuf fgb = new Flatgeobuf(src, indexInMemory)) {
+            List<List<String>> all = new ArrayList<>();
+            all.add(read(new FlatgeobufSequentialFeatureStream(fgb, 0, __ -> true, INDEX_MAP, 4326, NOPProjectionTransformer.INSTANCE)));
+            for (Envelope query : QUERIES) {
+                all.add(read(new FlatgeobufIndexedFeatureStream(fgb, query, 0, LimitParam.UNLIMITED, null, null, INDEX_MAP, 4326, NOPProjectionTransformer.INSTANCE)));
+            }
+            return all;
         }
-        return all;
     }
 
     private static List<String> read(FeatureStream stream) throws Exception {

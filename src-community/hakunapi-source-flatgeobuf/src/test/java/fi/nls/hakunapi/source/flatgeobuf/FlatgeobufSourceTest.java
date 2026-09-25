@@ -1,10 +1,13 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
+import java.lang.foreign.ValueLayout;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
@@ -118,6 +121,44 @@ public class FlatgeobufSourceTest {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> parse(new FlatgeobufSource(), "countries.fgb", "id", invalid));
         assertEquals("Invalid value for collections.countries.io: direct, must be pread, mmap or memory!", e.getMessage());
+    }
+
+    @Test
+    public void testIndex() throws Exception {
+        // read by default
+        assertNull(((FlatgeobufFeatureType) parse("countries.fgb", "id")).fgb.index);
+
+        // The service-level default, and a collection overriding it
+        Properties props = new Properties();
+        props.setProperty(FlatgeobufSource.PROP_INDEX, "MEMORY");
+        FlatgeobufFeatureType ft = (FlatgeobufFeatureType) parse(new FlatgeobufSource(), "countries.fgb", "id", props);
+        assertEquals(ft.fgb.geometryIndexSize, ft.fgb.index.nodes.byteSize());
+        props.setProperty("collections.countries.index", "read");
+        assertNull(((FlatgeobufFeatureType) parse(new FlatgeobufSource(), "countries.fgb", "id", props)).fgb.index);
+
+        // Copied whatever io is
+        props = new Properties();
+        props.setProperty("collections.countries.io", "memory");
+        props.setProperty("collections.countries.index", "memory");
+        assertNotNull(((FlatgeobufFeatureType) parse(new FlatgeobufSource(), "countries.fgb", "id", props)).fgb.index);
+
+        props = new Properties();
+        props.setProperty("collections.countries.index", "cached");
+        Properties invalid = props;
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> parse(new FlatgeobufSource(), "countries.fgb", "id", invalid));
+        assertEquals("Invalid value for collections.countries.index: cached, must be read or memory!", e.getMessage());
+    }
+
+    @Test
+    public void testCloseFreesIndex() throws Exception {
+        Properties props = new Properties();
+        props.setProperty("collections.countries.index", "memory");
+        FlatgeobufSource source = new FlatgeobufSource();
+        FlatgeobufFeatureType ft = (FlatgeobufFeatureType) parse(source, "countries.fgb", "id", props);
+        ft.fgb.index.nodes.get(ValueLayout.JAVA_BYTE, 0);
+        source.close();
+        assertThrows(IllegalStateException.class, () -> ft.fgb.index.nodes.get(ValueLayout.JAVA_BYTE, 0));
     }
 
     @Test

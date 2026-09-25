@@ -39,14 +39,17 @@ public class FlatgeobufSource implements SimpleSource {
     private static final Logger LOG = LoggerFactory.getLogger(FlatgeobufSource.class);
 
     /**
-     * Service-level defaults of collections.<id>.io and collections.<id>.cacheSizeMB
+     * Service-level defaults of collections.<id>.io, collections.<id>.cacheSizeMB
+     * and collections.<id>.index
      */
     public static final String PROP_IO = "fgb.io";
     public static final String PROP_CACHE_SIZE_MB = "fgb.cacheSizeMB";
+    public static final String PROP_INDEX = "fgb.index";
     public static final String DEFAULT_IO = "mmap";
     public static final long DEFAULT_CACHE_SIZE_MB = 64;
+    public static final String DEFAULT_INDEX = "read";
 
-    private final List<ByteSource> sources = new ArrayList<>();
+    private final List<Flatgeobuf> files = new ArrayList<>();
 
     @Override
     public String getType() {
@@ -61,13 +64,17 @@ public class FlatgeobufSource implements SimpleSource {
         String location = toLocation(collectionId, cfg.getRequired(p + "db"), path);
         ByteSources.Mode mode = parseMode(p + "io", cfg.get(p + "io", cfg.get(PROP_IO, DEFAULT_IO)));
         long cacheSizeMB = parseLong(p + "cacheSizeMB", cfg.get(p + "cacheSizeMB", cfg.get(PROP_CACHE_SIZE_MB, Long.toString(DEFAULT_CACHE_SIZE_MB))));
+        boolean indexInMemory = parseIndex(p + "index", cfg.get(p + "index", cfg.get(PROP_INDEX, DEFAULT_INDEX)));
 
         ByteSource src = ByteSources.open(location, cacheSizeMB << 20, mode);
+        Flatgeobuf fgb = null;
         try {
-            FlatgeobufFeatureType ft = parse(cfg, p, collectionId, srids, new Flatgeobuf(src));
-            sources.add(src);
+            fgb = new Flatgeobuf(src, indexInMemory);
+            FlatgeobufFeatureType ft = parse(cfg, p, collectionId, srids, fgb);
+            files.add(fgb);
             return ft;
         } catch (Exception e) {
+            U.closeSilent(fgb);
             U.closeSilent(src);
             throw e;
         }
@@ -92,14 +99,15 @@ public class FlatgeobufSource implements SimpleSource {
      */
     @Override
     public void close() {
-        for (ByteSource src : sources) {
+        for (Flatgeobuf fgb : files) {
             try {
-                src.close();
+                fgb.close();
+                fgb.source.close();
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Failed to close FlatGeobuf file", e);
             }
         }
-        sources.clear();
+        files.clear();
     }
 
     private List<HakunaProperty> toProperties(FlatgeobufHeader meta, String idColumnName) {
@@ -188,6 +196,20 @@ public class FlatgeobufSource implements SimpleSource {
             return ByteSources.Mode.MEMORY;
         default:
             throw new IllegalArgumentException("Invalid value for " + key + ": " + value + ", must be pread, mmap or memory!");
+        }
+    }
+
+    /**
+     * @return true to hold the index in memory
+     */
+    private static boolean parseIndex(String key, String value) throws IllegalArgumentException {
+        switch (value.toLowerCase(Locale.ROOT)) {
+        case "read":
+            return false;
+        case "memory":
+            return true;
+        default:
+            throw new IllegalArgumentException("Invalid value for " + key + ": " + value + ", must be read or memory!");
         }
     }
 

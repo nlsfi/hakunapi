@@ -19,7 +19,8 @@ import fi.nls.hakunapi.source.flatgeobuf.FlatgeobufGeometryIndex.NodeFilter;
  * That range is emitted without testing its nodes, and can be skipped without
  * reading them at all, see skipContained().
  *
- * Unless the file is mapped, nodes are read into a window per level. The walk
+ * Unless the file is mapped or the index is in memory, nodes are read into a
+ * window per level. The walk
  * visits each level's nodes in ascending order, so one read of a window serves the
  * frames after it too. Only the deepest frame is walked and the levels below it
  * have none, so contain() can use their windows.
@@ -46,8 +47,10 @@ public class FlatgeobufIndexSearch {
     private final long featuresStart;
     private final int[] levelBounds;
     private final NodeFilter filter;
-    private final boolean mapped;
-    // The whole file when mapped, else one window per level
+    // nodes holds the whole index, from nodesStart: the mapped file or the copy in memory
+    private final boolean inPlace;
+    private final long nodesStart;
+    // In place, or else one window per level
     private final MemorySegment nodes;
     // Copy path: level's window holds windowItems[level] items from windowOffset[level]
     // in nodes, currently the items [windowPos, windowEnd)
@@ -68,7 +71,10 @@ public class FlatgeobufIndexSearch {
     private int leafPos;
     private int leafEnd;
 
-    public FlatgeobufIndexSearch(FlatgeobufReader reader, long indexStart, int numItems, int nodeSize, long featuresStart, Envelope rect) throws IOException {
+    /**
+     * @param index the index in memory, or null to read it through reader
+     */
+    public FlatgeobufIndexSearch(FlatgeobufReader reader, FlatgeobufMemoryIndex index, long indexStart, int numItems, int nodeSize, long featuresStart, Envelope rect) throws IOException {
         this.reader = reader;
         this.indexStart = indexStart;
         this.nodeSize = nodeSize;
@@ -76,9 +82,10 @@ public class FlatgeobufIndexSearch {
         this.levelBounds = FlatgeobufGeometryIndex.generateLevelBounds(numItems, nodeSize);
         this.filter = new NodeFilter(rect);
         int levels = levelBounds.length;
-        this.mapped = reader.file() != null;
-        if (mapped) {
-            this.nodes = reader.file();
+        this.inPlace = index != null || reader.file() != null;
+        if (inPlace) {
+            this.nodes = index != null ? index.nodes : reader.file();
+            this.nodesStart = index != null ? 0L : indexStart;
             this.windowItems = null;
             this.windowOffset = null;
             this.windowPos = null;
@@ -95,6 +102,7 @@ public class FlatgeobufIndexSearch {
                 bytes += (long) windowItems[l] * NODE_ITEM_LEN;
             }
             this.nodes = reader.allocate(bytes);
+            this.nodesStart = 0L;
             this.windowPos = new int[levels];
             this.windowEnd = new int[levels];
         }
@@ -197,8 +205,8 @@ public class FlatgeobufIndexSearch {
      * @return position in nodes of item 0, so item pos is at base + pos * NODE_ITEM_LEN
      */
     private long base(int level, int pos, int end) throws IOException {
-        if (mapped) {
-            return indexStart;
+        if (inPlace) {
+            return nodesStart;
         }
         if (pos < windowPos[level] || end > windowEnd[level]) {
             int windowEnd = Math.min(pos + windowItems[level], levelBounds[level]);

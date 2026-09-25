@@ -48,6 +48,7 @@ Per collection, with the prefix `collections.<id>.`:
 | `id.mapping` | yes | Name of the column used as the feature id, matched case-insensitively. The column must be of type `Int`, `Long` or `String`; startup fails if no column matches or the type is another. |
 | `srid.storage` | no | SRID of the stored coordinates. Used only when the file header does not carry one; if both are set, the file wins and a warning is logged. Startup fails if neither is set. |
 | `io` | no | How the file is read: `mmap` (default), `pread` or `memory`, see below. Defaults to the service-level `fgb.io`. |
+| `index` | no | Where the index walk reads the spatial index from: `read` (default) reads it from the file like everything else, `memory` copies it into native memory at startup, see below. Defaults to the service-level `fgb.index`. |
 | `cacheSizeMB` | no | Block cache of this file when it is read over HTTP or from a SOZip archive, in MiB. `0` disables it. Defaults to the service-level `fgb.cacheSizeMB`, 64 by default. A value that is not an integer fails startup. |
 
 All other columns in the file are exposed as properties, see the limits below.
@@ -80,6 +81,13 @@ All other columns in the file are exposed as properties, see the limits below.
   faster; for when a mapping is unwanted.
 - `memory`: the whole file, wherever it is, is read into native memory at startup,
   and read in place. Only for files that fit in memory comfortably.
+
+`index=memory` copies the spatial index (the packed Hilbert R-tree, about 40 bytes
+per feature) into native memory at startup, where every request's index walk then
+reads it. It takes effect whatever `io` is: with `io=memory` the index is in memory
+twice, and with `io=mmap` the copy stays in memory where the mapped pages can be
+evicted. It is meant for a file read over HTTP or from a SOZip archive, where
+otherwise every request reads the index levels near the root again.
 
 Unless it is read into memory, a file read over HTTP or from a SOZip archive goes
 through its block cache: 4 KiB blocks over HTTP, one inflated chunk per block from
