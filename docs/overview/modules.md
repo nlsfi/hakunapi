@@ -81,6 +81,7 @@ The table below lists all direct third-party dependencies declared in the Hakuna
 | HikariCP | 7.1.0 | JDBC connection pool | |
 | PostgreSQL JDBC | 42.7.13 | PostgreSQL / PostGIS JDBC driver for source-postgis | Try to stay up to date |
 | SQLite JDBC | 3.53.4.0 | SQLite JDBC for reading GeoPackage files for source-gpkg | |
+| DuckDB JDBC | 1.5.5.1 | DuckDB JDBC for reading GeoParquet files for source-duckdb *(community)* | 81.5 MB, bundles the native library for every platform. The `spatial` extension (and `httpfs` for remote files) is downloaded at runtime |
 
 #### Output formats and parsing
 
@@ -173,6 +174,8 @@ graph TD
     gpkg_source -.-> proj_gt
     fgb_source["hakunapi-source-flatgeobuf (community)"] --> core
     fgb_source --> bytes["hakunapi-bytes (community)"]
+    duckdb_source["hakunapi-source-duckdb (community)"] --> core
+    duckdb_source --> duckdb[duckdb_jdbc]
     
     %% Telemetry
     telemetry[hakunapi-telemetry] --> core

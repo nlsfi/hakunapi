@@ -1,0 +1,128 @@
+# hakunapi-source-duckdb
+
+A `SimpleSource` that serves features from [GeoParquet](https://geoparquet.org/) files through
+[DuckDB](https://duckdb.org/) and its `spatial` extension.
+
+The source is JDBC-based and reuses the same query/streaming machinery as `hakunapi-source-postgis`.
+Each collection is backed by a parquet file (or glob); queries run against
+`read_parquet('<path>')`. The `spatial` extension is installed and loaded automatically at startup.
+
+## spatial extension
+
+At startup the source runs `INSTALL spatial` and `LOAD spatial`. `INSTALL` downloads the extension
+(~80 MB, signed) from the DuckDB extension repository unless it is already in the extension
+directory, which by default is `~/.duckdb/extensions/<duckdb version>/<platform>/`. That needs
+network access on first start and again after every DuckDB version change, and a writable home
+directory.
+
+Reading a remote file (`https://`, `s3://`) auto-installs the `httpfs` extension the same way.
+
+For an offline or read-only deployment, pre-populate a directory (for example in the container
+image) with every extension used and point the source at it:
+
+```properties
+duckdb.extension_directory=/opt/duckdb/extensions
+```
+
+## Memory and threads
+
+DuckDB runs inside the JVM process but allocates natively, outside the heap. Its own default
+`memory_limit` is 80% of the machine's RAM, per instance, and every service using this source opens
+an instance of its own. The source therefore caps it by default. The in-memory cache DuckDB keeps of
+remote files lives within the same limit.
+
+```properties
+# default 1GB
+duckdb.memory_limit=1GB
+# default: DuckDB's own, the number of cores
+duckdb.threads=4
+```
+
+Values are passed to DuckDB as is, so its own syntax applies (`512MB`, `2GiB`, ...).
+
+When a query needs more working memory than the limit allows, operators that can spill (sorts,
+aggregates, joins) write to DuckDB's temp directory, `.tmp` relative to the working directory by
+default, and anything that cannot spill fails that one query with an `Out of Memory Error`. On a
+server whose working directory is not writable, point it elsewhere:
+
+```properties
+duckdb.temp_directory=/var/tmp/hakunapi-duckdb
+```
+
+## Enabling the source
+
+The module is not bundled in the reference webapp. Add it explicitly to your own deployment:
+
+```xml
+<dependency>
+    <groupId>fi.nls.hakunapi</groupId>
+    <artifactId>hakunapi-source-duckdb</artifactId>
+</dependency>
+```
+
+The version is managed by the Hakunapi root POM, so it may be omitted when
+building against Hakunapi as a parent.
+
+Then add the source class to `db.classes` in your service config:
+
+```properties
+db.classes=fi.nls.hakunapi.simple.duckdb.DuckDBSimpleSource
+```
+
+(If it is the only source, `default.collections.type` is not needed; otherwise set
+`collections.<id>.type=duckdb`.)
+
+## Collection configuration
+
+```properties
+collections=roads
+
+# Path or glob to the GeoParquet file(s). Becomes read_parquet('<table>').
+collections.roads.table=/data/roads.parquet
+
+# Relation alias used in generated SQL. Defaults to the collection id.
+#collections.roads.relation=roads
+
+collections.roads.id.mapping=id
+
+# Geometry metadata is config-driven: DuckDB has no geometry_columns catalog.
+collections.roads.geometry.mapping=geom
+collections.roads.geometry.type=LINESTRING
+collections.roads.srid.storage=4326
+#collections.roads.geometry.dim=2
+#collections.roads.geometry.nullable=true
+
+# Properties; "*" discovers all columns from the file schema except the id, geometry and bbox
+# covering columns, and "~col" excludes more, e.g. "*,~internal_col".
+collections.roads.properties=name,class
+```
+
+## bbox covering and performance
+
+GeoParquet read performance comes from row-group / page pruning, not from the WKB decode. Two cases:
+
+- **GeoParquet 1.1 covering bbox column** — a `struct<xmin,ymin,xmax,ymax>` column, by default the one
+  named `bbox`; set another with `collections.<id>.geometry.bbox=<column>`. The default is used only
+  when the file has it, a configured column must exist. When present the BBOX filter emits a
+  predicate against the struct fields so DuckDB can prune row groups, with an exact `ST_Intersects`
+  refinement. Like the id and geometry columns it is never discovered as a property by `*`.
+- **GeoParquet 2.0 native `GEOMETRY` type** — DuckDB prunes on the geometry column's own statistics;
+  the BBOX filter falls back to `ST_Intersects` only.
+
+## Notes / current limitations
+
+- Geometry is read as plain WKB via `ST_AsWKB` and decoded by `HakunaGeometryEWKB` (SRID comes from
+  config, not the blob).
+- Single-file collections only; cross-file joins are not yet supported.
+- Reprojection: if DuckDB-side projection (`sourceproj=true`) is not used, geometries are reprojected
+  in the JVM by the core machinery.
+
+## Status and support
+
+This is a community module under `src-community/`. It is built and (automatically)
+tested together with the Hakunapi core modules, but it is not actively developed and
+is not covered by the support the National Land Survey of Finland provides for core
+modules. Maintenance depends on the submitters and other contributors.
+
+See [SUBMITTERS](SUBMITTERS) for authors and [CONTRIBUTING.md](../../CONTRIBUTING.md)
+for how to contribute.
