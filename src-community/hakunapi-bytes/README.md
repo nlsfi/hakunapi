@@ -44,6 +44,9 @@ int v = w.segment().get(INT, p);    // at p in segment(), valid until the next g
   covered) reads twice as much as that one, up to `maxRead`. Anything else starts
   over at `minRead`. A range longer than that is read whole. The consumer sets
   `minRead` and `maxRead`, so the tuning is the format's, not the source's.
+  Buffers are freed only with the arena, so a window that outgrows `minRead`
+  grows to `maxRead` at once (and past it only for a longer range): it holds
+  `minRead + maxRead`, not every size in between.
 - Several windows can share one reader and one arena, e.g. one per index level
   and one for the records.
 - Truly mmap-like access (any offset, any time, without naming the range first)

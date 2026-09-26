@@ -91,10 +91,12 @@ evicted. It is meant for a file read over HTTP or from a SOZip archive, where
 otherwise every request reads the index levels near the root again.
 
 A request reads the file through windows of its own (`ByteWindow` in
-`hakunapi-bytes`): one per index level and one for the features, read in place
-with `mmap` or `memory`. A feature found through the index is read as one range,
-from its start to where the next one begins; a scan without a bbox reads 256 KiB
-at a time, growing to 8 MiB.
+`hakunapi-bytes`): one per index level and one for the features. With `mmap` or
+`memory` it reads in place and allocates nothing. Otherwise a feature found
+through the index is read as one range, from its start to where the next one
+begins (at most 64 KiB is taken on trust, since the format does not require the
+features to be in index order; the size prefix decides); a scan without a bbox
+reads 256 KiB at a time, growing to 8 MiB.
 
 Unless it is read into memory, a file read over HTTP or from a SOZip archive goes
 through its block cache: 4 KiB blocks over HTTP, one inflated chunk per block from
