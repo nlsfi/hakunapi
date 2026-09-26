@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.simple.duckdb;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
@@ -8,7 +9,10 @@ import static org.junit.Assert.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Properties;
 
 import org.junit.BeforeClass;
@@ -136,6 +140,60 @@ public class DuckDBSimpleSourceTest {
         }
     }
 
+    /**
+     * DuckDB writes every column OPTIONAL, so only the statistics can tell id and geom never hold a
+     * NULL; name has one.
+     */
+    @Test
+    public void testNullability() throws Exception {
+        Path parquet = writeParquet(false);
+        try (DuckDBSimpleSource source = new DuckDBSimpleSource()) {
+            Properties props = roads(parquet);
+            props.put("collections.roads.properties", "name");
+
+            SQLFeatureType ft = (SQLFeatureType) source.parse(new HakunaConfigParser(props), parquet, "roads", SRIDS);
+            assertFalse(ft.getId().nullable());
+            assertFalse(ft.getGeom().nullable());
+            assertTrue(ft.getProperties().get(0).nullable());
+
+            props.put("collections.roads.nullability", "schema");
+            ft = (SQLFeatureType) source.parse(new HakunaConfigParser(props), parquet, "roads", SRIDS);
+            assertTrue(ft.getId().nullable());
+            assertTrue(ft.getGeom().nullable());
+            assertTrue(ft.getProperties().get(0).nullable());
+
+            props.put("collections.roads.nullability", "maybe");
+            HakunaConfigParser cfg = new HakunaConfigParser(props);
+            assertThrows(IllegalArgumentException.class, () -> source.parse(cfg, parquet, "roads", SRIDS));
+        }
+    }
+
+    /**
+     * Only top-level columns REQUIRED in every file count; a REQUIRED struct field does not.
+     */
+    @Test
+    public void testRequiredColumns() {
+        List<String[]> rows = Arrays.asList(
+                new String[] { "a.parquet", "duckdb_schema", "REQUIRED", "5" },
+                new String[] { "a.parquet", "id", "REQUIRED", null },
+                new String[] { "a.parquet", "bbox", "OPTIONAL", "2" },
+                new String[] { "a.parquet", "xmin", "REQUIRED", null },
+                new String[] { "a.parquet", "ymin", "REQUIRED", null },
+                new String[] { "a.parquet", "l", "REQUIRED", "1" },
+                new String[] { "a.parquet", "list", "REPEATED", "1" },
+                new String[] { "a.parquet", "element", "REQUIRED", null },
+                new String[] { "a.parquet", "n", "REQUIRED", null },
+                new String[] { "a.parquet", "name", "REQUIRED", null },
+                new String[] { "b.parquet", "duckdb_schema", "REQUIRED", "4" },
+                new String[] { "b.parquet", "id", "REQUIRED", null },
+                new String[] { "b.parquet", "l", "REQUIRED", "1" },
+                new String[] { "b.parquet", "list", "REPEATED", "1" },
+                new String[] { "b.parquet", "element", "OPTIONAL", null },
+                new String[] { "b.parquet", "n", "REQUIRED", null },
+                new String[] { "b.parquet", "name", "OPTIONAL", null });
+        assertEquals(Set.of("id", "l", "n"), DuckDBSimpleSource.getRequiredColumns(rows));
+    }
+
     @Test
     public void testOptions() throws Exception {
         Properties config = new Properties();
@@ -195,7 +253,8 @@ public class DuckDBSimpleSourceTest {
             c.execute(
                 "COPY (SELECT id, name, g AS geom" + bboxSelect + " FROM (VALUES " +
                 "  (1::BIGINT, 'a', ST_Point(1, 2))," +
-                "  (2::BIGINT, 'b', ST_Point(3, 4))" +
+                "  (2::BIGINT, 'b', ST_Point(3, 4))," +
+                "  (3::BIGINT, NULL, ST_Point(5, 6))" +
                 ") AS t(id, name, g)) TO '" + parquet.toString().replace('\\', '/') +
                 "' (FORMAT parquet)");
         }

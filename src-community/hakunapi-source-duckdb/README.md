@@ -118,6 +118,26 @@ collections.roads.srid.storage=4326
 collections.roads.properties=name,class
 ```
 
+## Nullability
+
+A column is published as not null (`required` in `/schema`, `NOT NULL` in a GeoPackage download)
+when the files say it cannot hold a NULL:
+
+```properties
+# default: stats
+#collections.roads.nullability=stats
+```
+
+- `stats`: REQUIRED in the parquet schema of every file, or else a null count of 0 in the
+  statistics of every row group. Writers commonly mark every column OPTIONAL - DuckDB does, even for
+  a `NOT NULL` column - so this is what makes the information available at all. A row group without
+  statistics counts as containing nulls.
+- `schema`: REQUIRED only.
+
+Both are read at startup. The statistics describe the data as it is then: if the files behind a
+collection are replaced while the service runs, restart it, or use `schema`.
+`geometry.nullable`, when set, overrides the result for the geometry column.
+
 ## bbox covering and performance
 
 GeoParquet read performance comes from row-group / page pruning, not from the WKB decode. Two cases:

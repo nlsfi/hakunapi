@@ -2,9 +2,11 @@ package fi.nls.hakunapi.simple.duckdb;
 
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,6 +53,11 @@ public class DuckDBSimpleSource implements SimpleSource {
 
     public static final String DEFAULT_MEMORY_LIMIT = "1GB";
     public static final String DEFAULT_BBOX_COLUMN = "bbox";
+
+    /** A column is not null when the schema says REQUIRED, or else its statistics count no nulls */
+    public static final String NULLABILITY_STATS = "stats";
+    /** A column is not null only when the schema says REQUIRED */
+    public static final String NULLABILITY_SCHEMA = "schema";
 
     private DuckDBDatabase database;
 
@@ -118,6 +125,7 @@ public class DuckDBSimpleSource implements SimpleSource {
         Map<String, String> columnTypes = describe(ds, parquetPath);
         String bboxColumn = getBboxColumn(columnTypes, parquetPath, cfg.get(p + "geometry.bbox"));
         ft.setBboxColumn(bboxColumn);
+        Set<String> notNull = getNotNullColumns(ds, parquetPath, cfg.get(p + "nullability", NULLABILITY_STATS));
 
         int sridStorage = Integer.parseInt(cfg.get(p + "srid.storage", "0"));
 
@@ -169,8 +177,7 @@ public class DuckDBSimpleSource implements SimpleSource {
         if (idColumnType == null) {
             throw new IllegalArgumentException("Could not determine type for id mapping " + idMapping);
         }
-        // Parquet columns carry no NOT NULL, every column is reported nullable
-        boolean idNullable = true;
+        boolean idNullable = !notNull.contains(getColumnName(columnTypes, idMapping));
         HakunaPropertyWriter idWriter = HakunaPropertyWriters.getIdPropertyWriter(ft, ft.getName(), "id", idColumnType);
         HakunaProperty idProperty;
         switch (idColumnType) {
@@ -215,7 +222,10 @@ public class DuckDBSimpleSource implements SimpleSource {
             }
             HakunaGeometryType geometryType = HakunaGeometryType.valueOf(typeName.toUpperCase());
             int dim = Integer.parseInt(cfg.get(p + "geometry.dim", "2"));
-            boolean geomNullable = Boolean.parseBoolean(cfg.get(p + "geometry.nullable", "true"));
+            String configuredNullable = cfg.get(p + "geometry.nullable");
+            boolean geomNullable = configuredNullable != null
+                    ? Boolean.parseBoolean(configuredNullable)
+                    : !notNull.contains(getColumnName(columnTypes, geometryMapping));
             HakunaPropertyWriter geomWriter = HakunaPropertyWriters.getGeometryPropertyWriter("geometry", true);
             HakunaPropertyGeometry geometryProperty = new HakunaPropertyGeometry("geometry", table, geometryMapping,
                     geomNullable, geometryType, srids, srid, dim, geomWriter);
@@ -244,7 +254,7 @@ public class DuckDBSimpleSource implements SimpleSource {
                 throw new IllegalArgumentException(
                         "Property " + property + " with mapping " + mapping + " has unknown type");
             }
-            boolean nullable = true;
+            boolean nullable = !notNull.contains(getColumnName(columnTypes, mapping));
 
             HakunaProperty hakunaProperty = cfg.getDynamicProperty(property, table, mapping,
                     Collections.singletonList(type), nullable, unique, hidden);
@@ -320,6 +330,89 @@ public class DuckDBSimpleSource implements SimpleSource {
         }
         sb.append(" FROM read_parquet('").append(escape(parquetPath)).append("') LIMIT 0");
         return sb.toString();
+    }
+
+    /**
+     * Top-level columns that cannot hold a NULL, as far as the files tell: REQUIRED in the schema of
+     * every file, or with {@link #NULLABILITY_STATS} also a null count of 0 in the statistics of every
+     * row group. Writers commonly mark every column OPTIONAL (DuckDB does, even for a NOT NULL
+     * column), which is what the statistics are for. A row group without statistics counts as nulls.
+     */
+    private static Set<String> getNotNullColumns(DuckDBDatabase ds, String parquetPath, String nullability)
+            throws SQLException {
+        boolean stats;
+        if (NULLABILITY_STATS.equals(nullability)) {
+            stats = true;
+        } else if (NULLABILITY_SCHEMA.equals(nullability)) {
+            stats = false;
+        } else {
+            throw new IllegalArgumentException("Unknown nullability " + nullability
+                    + ", expected " + NULLABILITY_STATS + " or " + NULLABILITY_SCHEMA);
+        }
+        String path = escape(parquetPath);
+        try (DuckDBConnection c = ds.connect()) {
+            Set<String> notNull = getRequiredColumns(c.queryStrings(
+                    "SELECT file_name, name, repetition_type, num_children::VARCHAR FROM parquet_schema('" + path + "')"));
+            if (stats) {
+                // A nested column's path_in_schema is "parent, child", so it never equals a top-level name
+                String sql = "SELECT path_in_schema,"
+                        + " bool_and(stats_null_count IS NOT NULL AND stats_null_count = 0)::VARCHAR"
+                        + " FROM parquet_metadata('" + path + "') GROUP BY path_in_schema";
+                for (String[] row : c.queryStrings(sql)) {
+                    if ("true".equals(row[1])) {
+                        notNull.add(row[0]);
+                    }
+                }
+            }
+            return notNull;
+        }
+    }
+
+    /**
+     * The top-level columns that are REQUIRED in every file. parquet_schema lists each file's schema
+     * tree depth first: the root, then each child followed by its own children, which is what the
+     * num_children counts are walked for.
+     *
+     * @param rows file_name, name, repetition_type, num_children (null for a leaf)
+     */
+    protected static Set<String> getRequiredColumns(List<String[]> rows) {
+        Map<String, Integer> requiredIn = new HashMap<>();
+        int files = 0;
+        String file = null;
+        // Children left to visit at each level below the root
+        ArrayDeque<int[]> remaining = new ArrayDeque<>();
+        for (String[] row : rows) {
+            int children = row[3] == null ? 0 : Integer.parseInt(row[3]);
+            if (!row[0].equals(file)) {
+                // The root of the next file's schema
+                file = row[0];
+                files++;
+                remaining.clear();
+                remaining.push(new int[] { children });
+                continue;
+            }
+            if (remaining.isEmpty()) {
+                throw new IllegalStateException("Unexpected parquet_schema row " + String.join(",", row));
+            }
+            boolean topLevel = remaining.size() == 1;
+            remaining.peek()[0]--;
+            if (topLevel && "REQUIRED".equals(row[2])) {
+                requiredIn.merge(row[1], 1, Integer::sum);
+            }
+            if (children > 0) {
+                remaining.push(new int[] { children });
+            }
+            while (!remaining.isEmpty() && remaining.peek()[0] == 0) {
+                remaining.pop();
+            }
+        }
+        Set<String> required = new HashSet<>();
+        for (Map.Entry<String, Integer> e : requiredIn.entrySet()) {
+            if (e.getValue() == files) {
+                required.add(e.getKey());
+            }
+        }
+        return required;
     }
 
     /** Column name to DuckDB type name, in file order. */
