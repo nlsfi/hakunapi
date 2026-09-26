@@ -120,7 +120,7 @@ public class FlatgeobufIndexSearch {
                     item = nodesStart + (long) pos * NODE_ITEM_LEN;
                 } else {
                     ByteWindow w = windows[0];
-                    item = w.get(nodesStart + (long) pos * NODE_ITEM_LEN, pos + 1 < levelBounds[0] ? 2 * NODE_ITEM_LEN : NODE_ITEM_LEN);
+                    item = w.get(nodesStart + (long) pos * NODE_ITEM_LEN, leavesLen(pos, pos + 1));
                     nodes = w.segment();
                 }
                 starts[i] = (featuresStart + nodes.get(FlatBuffers.LONG, item + NODE_OFFSET)) | CONTAINED;
@@ -188,17 +188,13 @@ public class FlatgeobufIndexSearch {
         return windows;
     }
 
-    /**
-     * A frame of leaves is read with the leaf after it, which gives the last one's end
-     */
     private void push(int pos, int level) throws IOException {
         int end = Math.min(pos + nodeSize, levelBounds[level]);
         if (mapped != null) {
             frameBase[depth] = nodesStart;
         } else {
-            int readEnd = level == 0 ? Math.min(end + 1, levelBounds[0]) : end;
             ByteWindow w = windows[level];
-            long p = w.get(nodesStart + (long) pos * NODE_ITEM_LEN, (readEnd - pos) * NODE_ITEM_LEN);
+            long p = w.get(nodesStart + (long) pos * NODE_ITEM_LEN, level == 0 ? leavesLen(pos, end) : (end - pos) * NODE_ITEM_LEN);
             frameNodes[depth] = w.segment();
             frameBase[depth] = p - (long) pos * NODE_ITEM_LEN;
         }
@@ -206,6 +202,14 @@ public class FlatgeobufIndexSearch {
         frameEnd[depth] = end;
         frameLevel[depth] = level;
         depth++;
+    }
+
+    /**
+     * Bytes to read for leaves [pos, end): with the leaf after them, whose feature is
+     * where the last one's ends
+     */
+    private int leavesLen(int pos, int end) {
+        return (Math.min(end + 1, levelBounds[0]) - pos) * NODE_ITEM_LEN;
     }
 
     /**
