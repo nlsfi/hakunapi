@@ -9,7 +9,6 @@ import org.locationtech.jts.geom.Geometry;
 
 import fi.nls.hakunapi.core.FeatureProducer;
 import fi.nls.hakunapi.core.FeatureStream;
-import fi.nls.hakunapi.core.QueryContext;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.filter.FilterOp;
 import fi.nls.hakunapi.core.param.LimitParam;
@@ -27,12 +26,9 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         FlatgeobufFeatureType ft = (FlatgeobufFeatureType) col.getFt();
         List<Filter> filters = col.getFilters();
 
-        if (filters.stream().anyMatch(it -> it == Filter.DENY)) {
+        if (isDenied(filters)) {
             return new EmptyFeatureStream();
         }
-        
-        QueryContext ctx = new QueryContext();
-        ctx.setSRID(request.getSRID());
 
         ProjectionTransformer proj;
         try {
@@ -41,7 +37,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
             throw new RuntimeException("Projetion transformation process failed", e);
         }
 
-        int[] indexMap = select(ft, col.getProperties(), ctx);
+        int[] indexMap = select(ft, col.getProperties());
 
         List<Filter> conjuncts = new ArrayList<>();
         addConjuncts(filters, conjuncts);
@@ -52,12 +48,10 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         }
         if (useIndex(ft, query)) {
             return new FlatgeobufIndexedFeatureStream(ft.fgb, query, request.getOffset(), request.getLimit(),
-                    and(ft, conjuncts, FlatgeobufFeatureProducer::isImpliedByHit),
-                    and(ft, conjuncts, FlatgeobufFeatureProducer::isImpliedByContainedHit),
+                    hitFilter(ft, conjuncts), containedHitFilter(ft, conjuncts),
                     indexMap, request.getSRID(), proj);
         }
-
-        return new FlatgeobufSequentialFeatureStream(ft.fgb, request.getOffset(), orPassAll(and(ft, conjuncts, __ -> false)), indexMap, request.getSRID(), proj);
+        return new FlatgeobufSequentialFeatureStream(ft.fgb, request.getOffset(), scanFilter(ft, conjuncts), indexMap, request.getSRID(), proj);
     }
 
     @Override
@@ -65,10 +59,9 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         FlatgeobufFeatureType ft = (FlatgeobufFeatureType) col.getFt();
         List<Filter> filters = col.getFilters();
 
-        if (filters.stream().anyMatch(it -> it == Filter.DENY)) {
+        if (isDenied(filters)) {
             return 0;
         }
-
         if (filters.isEmpty()) {
             return (int) ft.fgb.header.featuresCount();
         }
@@ -81,17 +74,18 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         }
         if (useIndex(ft, query)) {
             try (FlatgeobufIndexedFeatureStream stream = new FlatgeobufIndexedFeatureStream(ft.fgb, query, 0, LimitParam.UNLIMITED,
-                    and(ft, conjuncts, FlatgeobufFeatureProducer::isImpliedByHit),
-                    and(ft, conjuncts, FlatgeobufFeatureProducer::isImpliedByContainedHit),
+                    hitFilter(ft, conjuncts), containedHitFilter(ft, conjuncts),
                     new int[0], 0, NOPProjectionTransformer.INSTANCE)) {
                 return (int) stream.countRemaining();
             }
         }
-
-        Predicate<FlatgeobufFeatureValueProvider> filterFn = orPassAll(and(ft, conjuncts, __ -> false));
-        try (FlatgeobufSequentialFeatureStream stream = new FlatgeobufSequentialFeatureStream(ft.fgb, 0, filterFn, new int[0], 0, NOPProjectionTransformer.INSTANCE)) {
+        try (FlatgeobufSequentialFeatureStream stream = new FlatgeobufSequentialFeatureStream(ft.fgb, 0, scanFilter(ft, conjuncts), new int[0], 0, NOPProjectionTransformer.INSTANCE)) {
             return (int) stream.countRemaining();
         }
+    }
+
+    private static boolean isDenied(List<Filter> filters) {
+        return filters.stream().anyMatch(it -> it == Filter.DENY);
     }
 
     /**
@@ -173,16 +167,39 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
     }
 
     /**
+     * What is left to test on an index hit, null if nothing
+     */
+    private static Predicate<FlatgeobufFeatureValueProvider> hitFilter(FlatgeobufFeatureType ft, List<Filter> conjuncts) {
+        return and(ft, conjuncts, FlatgeobufFeatureProducer::isImpliedByHit);
+    }
+
+    /**
+     * What is left to test on an index hit inside the index query, null if nothing
+     */
+    private static Predicate<FlatgeobufFeatureValueProvider> containedHitFilter(FlatgeobufFeatureType ft, List<Filter> conjuncts) {
+        return and(ft, conjuncts, FlatgeobufFeatureProducer::isImpliedByContainedHit);
+    }
+
+    /**
+     * Every conjunct, tested on every feature of a scan
+     */
+    private static Predicate<FlatgeobufFeatureValueProvider> scanFilter(FlatgeobufFeatureType ft, List<Filter> conjuncts) {
+        Predicate<FlatgeobufFeatureValueProvider> p = and(ft, conjuncts, __ -> false);
+        return p != null ? p : __ -> true;
+    }
+
+    /**
      * @param implied conjuncts that hold for every feature the predicate is tested on
      * @return AND of the other conjuncts, null if nothing is left to test
      */
-    private Predicate<FlatgeobufFeatureValueProvider> and(FlatgeobufFeatureType ft, List<Filter> conjuncts, Predicate<Filter> implied) {
+    private static Predicate<FlatgeobufFeatureValueProvider> and(FlatgeobufFeatureType ft, List<Filter> conjuncts, Predicate<Filter> implied) {
+        List<FlatgeobufColumn> columns = ft.fgb.header.columns();
         Predicate<FlatgeobufFeatureValueProvider> and = null;
         for (Filter f : conjuncts) {
             if (implied.test(f)) {
                 continue;
             }
-            Predicate<FlatgeobufFeatureValueProvider> p = FlatgeobufPredicates.toPredicate(ft.fgb.header.columns(), f);
+            Predicate<FlatgeobufFeatureValueProvider> p = FlatgeobufPredicates.toPredicate(columns, f);
             if (p != null) {
                 and = and == null ? p : and.and(p);
             }
@@ -190,11 +207,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         return and;
     }
 
-    private static Predicate<FlatgeobufFeatureValueProvider> orPassAll(Predicate<FlatgeobufFeatureValueProvider> p) {
-        return p != null ? p : __ -> true;
-    }
-
-    private static int[] select(FlatgeobufFeatureType ft, List<HakunaProperty> properties, QueryContext ctx) {
+    private static int[] select(FlatgeobufFeatureType ft, List<HakunaProperty> properties) {
         List<FlatgeobufColumn> columns = ft.fgb.header.columns();
         int[] indexMap = new int[properties.size()];
         for (int i = 0; i < properties.size(); i++) {
