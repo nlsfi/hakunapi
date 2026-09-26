@@ -16,6 +16,8 @@ import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.geom.HakunaGeometryJTS;
 import fi.nls.hakunapi.core.projection.JTSTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionTransformer;
+import fi.nls.hakunapi.core.property.HakunaProperty;
+import fi.nls.hakunapi.core.property.simple.HakunaPropertyGeometry;
 import fi.nls.hakunapi.core.util.PackedLocalDate;
 import fi.nls.hakunapi.core.util.PackedLocalTime;
 import fi.nls.hakunapi.source.flatgeobuf.geometry.HakunaGeometryFgbBase;
@@ -61,6 +63,23 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         default:
             throw new RuntimeException("Unknown geometry type: " + geometryType);
         }
+    }
+
+    /**
+     * The index of property in a provider over columns: 0 is the geometry, column i
+     * is 1 + i, and a column not in columns is 0
+     */
+    public static int indexOf(List<FlatgeobufColumn> columns, HakunaProperty property) {
+        if (property instanceof HakunaPropertyGeometry) {
+            return 0;
+        }
+        String name = property.getColumn();
+        for (int i = 0; i < columns.size(); i++) {
+            if (columns.get(i).name().equals(name)) {
+                return 1 + i;
+            }
+        }
+        return 0;
     }
 
     /**
