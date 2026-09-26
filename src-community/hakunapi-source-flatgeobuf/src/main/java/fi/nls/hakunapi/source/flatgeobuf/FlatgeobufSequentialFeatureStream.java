@@ -34,7 +34,7 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
     private final Arena arena;
     private final ByteReader reader;
     private final ByteWindow features;
-    private final Predicate<? super FlatgeobufFeatureValueProvider> filterFn;
+    private final Predicate<? super FlatgeobufFeatureValueProvider> filter;
     private final FlatgeobufFeatureValueProvider provider;
     private final ValueProviderFacade next;
 
@@ -46,10 +46,10 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
     // A feature has been returned, so the response may be committed
     private boolean started;
 
-    public FlatgeobufSequentialFeatureStream(Flatgeobuf fgb, int offset, Predicate<? super FlatgeobufFeatureValueProvider> filterFn, int[] indexMap, int targetSrid, ProjectionTransformer proj) throws IOException {
+    public FlatgeobufSequentialFeatureStream(Flatgeobuf fgb, int offset, Predicate<? super FlatgeobufFeatureValueProvider> filter, int[] indexMap, int targetSrid, ProjectionTransformer proj) throws IOException {
         this.fgb = fgb;
         this.fileSize = fgb.fileSize;
-        this.filterFn = filterFn;
+        this.filter = filter;
         this.off = fgb.featuresStart;
         this.provider = new FlatgeobufFeatureValueProvider(fgb.header.geometryType(), fgb.header.srid(), fgb.header.columns(), targetSrid, proj);
         this.next = new ValueProviderFacade(provider, indexMap);
@@ -59,8 +59,7 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
         try {
             // Never a buffer larger than the features there are
             long rest = Math.max(1L, fileSize - fgb.featuresStart);
-            int min = (int) Math.min(MIN_READ, rest);
-            this.features = new ByteWindow(r, arena, min, (int) Math.min(MAX_READ, Math.max(min, rest)));
+            this.features = new ByteWindow(r, arena, (int) Math.min(MIN_READ, rest), (int) Math.min(MAX_READ, rest));
         } catch (RuntimeException e) {
             U.closeSilent(r);
             if (arena != null) {
@@ -93,6 +92,16 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
     @Override
     public boolean hasNext() {
         return !closed && (buffered || readNext());
+    }
+
+    @Override
+    public ValueProvider next() {
+        if (!buffered && !readNext()) {
+            throw new NoSuchElementException();
+        }
+        buffered = false;
+        started = true;
+        return next;
     }
 
     /**
@@ -134,22 +143,12 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
             MemorySegment seg = features.segment();
             provider.setFeature(seg, p);
             off += 4 + Integer.toUnsignedLong(seg.get(FlatBuffers.INT, p - 4));
-            if (filterFn.test(provider)) {
+            if (filter.test(provider)) {
                 return buffered = true;
             }
         }
         close();
         return false;
-    }
-
-    @Override
-    public ValueProvider next() {
-        if (!buffered && !readNext()) {
-            throw new NoSuchElementException();
-        }
-        buffered = false;
-        started = true;
-        return next;
     }
 
 }

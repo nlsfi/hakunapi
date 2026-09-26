@@ -38,7 +38,7 @@ public class FlatgeobufIndexedFeatureStreamTest {
                 indexMap = new int[] { 1 + i };
             }
         }
-        all = read(new Recording(0, LimitParam.UNLIMITED, null, null, FlatgeobufIndexedFeatureStream.CAP), LimitParam.UNLIMITED);
+        all = read(new Recording(0, LimitParam.UNLIMITED, null, null, FlatgeobufIndexedFeatureStream.MAX_BATCH_SIZE), LimitParam.UNLIMITED);
         assertEquals(179, all.size());
     }
 
@@ -125,7 +125,7 @@ public class FlatgeobufIndexedFeatureStreamTest {
     @Test
     public void testBatchAfterSkippingIsSizedToWhatIsLeft() throws Exception {
         // Contained ranges skipped first: the batch that follows only needs the rest of offset + limit + 1
-        Recording s = new Recording(100, 10, null, null, FlatgeobufIndexedFeatureStream.CAP);
+        Recording s = new Recording(100, 10, null, null, FlatgeobufIndexedFeatureStream.MAX_BATCH_SIZE);
         assertEquals(all.subList(100, 110), read(s, 10));
         // Every hit is a result here, so each batch is exactly what is left of the demand
         int calls = 0;
@@ -213,7 +213,7 @@ public class FlatgeobufIndexedFeatureStreamTest {
             // The previous batch is consumed by now
             filled += batchLen;
             for (int i = 0; i < batchLen; i++) {
-                if ((featureOffsets[i] & FlatgeobufIndexSearch.CONTAINED) != 0) {
+                if ((featureStarts[i] & FlatgeobufIndexSearch.CONTAINED) != 0) {
                     contained++;
                 }
             }
