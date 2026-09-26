@@ -37,7 +37,9 @@ public class FlatgeobufIndexSearch {
     public static final long CONTAINED = Long.MIN_VALUE;
 
     /**
-     * Read-ahead of a level's window, see ByteWindow, capped at the level's size
+     * Read-ahead of a level's window, see ByteWindow, capped at the level's size.
+     * Fixed: over HTTP a growing read-ahead read more bytes than the requests it saved
+     * were worth.
      */
     public static final int MIN_READ = 64 * 1024;
     public static final int MAX_READ = 64 * 1024;
@@ -97,7 +99,7 @@ public class FlatgeobufIndexSearch {
     }
 
     /**
-     * @param starts receives feature offsets, CONTAINED set on hits inside the query
+     * @param starts receives where each feature starts, CONTAINED set on hits inside the query
      * @param ends receives where each feature ends, or null when not wanted
      * @param n maximum number of hits to write
      * @param stopAtContained return as soon as the search is inside a contained
@@ -183,7 +185,7 @@ public class FlatgeobufIndexSearch {
         for (int l = 0; l < levels; l++) {
             long levelBytes = (long) (levelBounds[l] - (l == levels - 1 ? 0 : levelBounds[l + 1])) * NODE_ITEM_LEN;
             int min = (int) Math.min(levelBytes, MIN_READ);
-            windows[l] = new ByteWindow(reader, arena, min, (int) Math.min(levelBytes, Math.max(min, MAX_READ)));
+            windows[l] = new ByteWindow(reader, arena, min, (int) Math.min(levelBytes, MAX_READ));
         }
         return windows;
     }

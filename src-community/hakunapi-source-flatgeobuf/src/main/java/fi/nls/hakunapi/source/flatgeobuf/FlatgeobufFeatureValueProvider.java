@@ -67,7 +67,7 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
 
     /**
      * The index of property in a provider over columns: 0 is the geometry, column i
-     * is 1 + i, and a column not in columns is 0
+     * is 1 + i
      */
     public static int indexOf(List<FlatgeobufColumn> columns, HakunaProperty property) {
         if (property instanceof HakunaPropertyGeometry) {
@@ -79,6 +79,7 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
                 return 1 + i;
             }
         }
+        // Not reached: every property is built from a column of the header
         return 0;
     }
 
