@@ -8,7 +8,9 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 
 import java.io.EOFException;
+import java.io.IOException;
 import java.lang.foreign.Arena;
+import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -74,6 +76,40 @@ public class ByteWindowTest {
     }
 
     @Test
+    public void testGrowsToMaxReadAtOnce() throws Exception {
+        RecordingSource src = new RecordingSource(SIZE);
+        try (ByteReader h = src.open(); CountingArena arena = new CountingArena()) {
+            ByteWindow w = new ByteWindow(h, arena, 1000, 8000);
+            w.get(0, 10);
+            assertEquals(1000, arena.allocated);
+            // The read ahead doubles, the buffer goes to maxRead and stays there
+            w.get(1000, 10);
+            w.get(3000, 10);
+            w.get(7000, 10);
+            w.get(15_000, 10);
+            assertEquals(List.of("0+1000", "1000+2000", "3000+4000", "7000+8000", "15000+8000"), src.ranges);
+            assertEquals(1000 + 8000, arena.allocated);
+            // A longer range grows it by doubling
+            w.get(30_000, 20_000);
+            assertEquals(1000 + 8000 + 32_000, arena.allocated);
+        }
+    }
+
+    @Test
+    public void testInvalidRange() throws Exception {
+        RecordingSource src = new RecordingSource(SIZE);
+        Path file = tmp.newFile().toPath();
+        Files.write(file, RecordingSource.generate(SIZE));
+        try (MappedFile f = new MappedFile(file); ByteReader mapped = f.open(); ByteReader h = src.open(); Arena arena = Arena.ofConfined()) {
+            for (ByteWindow w : List.of(new ByteWindow(h, arena, 1000, 8000), new ByteWindow(mapped, null, 1000, 8000))) {
+                assertThrows(IOException.class, () -> w.get(-1, 10));
+                assertThrows(IOException.class, () -> w.get(0, -1));
+            }
+            assertEquals(List.of(), src.ranges);
+        }
+    }
+
+    @Test
     public void testPastTheEnd() throws Exception {
         RecordingSource src = new RecordingSource(SIZE);
         try (ByteReader h = src.open(); Arena arena = Arena.ofConfined()) {
@@ -99,6 +135,29 @@ public class ByteWindowTest {
             assertSame(h.fetch(0, 0), w.segment());
             assertThrows(EOFException.class, () -> w.get(SIZE - 10, 11));
         }
+    }
+
+    private static class CountingArena implements Arena {
+
+        private final Arena arena = Arena.ofConfined();
+        long allocated;
+
+        @Override
+        public MemorySegment allocate(long byteSize, long byteAlignment) {
+            allocated += byteSize;
+            return arena.allocate(byteSize, byteAlignment);
+        }
+
+        @Override
+        public MemorySegment.Scope scope() {
+            return arena.scope();
+        }
+
+        @Override
+        public void close() {
+            arena.close();
+        }
+
     }
 
     /**

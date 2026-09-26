@@ -102,6 +102,58 @@ public class FlatgeobufReadModesTest {
     }
 
     @Test
+    public void testEndNotInLeafOrder() throws Exception {
+        try (ByteSource mapped = ByteSources.open(FlatgeobufTestUtil.getTestFile("countries.fgb").toString(), 0, Mode.MMAP);
+                ByteSource pread = ByteSources.open(FlatgeobufTestUtil.getTestFile("countries.fgb").toString(), 0, Mode.PREAD);
+                ByteReader reader = pread.open();
+                Arena arena = Arena.ofConfined()) {
+            Flatgeobuf fgb = new Flatgeobuf(pread);
+            List<byte[]> expected = features(mapped, fgb, 1, 1, false);
+            int largest = 0;
+            for (byte[] f : expected) {
+                largest = Math.max(largest, f.length);
+            }
+            int[] longestRead = new int[1];
+            ByteReader recording = new ByteReader() {
+                @Override
+                public int read(long off, MemorySegment dst, long dstOff, int len) throws IOException {
+                    longestRead[0] = Math.max(longestRead[0], len);
+                    return reader.read(off, dst, dstOff, len);
+                }
+
+                @Override
+                public int read(long off, byte[] dst, int dstOff, int len) throws IOException {
+                    longestRead[0] = Math.max(longestRead[0], len);
+                    return reader.read(off, dst, dstOff, len);
+                }
+
+                @Override
+                public MemorySegment fetch(long off, int len) {
+                    return null;
+                }
+
+                @Override
+                public void close() {
+                    // NOP, closed by the test
+                }
+            };
+            ByteWindow w = new ByteWindow(recording, arena, 4096, 4096);
+            int i = 0;
+            for (long off = fgb.featuresOffset; off < fgb.fileSize; i++) {
+                // Every hit's end as if the next leaf were the last feature: read right,
+                // and never more than the window or the feature
+                long pos = fgb.feature(w, off, fgb.fileSize);
+                MemorySegment seg = w.segment();
+                int len = seg.get(FlatBuffers.INT, pos - 4);
+                assertArrayEquals(expected.get(i), seg.asSlice(pos - 4, 4 + len).toArray(ValueLayout.JAVA_BYTE));
+                off += 4 + len;
+            }
+            assertEquals(expected.size(), i);
+            assertEquals(Math.max(4096, largest), longestRead[0]);
+        }
+    }
+
+    @Test
     public void testInvalidFeatureSize() throws Exception {
         try (ByteSource pread = ByteSources.open(FlatgeobufTestUtil.getTestFile("countries.fgb").toString(), 0, Mode.PREAD);
                 ByteReader reader = pread.open();

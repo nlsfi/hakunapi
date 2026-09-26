@@ -35,7 +35,8 @@ public class ByteWindow {
     private int next;
 
     /**
-     * @param arena the buffer is allocated from it on the first miss, and grown in it
+     * @param arena the buffer is allocated from it on the first miss, grown in it once
+     *        to maxRead, and further only for a range longer than that
      * @param minRead bytes a miss reads at least
      * @param maxRead most bytes a miss reads ahead; a longer range is still read whole
      */
@@ -58,8 +59,11 @@ public class ByteWindow {
      * @throws EOFException when the range ends past the end of the file
      */
     public long get(long off, int len) throws IOException {
+        if (off < 0 || len < 0) {
+            throw invalidRange(off, len);
+        }
         if (file != null) {
-            if (off < 0 || len < 0 || off + len > file.byteSize()) {
+            if (off + len > file.byteSize()) {
                 throw pastTheEnd(off, len, file.byteSize() - off);
             }
             return off;
@@ -83,20 +87,34 @@ public class ByteWindow {
     }
 
     /**
-     * Apart from get, which a consumer calls per record, so that it stays small enough
-     * to inline
+     * Most bytes a miss reads ahead: a consumer that knows a range only roughly asks
+     * for at most this much of it at once, it costs no extra read
      */
+    public int maxRead() {
+        return maxRead;
+    }
+
+    /**
+     * These two apart from get, which a consumer calls per record, so that it stays
+     * small enough to inline
+     */
+    private static IOException invalidRange(long off, int len) {
+        return new IOException("Invalid range " + off + "+" + len);
+    }
+
     private static EOFException pastTheEnd(long off, int len, long available) {
         return new EOFException("Range " + off + "+" + len + " past the end of the file, " + available + " bytes there");
     }
 
     private void fill(long off, int need, int len) throws IOException {
         if (buf == null || buf.byteSize() < len) {
-            long cap = buf == null ? minRead : buf.byteSize();
+            // The old buffer is freed only with the arena, so growing with the read-ahead
+            // step by step would hold them all: grow to maxRead at once, and past it
+            // (a longer range) by doubling
+            long cap = buf == null ? minRead : Math.max(buf.byteSize(), maxRead);
             while (cap < len) {
                 cap *= 2;
             }
-            // The old buffer is freed with the arena
             buf = arena.allocate(cap);
         }
         // Invalidated first, so that a failed read cannot leave a stale window

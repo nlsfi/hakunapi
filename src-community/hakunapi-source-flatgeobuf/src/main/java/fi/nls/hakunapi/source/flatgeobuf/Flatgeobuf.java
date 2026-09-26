@@ -53,8 +53,11 @@ public class Flatgeobuf implements AutoCloseable {
      * @return the position of its Feature buffer (after the prefix) in w.segment()
      */
     public long feature(ByteWindow w, long off, long end) throws IOException {
-        long len = end - off;
-        if (len < 4 || len > Integer.MAX_VALUE) {
+        // end is the next leaf's feature, which is this one's end only when the
+        // features are in leaf order. The spec does not require that, so end is
+        // trusted up to what the window reads anyway, and the size prefix decides
+        long len = Math.min(end - off, w.maxRead());
+        if (len < 4) {
             len = 4;
         }
         long p = w.get(off, (int) len);
