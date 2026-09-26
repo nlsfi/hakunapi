@@ -1,11 +1,8 @@
 package fi.nls.hakunapi.simple.duckdb;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.util.List;
-
-import javax.sql.DataSource;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,19 +17,24 @@ import fi.nls.hakunapi.core.request.GetFeatureCollection;
 import fi.nls.hakunapi.core.request.GetFeatureRequest;
 import fi.nls.hakunapi.core.util.EmptyFeatureStream;
 import fi.nls.hakunapi.core.util.U;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBConnection;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBDatabase;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBResult;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBVectors;
 
 /**
  * Streaming DuckDB GeoParquet feature producer. Rows are read one at a time, see
- * {@link ResultSetFeatureStream}.
+ * {@link DuckDBFeatureStream}.
  */
 public class SimpleDuckDB implements FeatureProducer {
 
     private static final Logger LOG = LoggerFactory.getLogger(SimpleDuckDB.class);
 
-    private final DataSource ds;
+    private final DuckDBDatabase db;
 
-    public SimpleDuckDB(DataSource ds) {
-        this.ds = ds;
+    public SimpleDuckDB(DuckDBDatabase db) {
+        this.db = db;
     }
 
     @Override
@@ -61,17 +63,16 @@ public class SimpleDuckDB implements FeatureProducer {
         }
         String query = q.toString();
 
-        Connection c = null;
-        PreparedStatement ps = null;
-        ResultSet rs = null;
+        DuckDBConnection c = null;
+        DuckDBPreparedStatement ps = null;
+        DuckDBResult rs = null;
         try {
-            c = ds.getConnection();
-            ps = c.prepareStatement(query);
-            DuckDBUtil.bind(c, ps, filters);
+            c = db.connect();
+            ps = c.prepare(query);
+            DuckDBUtil.bind(ps, filters);
             LOG.debug("{}", ps);
-            rs = ps.executeQuery();
-            int numColsRs = rs.getMetaData().getColumnCount();
-            return new ResultSetFeatureStream(c, ps, rs, numColsRs, mappers);
+            rs = ps.executeStreaming();
+            return new DuckDBFeatureStream(c, ps, rs, mappers);
         } catch (Exception e) {
             U.closeSilent(rs);
             U.closeSilent(ps);
@@ -90,15 +91,17 @@ public class SimpleDuckDB implements FeatureProducer {
         DuckDBUtil.where(q, filters);
         String query = q.toString();
 
-        try (Connection c = ds.getConnection();
-                PreparedStatement ps = c.prepareStatement(query)) {
-            DuckDBUtil.bind(c, ps, filters);
+        try (DuckDBConnection c = db.connect();
+                DuckDBPreparedStatement ps = c.prepare(query)) {
+            DuckDBUtil.bind(ps, filters);
             LOG.debug("{}", ps);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
+            try (DuckDBResult rs = ps.execute()) {
+                MemorySegment chunk = rs.fetchChunk();
+                if (chunk == null) {
                     return -1;
                 }
-                return rs.getInt(1);
+                // COUNT(*) is a BIGINT
+                return (int) DuckDBVectors.ALL.get(ValueLayout.JAVA_LONG, rs.getData(chunk, 0));
             }
         }
     }

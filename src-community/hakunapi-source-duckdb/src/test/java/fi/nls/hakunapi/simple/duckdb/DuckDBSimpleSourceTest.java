@@ -8,10 +8,11 @@ import static org.junit.Assert.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.Statement;
+import java.util.Map;
 import java.util.Properties;
 
+import org.junit.Assume;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
@@ -19,10 +20,24 @@ import fi.nls.hakunapi.core.geom.HakunaGeometryType;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.HakunaPropertyType;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyGeometry;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBConnection;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBDatabase;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBLibrary;
 
 public class DuckDBSimpleSourceTest {
 
     private static final int[] SRIDS = { 4326 };
+
+    private static DuckDBLibrary lib;
+
+    @BeforeClass
+    public static void loadLibrary() {
+        try {
+            lib = new DuckDBLibrary(null);
+        } catch (IllegalArgumentException e) {
+            Assume.assumeNoException("libduckdb is not installed", e);
+        }
+    }
 
     /**
      * Writes a GeoParquet-ish file (geometry stored as WKB blob + a covering bbox struct) using
@@ -125,6 +140,39 @@ public class DuckDBSimpleSourceTest {
         }
     }
 
+    @Test
+    public void testOptions() throws Exception {
+        Properties config = new Properties();
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, DuckDBSimpleSource.getOptions(new HakunaConfigParser(config)))) {
+            assertEquals(reference("memory_limit", DuckDBSimpleSource.DEFAULT_MEMORY_LIMIT), setting(db, "memory_limit"));
+        }
+
+        config.setProperty("duckdb.memory_limit", "256MB");
+        config.setProperty("duckdb.threads", "2");
+        String tempDirectory = Files.createTempDirectory("duckdb-tmp").toString();
+        config.setProperty("duckdb.temp_directory", tempDirectory);
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, DuckDBSimpleSource.getOptions(new HakunaConfigParser(config)))) {
+            assertEquals(reference("memory_limit", "256MB"), setting(db, "memory_limit"));
+            assertEquals("2", setting(db, "threads"));
+            assertEquals(tempDirectory, setting(db, "temp_directory"));
+        }
+    }
+
+    private static String setting(DuckDBDatabase db, String name) throws Exception {
+        try (DuckDBConnection c = db.connect()) {
+            return c.queryStrings("SELECT current_setting('" + name + "')::VARCHAR").get(0)[0];
+        }
+    }
+
+    /** DuckDB normalises the value (1GB => 953.6 MiB), so let DuckDB itself produce the expectation. */
+    private static String reference(String name, String value) throws Exception {
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
+                DuckDBConnection c = db.connect()) {
+            c.execute("SET " + name + " = '" + value + "'");
+            return c.queryStrings("SELECT current_setting('" + name + "')::VARCHAR").get(0)[0];
+        }
+    }
+
     private static Properties roads(Path parquet) {
         Properties props = new Properties();
         props.put("collections", "roads");
@@ -146,11 +194,9 @@ public class DuckDBSimpleSourceTest {
                 ? ", {'xmin': ST_XMin(g), 'ymin': ST_YMin(g), 'xmax': ST_XMax(g), 'ymax': ST_YMax(g)} AS bbox"
                 : "";
 
-        try (Connection c = java.sql.DriverManager.getConnection("jdbc:duckdb:");
-                Statement st = c.createStatement()) {
-            st.execute("INSTALL spatial");
-            st.execute("LOAD spatial");
-            st.execute(
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
+                DuckDBConnection c = db.connect()) {
+            c.execute(
                 "COPY (SELECT id, name, g AS geom" + bboxSelect + " FROM (VALUES " +
                 "  (1::BIGINT, 'a', ST_Point(1, 2))," +
                 "  (2::BIGINT, 'b', ST_Point(3, 4))" +

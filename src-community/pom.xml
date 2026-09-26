@@ -21,7 +21,6 @@
 		<module>hakunapi-tiles-source-gpkg</module>
 		<module>hakunapi-tiles-source-pmtiles</module>
 		<module>hakunapi-tiles-generator</module>
-		<module>hakunapi-source-duckdb</module>
 	</modules>
 
 	<profiles>
@@ -38,6 +37,7 @@
 			<modules>
 				<module>hakunapi-bytes</module>
 				<module>hakunapi-source-flatgeobuf</module>
+				<module>hakunapi-source-duckdb</module>
 			</modules>
 		</profile>
 	</profiles>

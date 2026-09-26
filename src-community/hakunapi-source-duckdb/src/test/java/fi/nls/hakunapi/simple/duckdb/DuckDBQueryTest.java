@@ -1,18 +1,22 @@
 package fi.nls.hakunapi.simple.duckdb;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.Statement;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.UUID;
 
 import org.junit.AfterClass;
+import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
@@ -26,6 +30,7 @@ import fi.nls.hakunapi.core.SimpleFeatureType;
 import fi.nls.hakunapi.core.ValueProvider;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.core.filter.Filter;
+import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.projection.NOPProjectionTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionTransformerFactory;
@@ -33,6 +38,9 @@ import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.HakunaPropertyType;
 import fi.nls.hakunapi.core.request.GetFeatureCollection;
 import fi.nls.hakunapi.core.request.GetFeatureRequest;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBConnection;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBDatabase;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBLibrary;
 
 /**
  * Runs real queries through {@link SimpleDuckDB} against a GeoParquet file written by DuckDB.
@@ -40,31 +48,56 @@ import fi.nls.hakunapi.core.request.GetFeatureRequest;
  */
 public class DuckDBQueryTest {
 
+    private static final int MANY = 5000;
+
     private static DuckDBSimpleSource source;
     private static FeatureType ft;
+    private static FeatureType types;
+    private static FeatureType many;
 
     @BeforeClass
     public static void setup() throws Exception {
+        DuckDBLibrary lib;
+        try {
+            lib = new DuckDBLibrary(null);
+        } catch (IllegalArgumentException e) {
+            Assume.assumeNoException("libduckdb is not installed", e);
+            return;
+        }
         Path dir = Files.createTempDirectory("duckdb-query");
         Path parquet = dir.resolve("roads.parquet");
+        Path typesParquet = dir.resolve("types.parquet");
+        Path manyParquet = dir.resolve("many.parquet");
         parquet.toFile().deleteOnExit();
+        typesParquet.toFile().deleteOnExit();
+        manyParquet.toFile().deleteOnExit();
         dir.toFile().deleteOnExit();
-        try (Connection c = DriverManager.getConnection("jdbc:duckdb:");
-                Statement st = c.createStatement()) {
-            st.execute("INSTALL spatial");
-            st.execute("LOAD spatial");
-            st.execute("COPY (SELECT id, name, f, g AS geom,"
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
+                DuckDBConnection c = db.connect()) {
+            c.execute("COPY (SELECT id, name, f, g AS geom,"
                     + " {'xmin': ST_XMin(g), 'ymin': ST_YMin(g), 'xmax': ST_XMax(g), 'ymax': ST_YMax(g)} AS bbox"
                     + " FROM (VALUES"
                     + "  (1::BIGINT, 'road_1', 0.1::FLOAT, ST_Point(24.9, 60.2)),"
                     + "  (2::BIGINT, 'roadX1', 0.2::FLOAT, ST_Point(25.5, 60.5)),"
                     + "  (3::BIGINT, 'road%2', 0.3::FLOAT, ST_Point(27.0, 62.0))"
                     + ") AS t(id, name, f, g)) TO '" + parquet.toString().replace('\\', '/') + "' (FORMAT parquet)");
+            c.execute("COPY (SELECT * FROM (VALUES"
+                    + "  (1::BIGINT, 1::TINYINT, 2::SMALLINT, 3::UTINYINT, 40000::USMALLINT, 4000000000::UINTEGER,"
+                    + "   1.5::DOUBLE, 12.34::DECIMAL(10,2), 123456789012345678901234.567::DECIMAL(38,3), 0.25::FLOAT,"
+                    + "   'short', 'a string longer than twelve bytes äö', DATE '2024-02-29',"
+                    + "   TIMESTAMP '2024-02-29 12:34:56.789', '2024-02-29 12:34:56.789'::TIMESTAMP_MS,"
+                    + "   '2024-02-29 12:34:56.789+00'::TIMESTAMPTZ, 'f47ac10b-58cc-4372-a567-0e02b2c3d479'::UUID, true,"
+                    + "   ST_Point(1, 2)),"
+                    + "  (2::BIGINT, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,"
+                    + "   NULL, NULL, NULL, NULL)"
+                    + ") AS t(id, ti, si, uti, usi, ui, d, dec, hdec, f, s, ls, dt, ts, tsms, tstz, u, b, geom))"
+                    + " TO '" + typesParquet.toString().replace('\\', '/') + "' (FORMAT parquet)");
+            c.execute("COPY (SELECT i::BIGINT AS id, ST_Point(i, -i) AS geom FROM range(" + MANY + ") t(i))"
+                    + " TO '" + manyParquet.toString().replace('\\', '/') + "' (FORMAT parquet)");
         }
 
         Properties props = new Properties();
         props.put("srid", "4326");
-        props.put("collections", "roads");
         props.put("collections.roads.srid", "4326");
         props.put("collections.roads.table", parquet.toString().replace('\\', '/'));
         props.put("collections.roads.id.mapping", "id");
@@ -72,8 +105,26 @@ public class DuckDBQueryTest {
         props.put("collections.roads.geometry.type", "POINT");
         props.put("collections.roads.srid.storage", "4326");
         props.put("collections.roads.properties", "name,f");
+        props.put("collections", "roads,types,many");
+        for (String collection : new String[] { "types", "many" }) {
+            String p = "collections." + collection + ".";
+            props.put(p + "srid", "4326");
+            props.put(p + "table", (collection.equals("types") ? typesParquet : manyParquet).toString().replace('\\', '/'));
+            props.put(p + "id.mapping", "id");
+            props.put(p + "geometry.mapping", "geom");
+            props.put(p + "geometry.type", "POINT");
+            props.put(p + "srid.storage", "4326");
+            props.put(p + "properties", "*");
+        }
         source = new DuckDBSimpleSource();
-        ft = new HakunaConfigParser(props).readCollection(null, Map.of(source.getType(), source), "roads");
+        HakunaConfigParser cfg = new HakunaConfigParser(props);
+        ft = readCollection(cfg, "roads");
+        types = readCollection(cfg, "types");
+        many = readCollection(cfg, "many");
+    }
+
+    private static FeatureType readCollection(HakunaConfigParser cfg, String collection) throws Exception {
+        FeatureType ft = cfg.readCollection(null, Map.of(source.getType(), source), collection);
         // Storage and request are both 4326
         ((SimpleFeatureType) ft).setProjectionTransformerFactory(new ProjectionTransformerFactory() {
             @Override
@@ -96,11 +147,14 @@ public class DuckDBQueryTest {
                 throw new UnsupportedOperationException();
             }
         });
+        return ft;
     }
 
     @AfterClass
     public static void teardown() throws Exception {
-        source.close();
+        if (source != null) {
+            source.close();
+        }
     }
 
     @Test
@@ -147,6 +201,120 @@ public class DuckDBQueryTest {
         rows = query(Filter.like(name, "road\\%%", '%', '_', '\\', false));
         assertEquals(1, rows.size());
         assertEquals("road%2", rows.get(0)[3]);
+    }
+
+    @Test
+    public void testTypes() throws Exception {
+        List<HakunaProperty> props = types.getProperties();
+        HakunaPropertyType[] expected = {
+                HakunaPropertyType.INT, HakunaPropertyType.INT, HakunaPropertyType.INT, HakunaPropertyType.INT,
+                HakunaPropertyType.LONG, HakunaPropertyType.DOUBLE, HakunaPropertyType.DOUBLE, HakunaPropertyType.DOUBLE,
+                HakunaPropertyType.FLOAT, HakunaPropertyType.STRING, HakunaPropertyType.STRING, HakunaPropertyType.DATE,
+                HakunaPropertyType.TIMESTAMP, HakunaPropertyType.TIMESTAMP, HakunaPropertyType.TIMESTAMPTZ,
+                HakunaPropertyType.UUID, HakunaPropertyType.BOOLEAN
+        };
+        assertEquals(expected.length, props.size());
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(props.get(i).getName(), expected[i], props.get(i).getType());
+        }
+
+        GetFeatureCollection col = new GetFeatureCollection(types);
+        try (FeatureStream fs = types.getFeatureProducer().getFeatures(request(10), col)) {
+            assertTrue(fs.hasNext());
+            // id, geometry, then the properties in file order
+            ValueProvider vp = fs.next();
+            assertEquals(1L, (long) vp.getLong(0));
+            assertEquals(1, (int) vp.getInt(2));
+            assertEquals(2, (int) vp.getInt(3));
+            assertEquals(3, (int) vp.getInt(4));
+            assertEquals(40000, (int) vp.getInt(5));
+            assertEquals(4000000000L, (long) vp.getLong(6));
+            assertEquals(1.5, vp.getDouble(7), 0.0);
+            assertEquals(12.34, vp.getDouble(8), 1e-9);
+            assertEquals(123456789012345678901234.567, vp.getDouble(9), 1e8);
+            assertEquals(0.25f, vp.getFloat(10), 0.0f);
+            assertEquals("short", vp.getString(11));
+            assertEquals("a string longer than twelve bytes äö", vp.getString(12));
+            assertEquals(LocalDate.of(2024, 2, 29), vp.getLocalDate(13));
+            assertEquals(LocalDateTime.parse("2024-02-29T12:34:56.789"), vp.getLocalDateTime(14));
+            assertEquals(LocalDateTime.parse("2024-02-29T12:34:56.789"), vp.getLocalDateTime(15));
+            assertEquals(Instant.parse("2024-02-29T12:34:56.789Z"), vp.getInstant(16));
+            assertEquals(UUID.fromString("f47ac10b-58cc-4372-a567-0e02b2c3d479"), vp.getUUID(17));
+            assertEquals(Boolean.TRUE, vp.getBoolean(18));
+
+            assertTrue(fs.hasNext());
+            vp = fs.next();
+            assertEquals(2L, (long) vp.getLong(0));
+            for (int i = 1; i < vp.size(); i++) {
+                assertTrue("column " + i, vp.isNull(i));
+            }
+            assertNull(vp.getString(12));
+
+            assertTrue(!fs.hasNext());
+        }
+    }
+
+    @Test
+    public void testFilterTypes() throws Exception {
+        List<HakunaProperty> props = types.getProperties();
+        assertEquals(1, ids(types, Filter.equalTo(props.get(11), "2024-02-29")).size());
+        assertEquals(1, ids(types, Filter.greaterThan(props.get(12), "2024-02-29T12:00:00Z")).size());
+        assertEquals(0, ids(types, Filter.greaterThan(props.get(12), "2024-02-29T13:00:00Z")).size());
+        assertEquals(1, ids(types, Filter.greaterThan(props.get(14), "2024-02-29T12:00:00Z")).size());
+        assertEquals(0, ids(types, Filter.greaterThan(props.get(14), "2024-02-29T13:00:00Z")).size());
+        assertEquals(1, ids(types, Filter.equalTo(props.get(15), "f47ac10b-58cc-4372-a567-0e02b2c3d479")).size());
+        assertEquals(1, ids(types, Filter.equalTo(props.get(16), "true")).size());
+        assertEquals(1, ids(types, Filter.greaterThan(props.get(7), "12.3")).size());
+    }
+
+    /**
+     * More rows than fit in one chunk: the stream crosses chunk boundaries, and the one reused
+     * geometry view must follow the row it is read from.
+     */
+    @Test
+    public void testManyChunks() throws Exception {
+        GetFeatureCollection col = new GetFeatureCollection(many);
+        long expected = 0;
+        try (FeatureStream fs = many.getFeatureProducer().getFeatures(request(LimitParam.UNLIMITED), col)) {
+            while (fs.hasNext()) {
+                ValueProvider vp = fs.next();
+                assertEquals(expected, (long) vp.getLong(0));
+                Geometry g = vp.getHakunaGeometry(1).toJTSGeometry();
+                assertEquals(expected, g.getCoordinate().x, 0.0);
+                assertEquals(-expected, g.getCoordinate().y, 0.0);
+                expected++;
+            }
+        }
+        assertEquals(MANY, expected);
+    }
+
+    @Test
+    public void testNumberMatched() throws Exception {
+        GetFeatureRequest request = request(10);
+        assertEquals(MANY, many.getFeatureProducer().getNumberMatched(request, new GetFeatureCollection(many)));
+
+        GetFeatureCollection col = new GetFeatureCollection(ft);
+        col.addFilter(Filter.like(ft.getProperties().get(0), "road*", '*', '?', '\\', false));
+        assertEquals(3, ft.getFeatureProducer().getNumberMatched(request, col));
+    }
+
+    private static GetFeatureRequest request(int limit) {
+        GetFeatureRequest request = new GetFeatureRequest();
+        request.setSRID(4326);
+        request.setLimit(limit);
+        return request;
+    }
+
+    private static List<Long> ids(FeatureType ft, Filter filter) throws Exception {
+        GetFeatureCollection col = new GetFeatureCollection(ft);
+        col.addFilter(filter);
+        List<Long> ids = new ArrayList<>();
+        try (FeatureStream fs = ft.getFeatureProducer().getFeatures(request(10), col)) {
+            while (fs.hasNext()) {
+                ids.add(fs.next().getLong(0));
+            }
+        }
+        return ids;
     }
 
     private static List<Object[]> query(Filter... filters) throws Exception {

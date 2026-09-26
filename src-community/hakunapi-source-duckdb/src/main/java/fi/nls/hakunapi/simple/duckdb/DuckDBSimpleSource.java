@@ -1,10 +1,6 @@
 package fi.nls.hakunapi.simple.duckdb;
 
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -13,7 +9,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -36,6 +31,10 @@ import fi.nls.hakunapi.core.property.simple.HakunaPropertyLong;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyString;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyUUID;
 import fi.nls.hakunapi.core.transformer.ValueTransformer;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBConnection;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBDatabase;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBLibrary;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBResult;
 
 /**
  * {@link SimpleSource} reading GeoParquet files through DuckDB + its {@code spatial} extension.
@@ -44,52 +43,56 @@ import fi.nls.hakunapi.core.transformer.ValueTransformer;
  * against {@code read_parquet('<path>')}. DuckDB has no geometry catalog, so geometry SRID/type are
  * taken from config ({@code srid.storage}, {@code geometry.type}, {@code geometry.dim}). Column types
  * for non-geometry properties are probed via a {@code LIMIT 0} query.
+ *
+ * <p>DuckDB is used through its C API, from the libduckdb the system provides: {@code duckdb.library}
+ * names the file, otherwise the platform's library name is looked up on the dynamic linker's path.
  */
 public class DuckDBSimpleSource implements SimpleSource {
 
     public static final String DEFAULT_MEMORY_LIMIT = "1GB";
     public static final String DEFAULT_BBOX_COLUMN = "bbox";
 
-    private DuckDBDataSource dataSource;
+    private DuckDBDatabase database;
 
     @Override
     public String getType() {
         return "duckdb";
     }
 
-    private synchronized DuckDBDataSource getDataSource(HakunaConfigParser cfg) throws SQLException {
-        if (dataSource == null) {
-            dataSource = new DuckDBDataSource(getOptions(cfg));
+    private synchronized DuckDBDatabase getDatabase(HakunaConfigParser cfg) throws SQLException {
+        if (database == null) {
+            DuckDBLibrary lib = new DuckDBLibrary(cfg.get("duckdb.library"));
+            database = new DuckDBDatabase(lib, getOptions(cfg));
         }
-        return dataSource;
+        return database;
     }
 
     /**
      * DuckDB defaults memory_limit to 80% of the machine's RAM, per instance. Every service
      * using this source opens its own instance next to the JVM heap, so cap it by default.
      */
-    protected static Properties getOptions(HakunaConfigParser cfg) {
-        Properties options = new Properties();
-        options.setProperty("memory_limit", cfg.get("duckdb.memory_limit", DEFAULT_MEMORY_LIMIT));
+    protected static Map<String, String> getOptions(HakunaConfigParser cfg) {
+        Map<String, String> options = new LinkedHashMap<>();
+        options.put("memory_limit", cfg.get("duckdb.memory_limit", DEFAULT_MEMORY_LIMIT));
         String threads = cfg.get("duckdb.threads");
         if (threads != null) {
-            options.setProperty("threads", threads);
+            options.put("threads", threads);
         }
         String extensionDirectory = cfg.get("duckdb.extension_directory");
         if (extensionDirectory != null) {
-            options.setProperty("extension_directory", extensionDirectory);
+            options.put("extension_directory", extensionDirectory);
         }
         String tempDirectory = cfg.get("duckdb.temp_directory");
         if (tempDirectory != null) {
-            options.setProperty("temp_directory", tempDirectory);
+            options.put("temp_directory", tempDirectory);
         }
         return options;
     }
 
     @Override
     public void close() throws Exception {
-        if (dataSource != null) {
-            dataSource.close();
+        if (database != null) {
+            database.close();
         }
     }
 
@@ -107,7 +110,7 @@ public class DuckDBSimpleSource implements SimpleSource {
         // The relation alias used in generated SQL. Defaults to the collection id.
         String table = cfg.get(p + "relation", collectionId);
 
-        DuckDBDataSource ds = getDataSource(cfg);
+        DuckDBDatabase ds = getDatabase(cfg);
 
         ft.setParquetPath(parquetPath);
         ft.setPrimaryTable(table);
@@ -160,14 +163,14 @@ public class DuckDBSimpleSource implements SimpleSource {
         }
 
         Map<String, HakunaPropertyType> types = getPropertyTypes(ds, parquetPath, probeColumns);
-        Map<String, Boolean> nullability = getNullability(ds, parquetPath, probeColumns);
 
         // Id property
         HakunaPropertyType idColumnType = types.get(idMapping);
         if (idColumnType == null) {
             throw new IllegalArgumentException("Could not determine type for id mapping " + idMapping);
         }
-        boolean idNullable = nullability.getOrDefault(idMapping, Boolean.FALSE);
+        // Parquet columns carry no NOT NULL, every column is reported nullable
+        boolean idNullable = true;
         HakunaPropertyWriter idWriter = HakunaPropertyWriters.getIdPropertyWriter(ft, ft.getName(), "id", idColumnType);
         HakunaProperty idProperty;
         switch (idColumnType) {
@@ -241,7 +244,7 @@ public class DuckDBSimpleSource implements SimpleSource {
                 throw new IllegalArgumentException(
                         "Property " + property + " with mapping " + mapping + " has unknown type");
             }
-            boolean nullable = nullability.getOrDefault(mapping, Boolean.TRUE);
+            boolean nullable = true;
 
             HakunaProperty hakunaProperty = cfg.getDynamicProperty(property, table, mapping,
                     Collections.singletonList(type), nullable, unique, hidden);
@@ -270,15 +273,13 @@ public class DuckDBSimpleSource implements SimpleSource {
         return ft;
     }
 
-    private String[] discoverProperties(DuckDBDataSource ds, String parquetPath,
+    private String[] discoverProperties(DuckDBDatabase ds, String parquetPath,
             java.util.function.Predicate<String> check) throws SQLException {
         String sql = "SELECT * FROM read_parquet('" + escape(parquetPath) + "') LIMIT 0";
-        try (Connection c = ds.getConnection(); PreparedStatement ps = c.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()) {
-            ResultSetMetaData md = rs.getMetaData();
+        try (DuckDBConnection c = ds.connect(); DuckDBResult rs = c.query(sql)) {
             List<String> columns = new ArrayList<>();
-            for (int i = 1; i <= md.getColumnCount(); i++) {
-                String column = md.getColumnLabel(i);
+            for (int i = 0; i < rs.getColumnCount(); i++) {
+                String column = rs.getColumnName(i);
                 if (check.test(column)) {
                     columns.add(column);
                 }
@@ -287,41 +288,21 @@ public class DuckDBSimpleSource implements SimpleSource {
         }
     }
 
-    private Map<String, HakunaPropertyType> getPropertyTypes(DuckDBDataSource ds, String parquetPath,
+    private Map<String, HakunaPropertyType> getPropertyTypes(DuckDBDatabase ds, String parquetPath,
             Set<String> columns) throws SQLException {
         Map<String, HakunaPropertyType> result = new LinkedHashMap<>();
         if (columns.isEmpty()) {
             return result;
         }
         String sql = selectColumns(parquetPath, columns);
-        try (Connection c = ds.getConnection(); PreparedStatement ps = c.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()) {
-            ResultSetMetaData md = rs.getMetaData();
-            for (int i = 1; i <= md.getColumnCount(); i++) {
-                String label = md.getColumnLabel(i);
-                HakunaPropertyType type = fromJDBCType(md.getColumnType(i), md.getColumnTypeName(i));
+        try (DuckDBConnection c = ds.connect(); DuckDBResult rs = c.query(sql)) {
+            for (int i = 0; i < rs.getColumnCount(); i++) {
+                String label = rs.getColumnName(i);
+                HakunaPropertyType type = fromDuckDBType(rs.getTypeId(i), rs.getAlias(i));
                 if (type == null) {
-                    throw new IllegalArgumentException("Unknown type " + md.getColumnTypeName(i) + " column " + label);
+                    throw new IllegalArgumentException("Unknown type " + rs.getTypeId(i) + " column " + label);
                 }
                 result.put(label, type);
-            }
-        }
-        return result;
-    }
-
-    private Map<String, Boolean> getNullability(DuckDBDataSource ds, String parquetPath, Set<String> columns)
-            throws SQLException {
-        Map<String, Boolean> result = new LinkedHashMap<>();
-        if (columns.isEmpty()) {
-            return result;
-        }
-        String sql = selectColumns(parquetPath, columns);
-        try (Connection c = ds.getConnection(); PreparedStatement ps = c.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()) {
-            ResultSetMetaData md = rs.getMetaData();
-            for (int i = 1; i <= md.getColumnCount(); i++) {
-                boolean nullable = md.isNullable(i) != ResultSetMetaData.columnNoNulls;
-                result.put(md.getColumnLabel(i), nullable);
             }
         }
         return result;
@@ -342,14 +323,13 @@ public class DuckDBSimpleSource implements SimpleSource {
     }
 
     /** Column name to DuckDB type name, in file order. */
-    private static Map<String, String> describe(DuckDBDataSource ds, String parquetPath) throws SQLException {
+    private static Map<String, String> describe(DuckDBDatabase ds, String parquetPath) throws SQLException {
         String sql = "SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_parquet('"
                 + escape(parquetPath) + "'))";
         Map<String, String> columnTypes = new LinkedHashMap<>();
-        try (Connection c = ds.getConnection(); PreparedStatement ps = c.prepareStatement(sql);
-                ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                columnTypes.put(rs.getString(1), rs.getString(2));
+        try (DuckDBConnection c = ds.connect()) {
+            for (String[] row : c.queryStrings(sql)) {
+                columnTypes.put(row[0], row[1]);
             }
         }
         return columnTypes;
@@ -410,48 +390,50 @@ public class DuckDBSimpleSource implements SimpleSource {
         return path.replace("'", "''");
     }
 
-    public static HakunaPropertyType fromJDBCType(int columnType, String columnTypeName) {
-        if (columnTypeName != null) {
-            String upper = columnTypeName.toUpperCase();
-            if (upper.equals("JSON")) {
-                return HakunaPropertyType.JSON;
-            }
-            if (upper.equals("UUID")) {
-                return HakunaPropertyType.UUID;
-            }
-            if (upper.startsWith("GEOMETRY")) {
-                return HakunaPropertyType.GEOMETRY;
-            }
+    /**
+     * Mirrors what the DuckDB JDBC driver reported (its java.sql.Types mapping), so a file maps to
+     * the same properties it did when this source was JDBC based. One exception: DuckDB's BIT is a
+     * bit string, which the driver reported as Types.BIT, i.e. BOOLEAN.
+     */
+    public static HakunaPropertyType fromDuckDBType(int typeId, String alias) {
+        if ("JSON".equalsIgnoreCase(alias)) {
+            return HakunaPropertyType.JSON;
         }
-        switch (columnType) {
-        case java.sql.Types.BIT:
-        case java.sql.Types.BOOLEAN:
+        if ("GEOMETRY".equalsIgnoreCase(alias)) {
+            return HakunaPropertyType.GEOMETRY;
+        }
+        switch (typeId) {
+        case DuckDBLibrary.TYPE_BOOLEAN:
             return HakunaPropertyType.BOOLEAN;
-        case java.sql.Types.TINYINT:
-        case java.sql.Types.SMALLINT:
-        case java.sql.Types.INTEGER:
+        case DuckDBLibrary.TYPE_TINYINT:
+        case DuckDBLibrary.TYPE_SMALLINT:
+        case DuckDBLibrary.TYPE_UTINYINT:
+        case DuckDBLibrary.TYPE_INTEGER:
+        case DuckDBLibrary.TYPE_USMALLINT:
             return HakunaPropertyType.INT;
-        case java.sql.Types.BIGINT:
+        case DuckDBLibrary.TYPE_BIGINT:
+        case DuckDBLibrary.TYPE_UINTEGER:
             return HakunaPropertyType.LONG;
-        case java.sql.Types.REAL:
-        // DuckDB reports its 4-byte FLOAT as Types.FLOAT, DOUBLE as Types.DOUBLE
-        case java.sql.Types.FLOAT:
+        case DuckDBLibrary.TYPE_FLOAT:
             return HakunaPropertyType.FLOAT;
-        case java.sql.Types.DECIMAL:
-        case java.sql.Types.DOUBLE:
-        case java.sql.Types.NUMERIC:
+        case DuckDBLibrary.TYPE_DOUBLE:
+        case DuckDBLibrary.TYPE_DECIMAL:
             return HakunaPropertyType.DOUBLE;
-        case java.sql.Types.CHAR:
-        case java.sql.Types.NCHAR:
-        case java.sql.Types.VARCHAR:
-        case java.sql.Types.NVARCHAR:
+        case DuckDBLibrary.TYPE_VARCHAR:
             return HakunaPropertyType.STRING;
-        case java.sql.Types.DATE:
+        case DuckDBLibrary.TYPE_DATE:
             return HakunaPropertyType.DATE;
-        case java.sql.Types.TIMESTAMP:
+        case DuckDBLibrary.TYPE_TIMESTAMP:
+        case DuckDBLibrary.TYPE_TIMESTAMP_S:
+        case DuckDBLibrary.TYPE_TIMESTAMP_MS:
+        case DuckDBLibrary.TYPE_TIMESTAMP_NS:
             return HakunaPropertyType.TIMESTAMP;
-        case java.sql.Types.TIMESTAMP_WITH_TIMEZONE:
+        case DuckDBLibrary.TYPE_TIMESTAMP_TZ:
             return HakunaPropertyType.TIMESTAMPTZ;
+        case DuckDBLibrary.TYPE_UUID:
+            return HakunaPropertyType.UUID;
+        case DuckDBLibrary.TYPE_GEOMETRY:
+            return HakunaPropertyType.GEOMETRY;
         default:
             return null;
         }

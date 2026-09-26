@@ -1,10 +1,9 @@
 package fi.nls.hakunapi.simple.duckdb;
 
-import javax.sql.DataSource;
-
 import fi.nls.hakunapi.core.CaseInsensitiveStrategy;
 import fi.nls.hakunapi.core.FeatureProducer;
 import fi.nls.hakunapi.core.SimpleFeatureType;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBDatabase;
 
 public class SQLFeatureType extends SimpleFeatureType {
 
@@ -23,7 +22,7 @@ public class SQLFeatureType extends SimpleFeatureType {
      */
     private String bboxColumn;
 
-    private DataSource ds;
+    private DuckDBDatabase db;
     private CaseInsensitiveStrategy caseInsensitiveStrategy;
     private boolean sourceWillProject;
 
@@ -51,17 +50,17 @@ public class SQLFeatureType extends SimpleFeatureType {
         this.bboxColumn = bboxColumn;
     }
 
-    public DataSource getDatabase() {
-        return ds;
+    public DuckDBDatabase getDatabase() {
+        return db;
     }
 
-    public void setDatabase(DataSource ds) {
-        this.ds = ds;
+    public void setDatabase(DuckDBDatabase db) {
+        this.db = db;
     }
 
     @Override
     public FeatureProducer getFeatureProducer() {
-        return new SimpleDuckDB(ds);
+        return new SimpleDuckDB(db);
     }
 
     public CaseInsensitiveStrategy getCaseInsensitiveStrategy() {

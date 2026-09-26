@@ -1,12 +1,11 @@
 package fi.nls.hakunapi.simple.duckdb.filter;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.EnumMap;
 
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.filter.FilterOp;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
 
 public class SQLNot implements SQLFilter {
 
@@ -24,10 +23,10 @@ public class SQLNot implements SQLFilter {
     }
 
     @Override
-    public int bind(Filter filter, Connection c, PreparedStatement ps, int i) throws SQLException {
+    public int bind(Filter filter, DuckDBPreparedStatement ps, int i) throws SQLException {
         Filter toNegate = (Filter) filter.getValue();
         SQLFilter sqlFilter = filterOpToImpl.get(toNegate.getOp());
-        return sqlFilter.bind(toNegate, c, ps, i);
+        return sqlFilter.bind(toNegate, ps, i);
     }
 
 }

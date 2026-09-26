@@ -1,13 +1,12 @@
 package fi.nls.hakunapi.simple.duckdb.filter;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.filter.LikeFilter;
 import fi.nls.hakunapi.simple.duckdb.SQLFeatureType;
 import fi.nls.hakunapi.simple.duckdb.SQLUtil;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
 
 public class SQLLike implements SQLFilter {
     
@@ -23,7 +22,7 @@ public class SQLLike implements SQLFilter {
     }
     
     @Override
-    public int bind(Filter filter, Connection c, PreparedStatement ps, int i) throws SQLException {
+    public int bind(Filter filter, DuckDBPreparedStatement ps, int i) throws SQLException {
         LikeFilter likeFilter = (LikeFilter) filter;
         String value = (String) filter.getValue();
         char wild = likeFilter.getWildCard();

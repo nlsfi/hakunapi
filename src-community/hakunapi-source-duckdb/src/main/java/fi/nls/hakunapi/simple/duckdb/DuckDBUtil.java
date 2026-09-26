@@ -1,7 +1,5 @@
 package fi.nls.hakunapi.simple.duckdb;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -20,6 +18,7 @@ import fi.nls.hakunapi.core.property.HakunaPropertyType;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyGeometry;
 import fi.nls.hakunapi.core.schemas.Crs;
 import fi.nls.hakunapi.core.util.StringPair;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBArrayOverlaps;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBContains;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBCrosses;
@@ -199,10 +198,10 @@ public class DuckDBUtil {
         q.append(" LIMIT ").append(limit);
     }
 
-    public static void bind(Connection c, PreparedStatement ps, List<Filter> filters) throws SQLException {
+    public static void bind(DuckDBPreparedStatement ps, List<Filter> filters) throws SQLException {
         int i = 1;
         for (Filter filter : filters) {
-            i = FILTERS.get(filter.getOp()).bind(filter, c, ps, i);
+            i = FILTERS.get(filter.getOp()).bind(filter, ps, i);
         }
     }
 

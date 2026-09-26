@@ -3,9 +3,30 @@
 A `SimpleSource` that serves features from [GeoParquet](https://geoparquet.org/) files through
 [DuckDB](https://duckdb.org/) and its `spatial` extension.
 
-The source is JDBC-based and reuses the same query/streaming machinery as `hakunapi-source-postgis`.
-Each collection is backed by a parquet file (or glob); queries run against
-`read_parquet('<path>')`. The `spatial` extension is installed and loaded automatically at startup.
+DuckDB is used through its C API with Java's FFM API, so the module needs **Java 22 or newer** and
+is only built when Maven runs on one (the `ffm` profile in `src-community/pom.xml`). Each collection
+is backed by a parquet file (or glob); queries run against `read_parquet('<path>')`. The `spatial`
+extension is installed and loaded automatically at startup.
+
+## libduckdb
+
+The source does not ship DuckDB. It loads the `libduckdb` shared library the system provides,
+version 1.1 or newer, and fails at startup when it cannot:
+
+```properties
+# default: libduckdb.so (libduckdb.dylib, duckdb.dll) on the dynamic linker's search path
+duckdb.library=/opt/duckdb/libduckdb.so
+```
+
+The library is in the `libduckdb-<platform>.zip` of every
+[DuckDB release](https://github.com/duckdb/duckdb/releases). Install it where the dynamic linker
+finds it (e.g. `/usr/local/lib` + `ldconfig`, or `LD_LIBRARY_PATH`), or point `duckdb.library` at
+it. Extensions (see below) are built per DuckDB version, so a library upgrade downloads them again.
+
+Calling native code is a restricted operation: start the JVM with
+`--enable-native-access=ALL-UNNAMED` to avoid a warning (a future Java release will require it).
+
+The module's tests skip themselves when the library is not found.
 
 ## spatial extension
 
@@ -111,8 +132,8 @@ GeoParquet read performance comes from row-group / page pruning, not from the WK
 
 ## Notes / current limitations
 
-- Geometry is read as plain WKB via `ST_AsWKB` and decoded by `HakunaGeometryEWKB` (SRID comes from
-  config, not the blob).
+- Geometry is read as plain WKB via `ST_AsWKB`, in place from DuckDB's result memory (SRID comes
+  from config, not the blob).
 - Single-file collections only; cross-file joins are not yet supported.
 - Reprojection: if DuckDB-side projection (`sourceproj=true`) is not used, geometries are reprojected
   in the JVM by the core machinery.

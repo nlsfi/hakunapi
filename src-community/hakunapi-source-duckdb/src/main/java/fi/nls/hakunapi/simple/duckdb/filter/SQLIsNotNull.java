@@ -1,12 +1,11 @@
 package fi.nls.hakunapi.simple.duckdb.filter;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.simple.duckdb.SQLUtil;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
 
 public class SQLIsNotNull implements SQLFilter {
 
@@ -17,7 +16,7 @@ public class SQLIsNotNull implements SQLFilter {
     }
 
     @Override
-    public int bind(Filter filter, Connection c, PreparedStatement ps, int i) throws SQLException {
+    public int bind(Filter filter, DuckDBPreparedStatement ps, int i) throws SQLException {
         return i;
     }
 

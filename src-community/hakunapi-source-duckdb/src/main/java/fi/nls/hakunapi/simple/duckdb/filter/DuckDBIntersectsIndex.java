@@ -1,7 +1,5 @@
 package fi.nls.hakunapi.simple.duckdb.filter;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
 import org.locationtech.jts.geom.Envelope;
@@ -11,6 +9,7 @@ import org.locationtech.jts.io.WKBWriter;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.simple.duckdb.SQLFeatureType;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
 
 /**
  * BBOX spatial filter for DuckDB-backed GeoParquet.
@@ -48,7 +47,7 @@ public class DuckDBIntersectsIndex implements SQLFilter {
     }
 
     @Override
-    public int bind(Filter filter, Connection c, PreparedStatement ps, int i) throws SQLException {
+    public int bind(Filter filter, DuckDBPreparedStatement ps, int i) throws SQLException {
         HakunaProperty prop = filter.getProp();
         Geometry bbox = (Geometry) filter.getValue();
 

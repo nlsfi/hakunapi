@@ -1,19 +1,19 @@
 package fi.nls.hakunapi.simple.duckdb.filter;
 
-import java.sql.Connection;
-import java.sql.Date;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.property.HakunaProperty;
+import fi.nls.hakunapi.core.property.HakunaPropertyType;
 import fi.nls.hakunapi.simple.duckdb.SQLFeatureType;
 import fi.nls.hakunapi.simple.duckdb.SQLUtil;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
 
 public abstract class SQLComparison implements SQLFilter {
 
@@ -37,11 +37,11 @@ public abstract class SQLComparison implements SQLFilter {
     }
 
     @Override
-    public int bind(Filter filter, Connection c, PreparedStatement ps, int i) throws SQLException {
-        return doBind(filter, c, ps, i);
+    public int bind(Filter filter, DuckDBPreparedStatement ps, int i) throws SQLException {
+        return doBind(filter, ps, i);
     }
     
-    protected static int doBind(Filter filter, Connection c, PreparedStatement ps, int i) throws SQLException {
+    protected static int doBind(Filter filter, DuckDBPreparedStatement ps, int i) throws SQLException {
         Object value = filter.getValue();
         if (value instanceof Boolean) {
             ps.setBoolean(i, (Boolean) value);
@@ -70,17 +70,33 @@ public abstract class SQLComparison implements SQLFilter {
             }
             ps.setString(i, s);
         } else if (value instanceof LocalDate) {
-            ps.setDate(i, Date.valueOf((LocalDate) value));
+            ps.setDate(i, (LocalDate) value);
         } else if (value instanceof Instant) {
-            ps.setTimestamp(i, Timestamp.from((Instant) value));
+            setInstant(filter, ps, i, (Instant) value);
         } else if (value instanceof OffsetDateTime) {
-            ps.setTimestamp(i, Timestamp.from(((OffsetDateTime)value).toInstant()));
+            setInstant(filter, ps, i, ((OffsetDateTime) value).toInstant());
+        } else if (value instanceof LocalDateTime) {
+            // What a TIMESTAMP property parses a value without an offset to
+            ps.setTimestamp(i, ((LocalDateTime) value).toInstant(ZoneOffset.UTC));
         } else if (value instanceof UUID) {
-            ps.setObject(i, value);
+            // DuckDB casts the string to the UUID column's type
+            ps.setString(i, value.toString());
         } else {
             throw new UnsupportedOperationException("Unsupported value type " + value.getClass().getName());
         }
         return i + 1;
+    }
+
+    /**
+     * A TIMESTAMP column has no zone, and hakunapi reads its values as UTC. Bind the instant's UTC
+     * wall time to it, so DuckDB does not cast through its session time zone.
+     */
+    private static void setInstant(Filter filter, DuckDBPreparedStatement ps, int i, Instant value) throws SQLException {
+        if (filter.getProp().getType() == HakunaPropertyType.TIMESTAMP) {
+            ps.setTimestamp(i, value);
+        } else {
+            ps.setTimestampTz(i, value);
+        }
     }
 
     public abstract String getOp();
