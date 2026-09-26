@@ -30,7 +30,8 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
     public static final int MAX_READ = 8 * 1024 * 1024;
 
     private final Flatgeobuf fgb;
-    // The stream's buffers, freed by close(), so it must be read on the thread that created it
+    // The stream's buffers, freed by close(), so it must be read on the thread that
+    // created it; null when the file is mapped
     private final Arena arena;
     private final ByteReader reader;
     private final ByteWindow features;
@@ -53,14 +54,16 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
         this.off = fgb.featuresOffset;
         this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), targetSrid, proj);
         this.next = new ValueProviderFacade(provider, indexMap);
-        this.arena = Arena.ofConfined();
-        ByteReader r = null;
+        ByteReader r = fgb.source.open();
+        // A mapped file is read in place, nothing is allocated
+        this.arena = r.fetch(0L, 0) != null ? null : Arena.ofConfined();
         try {
-            r = fgb.source.open();
             this.features = new ByteWindow(r, arena, MIN_READ, MAX_READ);
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             U.closeSilent(r);
-            arena.close();
+            if (arena != null) {
+                arena.close();
+            }
             throw e;
         }
         this.reader = r;
@@ -80,7 +83,9 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
         }
         closed = true;
         reader.close();
-        arena.close();
+        if (arena != null) {
+            arena.close();
+        }
     }
 
     @Override

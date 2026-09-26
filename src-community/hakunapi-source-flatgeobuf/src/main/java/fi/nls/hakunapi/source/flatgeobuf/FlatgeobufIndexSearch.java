@@ -53,6 +53,7 @@ public class FlatgeobufIndexSearch {
     private final long featuresEnd;
     private final int[] levelBounds;
     private final NodeFilter filter;
+    // A window per level, null when mapped
     private final ByteWindow[] windows;
     // The whole index when the reader maps it, else null. Read directly, not through
     // the windows and the frames' segments: the JIT then checks the segment once, not
@@ -75,7 +76,8 @@ public class FlatgeobufIndexSearch {
 
     /**
      * @param reader reads the index, item 0 at nodesStart
-     * @param arena the windows' buffers are allocated from it
+     * @param arena the windows' buffers are allocated from it, null will do when the
+     *        reader maps the index
      * @param featuresEnd where the last feature ends
      */
     public FlatgeobufIndexSearch(ByteReader reader, Arena arena, long nodesStart, int numItems, int nodeSize,
@@ -88,12 +90,7 @@ public class FlatgeobufIndexSearch {
         this.filter = new NodeFilter(rect);
         int levels = levelBounds.length;
         this.mapped = reader.fetch(0L, 0);
-        this.windows = new ByteWindow[levels];
-        for (int l = 0; l < levels; l++) {
-            long levelBytes = (long) (levelBounds[l] - (l == levels - 1 ? 0 : levelBounds[l + 1])) * NODE_ITEM_LEN;
-            int min = (int) Math.min(levelBytes, MIN_READ);
-            windows[l] = new ByteWindow(reader, arena, min, (int) Math.min(levelBytes, Math.max(min, MAX_READ)));
-        }
+        this.windows = mapped != null ? null : windows(reader, arena, levelBounds);
         this.framePos = new int[levels];
         this.frameEnd = new int[levels];
         this.frameLevel = new int[levels];
@@ -104,7 +101,7 @@ public class FlatgeobufIndexSearch {
 
     /**
      * @param starts receives feature offsets, CONTAINED set on hits inside the query
-     * @param ends receives where each feature ends
+     * @param ends receives where each feature ends, or null when not wanted
      * @param n maximum number of hits to write
      * @param stopAtContained return as soon as the search is inside a contained
      *        range, so that the caller can skipContained() it
@@ -130,7 +127,10 @@ public class FlatgeobufIndexSearch {
                     nodes = w.segment();
                 }
                 starts[i] = (featuresStart + nodes.get(FlatBuffers.LONG, item + NODE_OFFSET)) | CONTAINED;
-                ends[i++] = leafEnd(nodes, item, pos);
+                if (ends != null) {
+                    ends[i] = leafEnd(nodes, item, pos);
+                }
+                i++;
                 continue;
             }
             if (depth == 0) {
@@ -153,7 +153,10 @@ public class FlatgeobufIndexSearch {
             long offset = nodes.get(FlatBuffers.LONG, item + NODE_OFFSET);
             if (level == 0) {
                 starts[i] = test == NodeFilter.WITHIN ? (featuresStart + offset) | CONTAINED : featuresStart + offset;
-                ends[i++] = leafEnd(nodes, item, pos);
+                if (ends != null) {
+                    ends[i] = leafEnd(nodes, item, pos);
+                }
+                i++;
             } else if (test == NodeFilter.WITHIN) {
                 contain(pos, level);
             } else {
@@ -175,6 +178,17 @@ public class FlatgeobufIndexSearch {
 
     public boolean isDone() {
         return depth == 0 && leafPos == leafEnd;
+    }
+
+    private static ByteWindow[] windows(ByteReader reader, Arena arena, int[] levelBounds) {
+        int levels = levelBounds.length;
+        ByteWindow[] windows = new ByteWindow[levels];
+        for (int l = 0; l < levels; l++) {
+            long levelBytes = (long) (levelBounds[l] - (l == levels - 1 ? 0 : levelBounds[l + 1])) * NODE_ITEM_LEN;
+            int min = (int) Math.min(levelBytes, MIN_READ);
+            windows[l] = new ByteWindow(reader, arena, min, (int) Math.min(levelBytes, Math.max(min, MAX_READ)));
+        }
+        return windows;
     }
 
     /**
