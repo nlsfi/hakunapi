@@ -37,9 +37,7 @@ public class FlatgeobufIndexSearch {
     public static final long CONTAINED = Long.MIN_VALUE;
 
     /**
-     * Read-ahead of a level's window, see ByteWindow, capped at the level's size.
-     * Measured over HTTP: fewest requests for at most twice the bytes of the
-     * smallest window.
+     * Read-ahead of a level's window, see ByteWindow, capped at the level's size
      */
     public static final int MIN_READ = 64 * 1024;
     public static final int MAX_READ = 64 * 1024;
@@ -56,8 +54,7 @@ public class FlatgeobufIndexSearch {
     // A window per level, null when mapped
     private final ByteWindow[] windows;
     // The whole index when the reader maps it, else null. Read directly, not through
-    // the windows and the frames' segments: the JIT then checks the segment once, not
-    // on every access, and the walk takes a third fewer instructions
+    // the frames' segments, so that the JIT checks one segment instead of one per access
     private final MemorySegment mapped;
 
     // One frame per level: the nodes [framePos, frameEnd) of one parent at frameLevel

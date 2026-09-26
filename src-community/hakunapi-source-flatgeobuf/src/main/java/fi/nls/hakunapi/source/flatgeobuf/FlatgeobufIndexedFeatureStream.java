@@ -31,16 +31,13 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
     private static final Logger LOG = LoggerFactory.getLogger(FlatgeobufIndexedFeatureStream.class);
 
     /**
-     * Not a cache parameter: bounds the traversal wasted when a query stops early.
-     * Measured over 32..1024, a file larger than RAM needed about 10 % fewer
-     * instructions from 512 on; smaller files showed no difference.
+     * Not a cache parameter: bounds the traversal wasted when a query stops early
      */
     public static final int CAP = 512;
 
     /**
-     * Read-ahead of the feature window, see ByteWindow. Measured over HTTP: fewest
-     * requests for at most twice the bytes of the smallest window; with a larger
-     * maxRead the requests saved cost more bytes.
+     * Read-ahead of the feature window, see ByteWindow. Fixed: over HTTP a growing
+     * read-ahead read more bytes than the requests it saved were worth.
      */
     public static final int MIN_READ = 64 * 1024;
     public static final int MAX_READ = 64 * 1024;
@@ -99,9 +96,7 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
         this.toSkip = offset;
         ByteReader r = fgb.source.open();
         // A mapped file is read in place, index included (an index in memory is mapped
-        // too), so nothing is allocated and a feature's size prefix costs no read.
-        // Leaving out the arena and the ends is measurable: mid-sized queries took
-        // 12 % more instructions with them
+        // too): no arena, and no ends, since a feature's size prefix costs no read
         boolean mapped = r.fetch(0L, 0) != null;
         this.featureEnds = mapped ? null : new long[cap];
         // Last, the buffers must be freed if anything after this fails

@@ -23,8 +23,7 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
 
     /**
      * Read-ahead of the feature window, see ByteWindow: a page of a few features
-     * reads minRead, a scan grows to maxRead (over HTTP 31x fewer requests than
-     * minRead throughout)
+     * reads minRead, a scan grows to maxRead
      */
     public static final int MIN_READ = 256 * 1024;
     public static final int MAX_READ = 8 * 1024 * 1024;

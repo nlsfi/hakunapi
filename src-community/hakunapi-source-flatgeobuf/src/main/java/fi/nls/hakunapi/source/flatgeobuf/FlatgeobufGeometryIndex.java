@@ -60,8 +60,7 @@ public class FlatgeobufGeometryIndex {
     
     /**
      * Tests a node's bbox (minX, minY, maxX, maxY) against the query. Scalar on
-     * purpose: a 4-lane Vector API compare measured slower, as most nodes are
-     * rejected by the first comparison.
+     * purpose: most nodes are rejected by the first comparison.
      */
     protected static class NodeFilter {
 
