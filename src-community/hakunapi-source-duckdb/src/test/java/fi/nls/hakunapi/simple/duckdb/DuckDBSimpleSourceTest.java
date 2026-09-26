@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Properties;
 
-import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -23,6 +22,7 @@ import fi.nls.hakunapi.core.property.simple.HakunaPropertyGeometry;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBConnection;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBDatabase;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBLibrary;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBTestLibrary;
 
 public class DuckDBSimpleSourceTest {
 
@@ -32,11 +32,7 @@ public class DuckDBSimpleSourceTest {
 
     @BeforeClass
     public static void loadLibrary() {
-        try {
-            lib = new DuckDBLibrary(null);
-        } catch (IllegalArgumentException e) {
-            Assume.assumeNoException("libduckdb is not installed", e);
-        }
+        lib = DuckDBTestLibrary.loadOrSkip();
     }
 
     /**

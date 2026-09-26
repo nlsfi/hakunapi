@@ -12,7 +12,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -22,11 +21,7 @@ public class DuckDBDatabaseTest {
 
     @BeforeClass
     public static void loadLibrary() {
-        try {
-            lib = new DuckDBLibrary(null);
-        } catch (IllegalArgumentException e) {
-            Assume.assumeNoException("libduckdb is not installed", e);
-        }
+        lib = DuckDBTestLibrary.loadOrSkip();
     }
 
     /**

@@ -16,7 +16,6 @@ import java.util.Properties;
 import java.util.UUID;
 
 import org.junit.AfterClass;
-import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
@@ -41,6 +40,7 @@ import fi.nls.hakunapi.core.request.GetFeatureRequest;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBConnection;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBDatabase;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBLibrary;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBTestLibrary;
 
 /**
  * Runs real queries through {@link SimpleDuckDB} against a GeoParquet file written by DuckDB.
@@ -57,13 +57,7 @@ public class DuckDBQueryTest {
 
     @BeforeClass
     public static void setup() throws Exception {
-        DuckDBLibrary lib;
-        try {
-            lib = new DuckDBLibrary(null);
-        } catch (IllegalArgumentException e) {
-            Assume.assumeNoException("libduckdb is not installed", e);
-            return;
-        }
+        DuckDBLibrary lib = DuckDBTestLibrary.loadOrSkip();
         Path dir = Files.createTempDirectory("duckdb-query");
         Path parquet = dir.resolve("roads.parquet");
         Path typesParquet = dir.resolve("types.parquet");

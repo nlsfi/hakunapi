@@ -4,13 +4,13 @@ import static org.junit.Assert.assertEquals;
 
 import java.util.Map;
 
-import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBConnection;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBDatabase;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBLibrary;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBTestLibrary;
 
 public class DuckDBUtilTest {
 
@@ -18,11 +18,7 @@ public class DuckDBUtilTest {
 
     @BeforeClass
     public static void loadLibrary() {
-        try {
-            lib = new DuckDBLibrary(null);
-        } catch (IllegalArgumentException e) {
-            Assume.assumeNoException("libduckdb is not installed", e);
-        }
+        lib = DuckDBTestLibrary.loadOrSkip();
     }
 
     @Test

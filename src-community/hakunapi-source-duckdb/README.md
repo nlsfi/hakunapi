@@ -26,7 +26,7 @@ it. Extensions (see below) are built per DuckDB version, so a library upgrade do
 Calling native code is a restricted operation: start the JVM with
 `--enable-native-access=ALL-UNNAMED` to avoid a warning (a future Java release will require it).
 
-The module's tests skip themselves when the library is not found.
+The module's tests skip themselves when the library is not found (unless `DUCKDB_REQUIRED` is set).
 
 ## spatial extension
 

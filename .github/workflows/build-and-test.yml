@@ -36,7 +36,8 @@ jobs:
           key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
       # hakunapi-source-duckdb calls the system's libduckdb through FFM, and is only built on 22+.
-      # Pinned and checksummed; without it the module's tests skip rather than fail.
+      # Pinned and checksummed. DUCKDB_REQUIRED makes the module's tests fail rather than skip
+      # when the library cannot be loaded.
       - name: Install libduckdb
         if: matrix.java != '21'
         run: |
@@ -45,5 +46,6 @@ jobs:
           mkdir -p "$HOME/libduckdb"
           unzip -o -q /tmp/libduckdb.zip libduckdb.so -d "$HOME/libduckdb"
           echo "LD_LIBRARY_PATH=$HOME/libduckdb" >> "$GITHUB_ENV"
+          echo "DUCKDB_REQUIRED=1" >> "$GITHUB_ENV"
       - name: Build with Maven
         run: mvn --batch-mode --update-snapshots verify

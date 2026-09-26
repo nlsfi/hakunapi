@@ -111,7 +111,7 @@ public class DuckDBUtil {
                     String s = SQLUtil.toSQL(table, column);
                     if (property.getType() == HakunaPropertyType.GEOMETRY) {
                         HakunaPropertyGeometry g = (HakunaPropertyGeometry) property;
-                        // DuckDB spatial emits plain WKB; HakunaGeometryEWKB parses it (SRID 0).
+                        // DuckDB spatial emits plain WKB, read in place by HakunaGeometryDuckDB (SRID 0).
                         int from = toEPSG(g.getStorageSRID());
                         int to = toEPSG(ctx.getSRID());
                         if (ctx.isSourceShouldProjectToSrid() && from != to) {
