@@ -92,11 +92,11 @@ public class FlatgeobufSource implements SimpleSource {
 
         FlatgeobufFeatureType ft = new FlatgeobufFeatureType(fgb);
         ft.setName(collectionId);
-        ft.setTitle(fgb.meta.name());
+        ft.setTitle(fgb.header.name());
 
         ft.setId(getIdProperty(ft, cfg.getRequired(p + "id.mapping")));
-        ft.setGeom(toHakunaGeometryProperty(collectionId, fgb.meta, srids, cfgSrid));
-        ft.setProperties(toProperties(fgb.meta, ft.getId().getColumn()));
+        ft.setGeom(toHakunaGeometryProperty(collectionId, fgb.header, srids, cfgSrid));
+        ft.setProperties(toProperties(fgb.header, ft.getId().getColumn()));
 
         return ft;
     }
@@ -236,7 +236,7 @@ public class FlatgeobufSource implements SimpleSource {
         String name = "id";
         boolean nullable = false;
         boolean unique = true;
-        FlatgeobufColumn column = ft.fgb.meta.columns().stream()
+        FlatgeobufColumn column = ft.fgb.header.columns().stream()
                 .filter(it -> it.name().equalsIgnoreCase(idMapping))
                 .findAny()
                 .orElseThrow(() -> new IllegalArgumentException(String.format("Collection %s id.mapping %s matches no column!", ft.getName(), idMapping)));

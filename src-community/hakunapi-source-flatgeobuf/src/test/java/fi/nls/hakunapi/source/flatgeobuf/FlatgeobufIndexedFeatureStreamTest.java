@@ -32,7 +32,7 @@ public class FlatgeobufIndexedFeatureStreamTest {
     public static void setup() throws Exception {
         file = new PreadFile(FlatgeobufTestUtil.getTestFile("countries.fgb"));
         fgb = new Flatgeobuf(file);
-        List<FlatgeobufColumn> columns = fgb.meta.columns();
+        List<FlatgeobufColumn> columns = fgb.header.columns();
         for (int i = 0; i < columns.size(); i++) {
             if (columns.get(i).name().equals("id")) {
                 indexMap = new int[] { 1 + i };

@@ -139,7 +139,7 @@ public class FlatgeobufReadModesTest {
             };
             ByteWindow w = new ByteWindow(recording, arena, 4096, 4096);
             int i = 0;
-            for (long off = fgb.featuresOffset; off < fgb.fileSize; i++) {
+            for (long off = fgb.featuresStart; off < fgb.fileSize; i++) {
                 // Every hit's end as if the next leaf were the last feature: read right,
                 // and never more than the window or the feature
                 long pos = fgb.feature(w, off, fgb.fileSize);
@@ -172,7 +172,7 @@ public class FlatgeobufReadModesTest {
             Flatgeobuf fgb = new Flatgeobuf(mapped);
             // No arena, nothing is allocated
             ByteWindow w = new ByteWindow(reader, null, 4096, 4096);
-            assertEquals(fgb.featuresOffset + 4, fgb.feature(w, fgb.featuresOffset, 0L));
+            assertEquals(fgb.featuresStart + 4, fgb.feature(w, fgb.featuresStart, 0L));
             assertEquals(reader.fetch(0L, 0), w.segment());
         }
     }
@@ -182,7 +182,7 @@ public class FlatgeobufReadModesTest {
         try (ByteSource pread = ByteSources.open(FlatgeobufTestUtil.getTestFile("countries.fgb").toString(), 0, Mode.PREAD)) {
             Flatgeobuf ok = new Flatgeobuf(pread);
             // Reads of the features fail, the header and the index read fine
-            Flatgeobuf fgb = new Flatgeobuf(new FailingSource(pread, ok.featuresOffset));
+            Flatgeobuf fgb = new Flatgeobuf(new FailingSource(pread, ok.featuresStart));
             Envelope all = new Envelope(-180, 180, -90, 90);
 
             // Before the first feature nothing is committed: thrown, so the request fails
@@ -235,7 +235,7 @@ public class FlatgeobufReadModesTest {
         List<byte[]> features = new ArrayList<>();
         try (ByteReader reader = src.open(); Arena arena = Arena.ofConfined()) {
             ByteWindow w = new ByteWindow(reader, arena, minRead, maxRead);
-            for (long off = fgb.featuresOffset; off < fgb.fileSize;) {
+            for (long off = fgb.featuresStart; off < fgb.fileSize;) {
                 long end = 0L;
                 if (endKnown) {
                     // As the index gives it, found without the window

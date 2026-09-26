@@ -88,7 +88,7 @@ public class FlatgeobufIndexedFeatureStream implements FeatureStream {
         this.fgb = fgb;
         this.filter = filter;
         this.containedFilter = containedFilter;
-        this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), targetSrid, proj);
+        this.provider = new FlatgeobufFeatureValueProvider(fgb.header.geometryType(), fgb.header.srid(), fgb.header.columns(), targetSrid, proj);
         this.next = new ValueProviderFacade(provider, indexMap);
         this.cap = cap;
         this.demand = limit == LimitParam.UNLIMITED ? Long.MAX_VALUE : (long) offset + limit + 1;

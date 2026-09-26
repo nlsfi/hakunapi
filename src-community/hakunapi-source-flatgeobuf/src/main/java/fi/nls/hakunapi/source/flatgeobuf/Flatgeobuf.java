@@ -11,11 +11,13 @@ import fi.nls.hakunapi.bytes.ByteWindow;
 
 public class Flatgeobuf implements AutoCloseable {
 
-    public final FlatgeobufHeader meta;
+    public final FlatgeobufHeader header;
     public final ByteSource source;
     public final long fileSize;
-    public final long geometryIndexSize;
-    public final long featuresOffset;
+    // The packed R-tree follows the header, the features follow the index
+    public final long indexStart;
+    public final long indexSize;
+    public final long featuresStart;
     // null unless the index is held in memory
     public final FlatgeobufMemoryIndex index;
 
@@ -30,10 +32,11 @@ public class Flatgeobuf implements AutoCloseable {
     public Flatgeobuf(ByteSource source, ByteSource indexSource) throws IOException {
         this.source = source;
         this.fileSize = source.size();
-        this.meta = FlatgeobufHeader.read(source);
-        this.geometryIndexSize = FlatgeobufGeometryIndex.calcSize((int) meta.featuresCount(), meta.indexNodeSize());
-        this.featuresOffset = meta.offset() + geometryIndexSize;
-        this.index = indexSource != null ? new FlatgeobufMemoryIndex(indexSource, meta.offset(), geometryIndexSize) : null;
+        this.header = FlatgeobufHeader.read(source);
+        this.indexSize = FlatgeobufGeometryIndex.calcSize((int) header.featuresCount(), header.indexNodeSize());
+        this.indexStart = header.offset();
+        this.featuresStart = indexStart + indexSize;
+        this.index = indexSource != null ? new FlatgeobufMemoryIndex(indexSource, indexStart, indexSize) : null;
     }
 
     /**
@@ -41,9 +44,10 @@ public class Flatgeobuf implements AutoCloseable {
      * @param arena the search's buffers are allocated from it
      */
     public FlatgeobufIndexSearch search(ByteReader reader, Arena arena, Envelope e) throws IOException {
-        return index != null
-                ? new FlatgeobufIndexSearch(index.reader, arena, 0L, (int) meta.featuresCount(), meta.indexNodeSize(), featuresOffset, fileSize, e)
-                : new FlatgeobufIndexSearch(reader, arena, meta.offset(), (int) meta.featuresCount(), meta.indexNodeSize(), featuresOffset, fileSize, e);
+        // The copy in memory has item 0 at 0
+        ByteReader nodes = index != null ? index.reader : reader;
+        long nodesStart = index != null ? 0L : indexStart;
+        return new FlatgeobufIndexSearch(nodes, arena, nodesStart, (int) header.featuresCount(), header.indexNodeSize(), featuresStart, fileSize, e);
     }
 
     /**

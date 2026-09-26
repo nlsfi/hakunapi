@@ -49,14 +49,14 @@ public class FlatgeobufLargeFileTest {
                 Arena arena = Arena.ofConfined()) {
             Flatgeobuf fgb = new Flatgeobuf(file);
             assertTrue(fgb.fileSize > 2 * FOUR_GB);
-            assertEquals(1_421_671L, fgb.meta.featuresCount());
-            assertEquals(GeometryType.Polygon, fgb.meta.geometryType());
-            assertEquals(3067, fgb.meta.srid());
+            assertEquals(1_421_671L, fgb.header.featuresCount());
+            assertEquals(GeometryType.Polygon, fgb.header.geometryType());
+            assertEquals(3067, fgb.header.srid());
 
             // Every feature through the index, the one furthest into the file is the last one
             long last = 0;
             long lastEnd = 0;
-            FlatgeobufIndexSearch search = fgb.search(reader, arena, fgb.meta.envelope());
+            FlatgeobufIndexSearch search = fgb.search(reader, arena, fgb.header.envelope());
             long[] buf = new long[1024];
             long[] ends = new long[1024];
             for (int n; (n = search.fill(buf, ends, buf.length, false)) > 0;) {
@@ -79,10 +79,10 @@ public class FlatgeobufLargeFileTest {
             // Read it through the value provider and find it again with its own bbox
             int[] indexMap = { 0 };
             FlatgeobufFeatureValueProvider provider = new FlatgeobufFeatureValueProvider(
-                    fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), 3067, NOPProjectionTransformer.INSTANCE);
+                    fgb.header.geometryType(), fgb.header.srid(), fgb.header.columns(), 3067, NOPProjectionTransformer.INSTANCE);
             provider.setFeature(seg, pos);
             Envelope lastEnvelope = provider.getHakunaGeometry(0).toJTSGeometry().getEnvelopeInternal();
-            assertTrue(fgb.meta.envelope().contains(lastEnvelope));
+            assertTrue(fgb.header.envelope().contains(lastEnvelope));
 
             int count = 0;
             try (FlatgeobufIndexedFeatureStream stream = new FlatgeobufIndexedFeatureStream(

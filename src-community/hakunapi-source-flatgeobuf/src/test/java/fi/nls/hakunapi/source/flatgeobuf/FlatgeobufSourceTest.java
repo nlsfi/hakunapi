@@ -133,7 +133,7 @@ public class FlatgeobufSourceTest {
         Properties props = new Properties();
         props.setProperty(FlatgeobufSource.PROP_INDEX, "MEMORY");
         FlatgeobufFeatureType ft = (FlatgeobufFeatureType) parse(new FlatgeobufSource(), "countries.fgb", "id", props);
-        assertEquals(ft.fgb.geometryIndexSize, ft.fgb.index.nodes.byteSize());
+        assertEquals(ft.fgb.indexSize, ft.fgb.index.nodes.byteSize());
         props.setProperty("collections.countries.index", "read");
         assertNull(((FlatgeobufFeatureType) parse(new FlatgeobufSource(), "countries.fgb", "id", props)).fgb.index);
 
@@ -161,7 +161,7 @@ public class FlatgeobufSourceTest {
             FlatgeobufFeatureType ft = (FlatgeobufFeatureType) parse(source, server.getURL(), "id", props);
             // The header through the block cache, then the whole index in one request
             assertEquals(2, server.gets.get());
-            assertEquals(ft.fgb.geometryIndexSize, ft.fgb.index.nodes.byteSize());
+            assertEquals(ft.fgb.indexSize, ft.fgb.index.nodes.byteSize());
             source.close();
         }
     }

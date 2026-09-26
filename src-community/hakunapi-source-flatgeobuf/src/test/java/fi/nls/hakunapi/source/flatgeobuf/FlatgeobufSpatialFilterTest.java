@@ -94,11 +94,11 @@ public class FlatgeobufSpatialFilterTest {
         ids = new ArrayList<>();
         geometries = new ArrayList<>();
         FlatgeobufFeatureValueProvider provider = new FlatgeobufFeatureValueProvider(
-                fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), 4326, NOPProjectionTransformer.INSTANCE);
+                fgb.header.geometryType(), fgb.header.srid(), fgb.header.columns(), 4326, NOPProjectionTransformer.INSTANCE);
         int idColumn = 1 + indexOfId();
         try (ByteReader reader = file.open(); Arena arena = Arena.ofConfined()) {
             ByteWindow w = new ByteWindow(reader, arena, 4096, 4096);
-            for (long off = fgb.featuresOffset; off < fgb.fileSize;) {
+            for (long off = fgb.featuresStart; off < fgb.fileSize;) {
                 long pos = fgb.feature(w, off, 0L);
                 MemorySegment seg = w.segment();
                 provider.setFeature(seg, pos);
@@ -368,7 +368,7 @@ public class FlatgeobufSpatialFilterTest {
     }
 
     private static int indexOfId() {
-        List<FlatgeobufColumn> columns = fgb.meta.columns();
+        List<FlatgeobufColumn> columns = fgb.header.columns();
         for (int i = 0; i < columns.size(); i++) {
             if (columns.get(i).name().equals("id")) {
                 return i;

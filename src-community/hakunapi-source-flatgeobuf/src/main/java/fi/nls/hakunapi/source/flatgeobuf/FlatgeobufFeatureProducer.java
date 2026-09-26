@@ -77,7 +77,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         }
 
         if (filters.isEmpty()) {
-            return (int) ft.fgb.meta.featuresCount();
+            return (int) ft.fgb.header.featuresCount();
         }
 
         List<Filter> conjuncts = new ArrayList<>();
@@ -159,7 +159,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         if (query == null) {
             return false;
         }
-        Envelope all = ft.fgb.meta.envelope();
+        Envelope all = ft.fgb.header.envelope();
         return all == null || !query.covers(all);
     }
 
@@ -203,7 +203,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
 
 
     private static int[] select(FlatgeobufFeatureType ft, List<HakunaProperty> properties, QueryContext ctx) {
-        List<FlatgeobufColumn> allColumns = ft.fgb.meta.columns();
+        List<FlatgeobufColumn> allColumns = ft.fgb.header.columns();
         int[] indexMap = new int[properties.size()];
         for (int i = 0; i < properties.size(); i++) {
             HakunaProperty property = properties.get(i);
@@ -237,7 +237,7 @@ public class FlatgeobufFeatureProducer implements FeatureProducer {
         }
 
         HakunaProperty prop = filter.getProp();
-        int i = prop instanceof HakunaPropertyGeometry ? 0 : indexOf(ft.fgb.meta.columns(), prop.getColumn()) + 1;
+        int i = prop instanceof HakunaPropertyGeometry ? 0 : indexOf(ft.fgb.header.columns(), prop.getColumn()) + 1;
 
         switch (filter.getOp()) {
         case NULL:

@@ -25,13 +25,13 @@ public class FlatgeobufGeometryIndexTest {
         };
         try (MappedFile file = new MappedFile(FlatgeobufTestUtil.getTestFile("countries.fgb"))) {
             Flatgeobuf fgb = new Flatgeobuf(file);
-            long numNodes = fgb.geometryIndexSize / FlatgeobufGeometryIndex.NODE_ITEM_LEN;
+            long numNodes = fgb.indexSize / FlatgeobufGeometryIndex.NODE_ITEM_LEN;
             MemorySegment seg = file.open().fetch(0L, 0);
             int[] counts = new int[3];
             for (Envelope query : queries) {
                 NodeFilter filter = new NodeFilter(query);
                 for (long i = 0; i < numNodes; i++) {
-                    long offset = fgb.meta.offset() + i * FlatgeobufGeometryIndex.NODE_ITEM_LEN;
+                    long offset = fgb.indexStart + i * FlatgeobufGeometryIndex.NODE_ITEM_LEN;
                     Envelope node = new Envelope(seg.get(FlatBuffers.DOUBLE, offset), seg.get(FlatBuffers.DOUBLE, offset + 16),
                             seg.get(FlatBuffers.DOUBLE, offset + 8), seg.get(FlatBuffers.DOUBLE, offset + 24));
                     int expected = !query.intersects(node) ? NodeFilter.DISJOINT

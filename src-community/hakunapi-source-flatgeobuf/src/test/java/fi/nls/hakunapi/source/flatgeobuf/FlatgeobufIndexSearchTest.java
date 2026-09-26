@@ -69,9 +69,9 @@ public class FlatgeobufIndexSearchTest {
     @Test
     public void testIndexCopiedInChunks() throws Exception {
         MemorySegment file = mapped.open().fetch(0L, 0);
-        byte[] expected = file.asSlice(fgb.meta.offset(), fgb.geometryIndexSize).toArray(ValueLayout.JAVA_BYTE);
+        byte[] expected = file.asSlice(fgb.indexStart, fgb.indexSize).toArray(ValueLayout.JAVA_BYTE);
         // Chunks that end inside a node, and a last one shorter than the others
-        try (FlatgeobufMemoryIndex index = new FlatgeobufMemoryIndex(fgb.source, fgb.meta.offset(), fgb.geometryIndexSize, 1000)) {
+        try (FlatgeobufMemoryIndex index = new FlatgeobufMemoryIndex(fgb.source, fgb.indexStart, fgb.indexSize, 1000)) {
             assertArrayEquals(expected, index.nodes.toArray(ValueLayout.JAVA_BYTE));
         }
     }
@@ -87,7 +87,7 @@ public class FlatgeobufIndexSearchTest {
                 contained++;
             }
         }
-        assertTrue(contained > fgb.meta.indexNodeSize());
+        assertTrue(contained > fgb.header.indexNodeSize());
     }
 
     @Test
@@ -161,7 +161,7 @@ public class FlatgeobufIndexSearchTest {
             FlatgeobufIndexSearch search = fgb.search(reader, arena, query);
             long[] buf = new long[n];
             long[] ends = new long[n];
-            long[] hits = new long[(int) fgb.meta.featuresCount()];
+            long[] hits = new long[(int) fgb.header.featuresCount()];
             int k = 0;
             for (int m; (m = search.fill(buf, ends, n, false)) > 0;) {
                 System.arraycopy(buf, 0, hits, k, m);
@@ -181,13 +181,13 @@ public class FlatgeobufIndexSearchTest {
      * Every leaf node in storage order, which is the order of the features
      */
     private static long[] scanLeaves(Envelope query) {
-        int numItems = (int) fgb.meta.featuresCount();
-        long numNodes = fgb.geometryIndexSize / FlatgeobufGeometryIndex.NODE_ITEM_LEN;
+        int numItems = (int) fgb.header.featuresCount();
+        long numNodes = fgb.indexSize / FlatgeobufGeometryIndex.NODE_ITEM_LEN;
         MemorySegment seg = mapped.open().fetch(0L, 0);
         long[] hits = new long[numItems];
         int k = 0;
         for (long i = numNodes - numItems; i < numNodes; i++) {
-            long offset = fgb.meta.offset() + i * FlatgeobufGeometryIndex.NODE_ITEM_LEN;
+            long offset = fgb.indexStart + i * FlatgeobufGeometryIndex.NODE_ITEM_LEN;
             double minX = seg.get(FlatBuffers.DOUBLE, offset);
             double minY = seg.get(FlatBuffers.DOUBLE, offset + 8);
             double maxX = seg.get(FlatBuffers.DOUBLE, offset + 16);
@@ -196,7 +196,7 @@ public class FlatgeobufIndexSearchTest {
             if (!query.intersects(leaf)) {
                 continue;
             }
-            long hit = fgb.featuresOffset + seg.get(FlatBuffers.LONG, offset + 32);
+            long hit = fgb.featuresStart + seg.get(FlatBuffers.LONG, offset + 32);
             hits[k++] = query.covers(leaf) ? hit | FlatgeobufIndexSearch.CONTAINED : hit;
         }
         return Arrays.copyOf(hits, k);

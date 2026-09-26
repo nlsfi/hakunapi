@@ -50,15 +50,15 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
         this.fgb = fgb;
         this.fileSize = fgb.fileSize;
         this.filterFn = filterFn;
-        this.off = fgb.featuresOffset;
-        this.provider = new FlatgeobufFeatureValueProvider(fgb.meta.geometryType(), fgb.meta.srid(), fgb.meta.columns(), targetSrid, proj);
+        this.off = fgb.featuresStart;
+        this.provider = new FlatgeobufFeatureValueProvider(fgb.header.geometryType(), fgb.header.srid(), fgb.header.columns(), targetSrid, proj);
         this.next = new ValueProviderFacade(provider, indexMap);
         ByteReader r = fgb.source.open();
         // A mapped file is read in place, nothing is allocated
         this.arena = r.fetch(0L, 0) != null ? null : Arena.ofConfined();
         try {
             // Never a buffer larger than the features there are
-            long rest = Math.max(1L, fileSize - fgb.featuresOffset);
+            long rest = Math.max(1L, fileSize - fgb.featuresStart);
             int min = (int) Math.min(MIN_READ, rest);
             this.features = new ByteWindow(r, arena, min, (int) Math.min(MAX_READ, Math.max(min, rest)));
         } catch (RuntimeException e) {
