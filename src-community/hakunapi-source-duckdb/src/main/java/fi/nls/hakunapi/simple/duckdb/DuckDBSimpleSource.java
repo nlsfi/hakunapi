@@ -54,7 +54,10 @@ public class DuckDBSimpleSource implements SimpleSource {
     public static final String DEFAULT_MEMORY_LIMIT = "1GB";
     public static final String DEFAULT_BBOX_COLUMN = "bbox";
 
-    /** A column is not null when the schema says REQUIRED, or else its statistics count no nulls */
+    /**
+     * A column is not null when the schema says REQUIRED, or else its statistics count no nulls.
+     * Writers commonly mark every column OPTIONAL - DuckDB does, even for a NOT NULL column.
+     */
     public static final String NULLABILITY_STATS = "stats";
     /** A column is not null only when the schema says REQUIRED */
     public static final String NULLABILITY_SCHEMA = "schema";
@@ -332,12 +335,7 @@ public class DuckDBSimpleSource implements SimpleSource {
         return sb.toString();
     }
 
-    /**
-     * Top-level columns that cannot hold a NULL, as far as the files tell: REQUIRED in the schema of
-     * every file, or with {@link #NULLABILITY_STATS} also a null count of 0 in the statistics of every
-     * row group. Writers commonly mark every column OPTIONAL (DuckDB does, even for a NOT NULL
-     * column), which is what the statistics are for. A row group without statistics counts as nulls.
-     */
+    /** Top-level columns that cannot hold a NULL. A row group without statistics counts as nulls. */
     private static Set<String> getNotNullColumns(DuckDBDatabase ds, String parquetPath, String nullability)
             throws SQLException {
         boolean stats;

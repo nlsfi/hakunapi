@@ -135,7 +135,9 @@ when the files say it cannot hold a NULL:
 - `schema`: REQUIRED only.
 
 Both are read at startup. The statistics describe the data as it is then: if the files behind a
-collection are replaced while the service runs, restart it, or use `schema`.
+collection are replaced while the service runs, restart it, or use `schema`. A column wrongly taken
+as not null is not detected: a GeoPackage download fails partway at the first NULL, and a
+`<property>=null` filter compares against the string rather than matching NULLs.
 `geometry.nullable`, when set, overrides the result for the geometry column.
 
 ## bbox covering and performance
