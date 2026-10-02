@@ -293,6 +293,38 @@ public class FlatgeobufEncoderTest {
         assertArrayEquals(new double[] { Double.NaN }, r.doubles(g, FlatgeobufTestReader.Z), 0.0);
     }
 
+    /**
+     * Every feature starts from the same copied tables, see FlatgeobufEncoder: with and
+     * without ends, with Z, and after a feature that left its geometry field out
+     */
+    @Test
+    public void testStampedFeatures() throws Exception {
+        FlatgeobufHeader h = new FlatgeobufHeader(null, null, null, GeometryType.Polygon, true, false, List.of(), 0L, null);
+        FlatgeobufTestReader r = new FlatgeobufTestReader(encode(h, e -> {
+            e.startFeature();
+            e.writeGeometry(geom("POLYGON Z ((0 0 1, 10 0 2, 10 10 3, 0 0 1), (1 1 4, 2 1 4, 2 2 4, 1 1 4))"));
+            e.endFeature();
+            e.startFeature();
+            e.endFeature();
+            e.startFeature();
+            e.writeGeometry(geom("POLYGON Z ((5 5 9, 6 5 9, 6 6 9, 5 5 9))"));
+            e.endFeature();
+        }));
+        int g = r.ref(r.feature(0), FlatgeobufTestReader.FEATURE_GEOMETRY);
+        assertArrayEquals(new int[] { 4, 8 }, r.ints(g, FlatgeobufTestReader.ENDS));
+        assertArrayEquals(new double[] { 0, 0, 10, 0, 10, 10, 0, 0, 1, 1, 2, 1, 2, 2, 1, 1 },
+                r.doubles(g, FlatgeobufTestReader.XY), 0.0);
+        assertArrayEquals(new double[] { 1, 2, 3, 1, 4, 4, 4, 4 }, r.doubles(g, FlatgeobufTestReader.Z), 0.0);
+
+        assertEquals(0, r.ref(r.feature(1), FlatgeobufTestReader.FEATURE_GEOMETRY));
+
+        g = r.ref(r.feature(2), FlatgeobufTestReader.FEATURE_GEOMETRY);
+        assertNull(r.ints(g, FlatgeobufTestReader.ENDS));
+        assertArrayEquals(new double[] { 5, 5, 6, 5, 6, 6, 5, 5 }, r.doubles(g, FlatgeobufTestReader.XY), 0.0);
+        assertArrayEquals(new double[] { 9, 9, 9, 9 }, r.doubles(g, FlatgeobufTestReader.Z), 0.0);
+        assertEquals(0, r.field(g, FlatgeobufTestReader.TYPE));
+    }
+
     @Test
     public void testUnknownAndGeometryCollection() throws Exception {
         FlatgeobufTestReader r = encodeGeometries(GeometryType.Unknown, false, false,

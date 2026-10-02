@@ -35,6 +35,11 @@ import fi.nls.hakunapi.core.util.LocalDateOutput;
  * arraycopy. Z and M are separate arrays in FlatGeobuf, so they, and big-endian
  * WKB, take a per-coordinate path.
  *
+ * <p>The start of every feature - its Feature table, and the Geometry table of
+ * a one-part geometry right after it - is the same bytes for every feature of
+ * a layer. {@link #start(FlatgeobufHeader)} builds them once with the table
+ * code into a scratch encoder, and features copy them from there.
+ *
  * <p>With bounds the encoder takes each feature's bbox from the xy it has
  * written, for the index. A feature without geometry (or only NaN coordinates)
  * gets the empty bbox: +inf minimums and -inf maximums.
@@ -141,6 +146,11 @@ public class FlatgeobufEncoder {
     private byte[] props = new byte[PROPS_LEN];
     private int propsPos;
 
+    // What startFeature() and startGeometry() copy instead of building the tables, null until start()
+    private FeatureStamp featureStamp;
+    private GeometryStamp geometryStamp;
+    private GeometryStamp geometryStampEnds;
+
     // The WKB being read and how its current (sub)geometry is laid out
     private byte[] wkb = new byte[WKB_LEN];
     private boolean le;
@@ -182,6 +192,37 @@ public class FlatgeobufEncoder {
         for (int i = 0; i < columnTypes.length; i++) {
             columnTypes[i] = columns.get(i).type();
         }
+        stamp();
+    }
+
+    /**
+     * Builds the start of a feature, and of its Geometry table with and without
+     * ends, with the table code past the end of what buf holds, then forgets them
+     * there. Called before any feature, so the feature state it sets is reset by
+     * the first startFeature().
+     */
+    private void stamp() {
+        featureStamp = null;
+        geometryStamp = null;
+        geometryStampEnds = null;
+        int p = pos;
+        int b = base;
+        startFeature();
+        featureStamp = new FeatureStamp(Arrays.copyOfRange(buf, base, pos),
+                featureVtable - base, geometryField - base, propertiesField - base);
+        geometryStamp = stampGeometry(false);
+        geometryStampEnds = stampGeometry(true);
+        pos = p;
+        base = b;
+    }
+
+    private GeometryStamp stampGeometry(boolean ends) {
+        int start = pos;
+        startGeometry(geometryField, ends, -1);
+        GeometryStamp stamp = new GeometryStamp(Arrays.copyOfRange(buf, start, pos), (int) INT_LE.get(buf, geometryField),
+                vtable - base, table - base, endsField - base, xyField - base, zField - base, mField - base);
+        pos = start;
+        return stamp;
     }
 
     public void writeHeader(FlatgeobufHeader header) {
@@ -249,13 +290,22 @@ public class FlatgeobufEncoder {
         sizePrefix = pos;
         pos += 4;
         base = pos;
-        int root = reserveOffset();
-        startTable(FEATURE_SLOTS);
-        patchOffset(root, table);
-        featureVtable = vtable;
-        geometryField = offsetField(FEATURE_GEOMETRY);
-        propertiesField = offsetField(FEATURE_PROPERTIES);
-        endTable();
+        if (featureStamp != null) {
+            byte[] b = featureStamp.bytes();
+            System.arraycopy(b, 0, buf, base, b.length);
+            pos = base + b.length;
+            featureVtable = base + featureStamp.vtable();
+            geometryField = base + featureStamp.geometry();
+            propertiesField = base + featureStamp.properties();
+        } else {
+            int root = reserveOffset();
+            startTable(FEATURE_SLOTS);
+            patchOffset(root, table);
+            featureVtable = vtable;
+            geometryField = offsetField(FEATURE_GEOMETRY);
+            propertiesField = offsetField(FEATURE_PROPERTIES);
+            endTable();
+        }
         hasGeometry = false;
         propsPos = 0;
         minX = Double.POSITIVE_INFINITY;
@@ -655,6 +705,21 @@ public class FlatgeobufEncoder {
      */
     private void startGeometry(int ref, boolean ends, int type) {
         ensure(TABLE_OVERHEAD + 2 * GEOMETRY_SLOTS + 5 * 4);
+        GeometryStamp stamp = ends ? geometryStampEnds : geometryStamp;
+        // The stamp was built right after the Feature table, as the feature's geometry, without a type
+        if (stamp != null && type < 0 && ref == geometryField && pos - base == featureStamp.bytes().length) {
+            byte[] b = stamp.bytes();
+            System.arraycopy(b, 0, buf, pos, b.length);
+            pos += b.length;
+            INT_LE.set(buf, ref, stamp.ref());
+            vtable = base + stamp.vtable();
+            table = base + stamp.table();
+            endsField = ends ? base + stamp.ends() : 0;
+            xyField = base + stamp.xy();
+            zField = hasZ ? base + stamp.z() : 0;
+            mField = hasM ? base + stamp.m() : 0;
+            return;
+        }
         startTable(GEOMETRY_SLOTS);
         patchOffset(ref, table);
         endsField = ends ? offsetField(GEOMETRY_ENDS) : 0;
@@ -971,5 +1036,18 @@ public class FlatgeobufEncoder {
         }
         return p;
     }
+
+    /**
+     * The bytes of a Feature table from the start of its buffer, and its vtable
+     * and field positions relative to that start
+     */
+    private record FeatureStamp(byte[] bytes, int vtable, int geometry, int properties) {}
+
+    /**
+     * The bytes of a Geometry table and its vtable written right after a
+     * FeatureStamp, the uoffset to it from the feature's geometry field, and its
+     * positions relative to the start of the buffer
+     */
+    private record GeometryStamp(byte[] bytes, int ref, int vtable, int table, int ends, int xy, int z, int m) {}
 
 }
