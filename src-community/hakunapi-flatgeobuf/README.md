@@ -31,8 +31,11 @@ formats.fgb.dir=/var/tmp/hakunapi
 GeoPackage format; without one the format is not enabled. A collection takes about
 its own size in the output format plus 48 bytes per feature there, during the
 request. The temp files are deleted when the response is done. Memory does not grow
-with the number of features: the sort is an external merge sort. `fgb-stream` needs
-no configuration.
+with the number of features: the sort is an external merge sort, and a large
+request takes about 26 MB of heap (a sort chunk of 2^18 features, merge and copy
+buffers) whatever its size. As nothing is sent before the last feature has been
+read, a large request can meet a proxy's read timeout before its first byte
+(nginx `proxy_read_timeout`, 60 s by default). `fgb-stream` needs no configuration.
 
 Both formats have the same media type, so with both enabled `Accept: application/flatgeobuf`
 gets the one listed first in `formats`; `f=` picks either.

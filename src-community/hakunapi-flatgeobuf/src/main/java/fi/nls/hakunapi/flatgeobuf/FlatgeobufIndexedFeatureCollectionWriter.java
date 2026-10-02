@@ -19,8 +19,10 @@ import fi.nls.hakunapi.core.SRIDCode;
  * arrive, with an item per feature (bbox, offset, length) to another. Once all
  * are written the items are sorted ({@link HilbertSort}), and the header, the
  * packed R-tree and the features in tree order go to the client
- * ({@link PackedRTreeWriter}). Nothing is sent before that, so a request that
- * fails while the features are read sends nothing.
+ * ({@link PackedRTreeWriter}). Nothing is sent before that, so an error thrown
+ * while the features are written (a full temp disk, say) sends nothing. A source
+ * that logs an error and ends its stream early still gets a complete file of
+ * what it gave, as with every format.
  *
  * <p>The temp files are opened DELETE_ON_CLOSE and closed by {@link #close()}.
  */
