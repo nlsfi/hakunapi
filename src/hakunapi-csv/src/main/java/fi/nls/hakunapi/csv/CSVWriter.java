@@ -14,7 +14,16 @@ import fi.nls.hakunapi.core.geom.HakunaGeometryType;
 
 public class CSVWriter implements AutoCloseable, Flushable {
 
-    private static final int BUF_LEN = 8192;
+    private static final int BUF_LEN = 65536;
+
+    // Every value except a string fits in SLACK bytes with what follows it, so
+    // those write paths check pos against FLUSH_AT once instead of each
+    // computing its own worst case. The widest is a 4D coordinate: with
+    // trailing zeros trimmed (minDecimals 0, as in the defaults) a double is at
+    // most 29 bytes (-125082310268.531524658203125, larger values have fewer
+    // fraction bits), so ',' + 4 x 29 + 3 separators = 120
+    private static final int SLACK = 128;
+    private static final int FLUSH_AT = BUF_LEN - SLACK;
 
     // A char is at most 3 bytes as UTF-8 (a '"' is 2, a surrogate pair 4 for 2 chars)
     private static final int MAX_CHAR_BYTES = 3;
@@ -97,7 +106,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
     }
 
     public void writeNull() throws IOException {
-        if (pos + 5 >= BUF_LEN) {
+        if (pos >= FLUSH_AT) {
             flush();
         }
         System.arraycopy(NULL, 0, buf, pos, 4);
@@ -105,7 +114,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
     }
 
     public void writeBoolean(boolean b) throws IOException {
-        if (pos + 6 >= BUF_LEN) {
+        if (pos >= FLUSH_AT) {
             flush();
         }
         byte[] a = b ? TRUE : FALSE;
@@ -116,7 +125,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
     }
 
     public void writeNumber(int v) throws IOException {
-        if (pos + 12 >= BUF_LEN) {
+        if (pos >= FLUSH_AT) {
             flush();
         }
         pos = NumberOutput.outputInt(v, buf, pos);
@@ -124,7 +133,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
     }
 
     public void writeNumber(long v) throws IOException {
-        if (pos + 22 >= BUF_LEN) {
+        if (pos >= FLUSH_AT) {
             flush();
         }
         pos = NumberOutput.outputLong(v, buf, pos);
@@ -132,7 +141,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
     }
 
     public void writeNumber(float v) throws IOException {
-        if (pos + 23 + formatter.maxDecimalsFloat() >= BUF_LEN) {
+        if (pos >= FLUSH_AT) {
             flush();
         }
         pos = formatter.writeFloat(v, buf, pos);
@@ -140,7 +149,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
     }
 
     public void writeNumber(double v) throws IOException {
-        if (pos + 23 + formatter.maxDecimalsDouble() >= BUF_LEN) {
+        if (pos >= FLUSH_AT) {
             flush();
         }
         pos = formatter.writeDouble(v, buf, pos);
@@ -226,7 +235,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
     }
 
     private void writeASCII(byte ascii) throws IOException {
-        if (pos + 1 >= BUF_LEN) {
+        if (pos >= FLUSH_AT) {
             flush();
         }
         buf[pos++] = ascii;
@@ -301,7 +310,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
 
         @Override
         public void writeCoordinate(double x, double y) throws Exception {
-            if (pos + 2 + 2 * (22 + formatter.maxDecimalsOrdinate()) >= BUF_LEN) {
+            if (pos >= FLUSH_AT) {
                 flush();
             }
             if (comma) {
@@ -313,8 +322,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
 
         @Override
         public void writeCoordinate(double x, double y, double z) throws Exception {
-            // [,]x y z
-            if (pos + 2 + 3 * (22 + formatter.maxDecimalsOrdinate()) >= BUF_LEN) {
+            if (pos >= FLUSH_AT) {
                 flush();
             }
             if (comma) {
@@ -326,8 +334,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
 
         @Override
         public void writeCoordinate(double x, double y, double z, double m) throws Exception {
-            // [,]x y
-            if (pos + 2 + 4 * (22 + formatter.maxDecimalsOrdinate()) >= BUF_LEN) {
+            if (pos >= FLUSH_AT) {
                 flush();
             }
             if (comma) {
