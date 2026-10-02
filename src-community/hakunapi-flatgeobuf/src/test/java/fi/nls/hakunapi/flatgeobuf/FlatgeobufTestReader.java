@@ -54,6 +54,10 @@ public class FlatgeobufTestReader {
     // Start of the buffer being read, alignment is relative to it
     int base;
     final int header;
+    // Start of the index and number of nodes, 0 without an index
+    final int indexStart;
+    final int numNodes;
+    final int featuresStart;
     final List<Integer> features = new ArrayList<>();
 
     public FlatgeobufTestReader(byte[] file) {
@@ -63,6 +67,24 @@ public class FlatgeobufTestReader {
         base = 12;
         header = root(base);
         int p = 12 + headerLen;
+        long count = u64(header, FEATURES_COUNT, 0L);
+        int nodeSize = u16(header, INDEX_NODE_SIZE, 16);
+        if (count > 0 && nodeSize > 0) {
+            // As in the spec: levels of ceil(n / nodeSize) nodes up to a single root
+            long n = count;
+            long total = n;
+            do {
+                n = (n + nodeSize - 1) / nodeSize;
+                total += n;
+            } while (n != 1);
+            indexStart = p;
+            numNodes = (int) total;
+            p += 40 * numNodes;
+        } else {
+            indexStart = 0;
+            numNodes = 0;
+        }
+        featuresStart = p;
         while (p < file.length) {
             int len = bb.getInt(p);
             features.add(p + 4);
@@ -177,6 +199,14 @@ public class FlatgeobufTestReader {
             a[i] = bb.getInt(v + 4 + 4 * i);
         }
         return a;
+    }
+
+    /**
+     * @return minX, minY, maxX, maxY, offset of node i of the index
+     */
+    double[] node(int i) {
+        int p = indexStart + 40 * i;
+        return new double[] { bb.getDouble(p), bb.getDouble(p + 8), bb.getDouble(p + 16), bb.getDouble(p + 24), bb.getLong(p + 32) };
     }
 
     /**

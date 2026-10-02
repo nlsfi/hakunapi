@@ -88,6 +88,67 @@ public class FlatgeobufEncoderTest {
     }
 
     @Test
+    public void testHeaderIndex() throws Exception {
+        FlatgeobufHeader h = new FlatgeobufHeader(null, null, null, GeometryType.Polygon, false, false, List.of(), 0L, null)
+                .withIndex(7L, 16, new double[] { 1, 2, 3, 4 });
+        byte[] header = encode(h, e -> {});
+        // The reader expects the index, 7 leaves and the root
+        FlatgeobufTestReader r = new FlatgeobufTestReader(Arrays.copyOf(header, header.length + 8 * 40));
+        assertEquals(7L, r.u64(r.header, FlatgeobufTestReader.FEATURES_COUNT, 0L));
+        assertTrue(r.field(r.header, FlatgeobufTestReader.INDEX_NODE_SIZE) != 0);
+        assertEquals(16, r.u16(r.header, FlatgeobufTestReader.INDEX_NODE_SIZE, 0));
+        assertArrayEquals(new double[] { 1, 2, 3, 4 }, r.doubles(r.header, FlatgeobufTestReader.ENVELOPE), 0.0);
+    }
+
+    @Test
+    public void testBounds() throws Exception {
+        assertBounds(GeometryType.Polygon, false, "POLYGON ((0 0, 10 0, 10 10, 0 0), (1 1, 2 1, 2 2, 1 1))", 0, 0, 10, 10);
+        assertBounds(GeometryType.MultiPolygon, false, "MULTIPOLYGON (((0 5, 10 5, 10 10, 0 5)), ((-20 20, 30 20, 30 30, -20 20)))", -20, 5, 30, 30);
+        assertBounds(GeometryType.MultiPolygon, true, "MULTIPOLYGON Z (((0 0 1, 10 0 2, 10 10 3, 0 0 1)), ((20 -2 5, 30 20 6, 30 30 7, 20 -2 5)))", 0, -2, 30, 30);
+        assertBounds(GeometryType.MultiLineString, false, "MULTILINESTRING ((0 0, 1 1), (5 -5, 6 6))", 0, -5, 6, 6);
+        assertBounds(GeometryType.Point, false, "POINT (3 4)", 3, 4, 3, 4);
+        assertBounds(GeometryType.MultiPoint, false, "MULTIPOINT ((3 4), (-1 9))", -1, 4, 3, 9);
+        assertBounds(GeometryType.Unknown, false, "GEOMETRYCOLLECTION (POINT (3 4), LINESTRING (-1 0, 2 9))", -1, 0, 3, 9);
+        // From big-endian WKB too
+        HakunaGeometry be = toBigEndian(geom("POLYGON ((0 0, 10 0, 10 10, 0 0))"));
+        assertBounds(GeometryType.Polygon, false, be, 0, 0, 10, 10);
+    }
+
+    @Test
+    public void testFeatureOffsets() throws Exception {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        FlatgeobufEncoder e = new FlatgeobufEncoder(baos, true);
+        e.start(new FlatgeobufHeader(null, null, null, GeometryType.Polygon, false, false, List.of(), 0L, null));
+        long expected = 0;
+        for (int i = 0; i < 3000; i++) {
+            e.startFeature();
+            if (i % 10 != 0) {
+                e.writeGeometry(geom("POLYGON ((0 0, " + i + " 0, 10 10, 0 0))"));
+            }
+            e.endFeature();
+            assertEquals(expected, e.getFeatureOffset());
+            expected += e.getFeatureLength();
+            if (i % 10 == 0) {
+                // Empty
+                assertEquals(Double.POSITIVE_INFINITY, e.getMinX(), 0.0);
+                assertEquals(Double.NEGATIVE_INFINITY, e.getMaxY(), 0.0);
+            }
+        }
+        e.flush();
+        // Only features, no header: start() writes nothing
+        byte[] b = baos.toByteArray();
+        assertEquals(expected, b.length);
+        ByteBuffer bb = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
+        int p = 0;
+        int n = 0;
+        while (p < b.length) {
+            p += 4 + bb.getInt(p);
+            n++;
+        }
+        assertEquals(3000, n);
+    }
+
+    @Test
     public void testPolygon() throws Exception {
         String wkt = "POLYGON ((0 0, 10 0, 10 10, 0 0), (1 1, 2 1, 2 2, 1 1))";
         FlatgeobufTestReader r = encodeGeometries(GeometryType.Polygon, false, false, geom(wkt));
@@ -370,6 +431,19 @@ public class FlatgeobufEncoderTest {
                 e.endFeature();
             }
         });
+    }
+
+    private static void assertBounds(byte geometryType, boolean hasZ, String wkt, double minX, double minY, double maxX, double maxY) throws Exception {
+        assertBounds(geometryType, hasZ, geom(wkt), minX, minY, maxX, maxY);
+    }
+
+    private static void assertBounds(byte geometryType, boolean hasZ, HakunaGeometry g, double minX, double minY, double maxX, double maxY) throws Exception {
+        FlatgeobufEncoder e = new FlatgeobufEncoder(new ByteArrayOutputStream(), true);
+        e.start(new FlatgeobufHeader(null, null, null, geometryType, hasZ, false, List.of(), 0L, null));
+        e.startFeature();
+        e.writeGeometry(g);
+        e.endFeature();
+        assertArrayEquals(new double[] { minX, minY, maxX, maxY }, new double[] { e.getMinX(), e.getMinY(), e.getMaxX(), e.getMaxY() }, 0.0);
     }
 
     private static FlatgeobufTestReader encodeGeometries(byte geometryType, boolean hasZ, boolean hasM, HakunaGeometry... geometries) throws Exception {

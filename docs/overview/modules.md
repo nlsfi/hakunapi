@@ -374,7 +374,7 @@ Common geometry types (Point, LineString, Polygon, MultiPoint, MultiLineString a
 
 ### FlatGeobuf
 
-The [`hakunapi-flatgeobuf`](../../src-community/hakunapi-flatgeobuf/README.md) *(community module)* writes [FlatGeobuf](https://flatgeobuf.org/) (the media type `application/flatgeobuf`), enabled with a configuration like `formats=geojson,fgb`. The file is streamed feature by feature without a spatial index, and one request writes one collection. Being binary, coordinates are copied rather than formatted. It has no dependencies beyond `hakunapi-core`.
+The [`hakunapi-flatgeobuf`](../../src-community/hakunapi-flatgeobuf/README.md) *(community module)* writes [FlatGeobuf](https://flatgeobuf.org/) (the media type `application/flatgeobuf`), in two variants: `fgb` writes the features to temp files in a configured directory (`formats.fgb.dir`) and sends a file with a packed Hilbert R-tree spatial index once all are read, as `ogr2ogr` would; `fgb-stream` streams the file feature by feature without an index. One request writes one collection. Being binary, coordinates are copied rather than formatted. It has no dependencies beyond `hakunapi-core`.
 
 ### Jackson Smile (GeoJSON)
 

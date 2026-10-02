@@ -8,7 +8,7 @@ public class FlatgeobufFeatureCollectionWriter extends FlatgeobufFeatureWriterBa
     @Override
     public void startFeatureCollection(FeatureType ft, String layername) throws Exception {
         // features_count 0, the number of features is not known while streaming
-        writeHeader(ft, layername, 0L);
+        fgb.writeHeader(getHeader(ft, layername, 0L));
     }
 
     @Override

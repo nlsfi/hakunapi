@@ -51,7 +51,7 @@ public abstract class FlatgeobufFeatureWriterBase implements FeatureWriter {
         }
     }
 
-    protected void writeHeader(FeatureType ft, String layername, long featuresCount) {
+    protected FlatgeobufHeader getHeader(FeatureType ft, String layername, long featuresCount) {
         HakunaProperty id = ft.getId();
         List<FlatgeobufColumn> cols = new ArrayList<>();
         cols.add(new FlatgeobufColumn(id.getName(), getIdColumnType(id.getType()), id.nullable(), id.unique(), true));
@@ -72,8 +72,8 @@ public abstract class FlatgeobufFeatureWriterBase implements FeatureWriter {
         byte geometryType = geom == null ? GeometryType.Unknown : (byte) geom.getGeometryType().wkbType;
         boolean hasZ = srid.getDimension().hasZ();
         boolean hasM = srid.getDimension().hasM();
-        fgb.writeHeader(new FlatgeobufHeader(layername, ft.getTitle(), ft.getDescription(),
-                geometryType, hasZ, hasM, cols, featuresCount, getCrs(srid.getSrid())));
+        return new FlatgeobufHeader(layername, ft.getTitle(), ft.getDescription(),
+                geometryType, hasZ, hasM, cols, featuresCount, getCrs(srid.getSrid()));
     }
 
     protected static FlatgeobufCrs getCrs(int srid) {

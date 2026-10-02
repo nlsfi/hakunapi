@@ -7,14 +7,14 @@ public class FlatgeobufSingleFeatureWriter extends FlatgeobufFeatureWriterBase i
 
     @Override
     public void startFeature(FeatureType ft, String layername, String fid) throws Exception {
-        writeHeader(ft, layername, 1L);
+        fgb.writeHeader(getHeader(ft, layername, 1L));
         fgb.startFeature();
         writeId(fid);
     }
 
     @Override
     public void startFeature(FeatureType ft, String layername, long fid) throws Exception {
-        writeHeader(ft, layername, 1L);
+        fgb.writeHeader(getHeader(ft, layername, 1L));
         fgb.startFeature();
         writeId(fid);
     }

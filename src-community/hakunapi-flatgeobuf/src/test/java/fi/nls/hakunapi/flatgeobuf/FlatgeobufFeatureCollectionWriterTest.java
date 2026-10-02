@@ -2,16 +2,24 @@ package fi.nls.hakunapi.flatgeobuf;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.Test;
 import org.locationtech.jts.io.WKTReader;
@@ -45,7 +53,7 @@ public class FlatgeobufFeatureCollectionWriterTest {
 
     private static final SRIDCode SRID = new SRIDCode(3067, false, false, HakunaGeometryDimension.XY);
 
-    private final OutputFormat format = new OutputFormatFactoryFlatgeobuf().create(Collections.emptyMap());
+    private final OutputFormat format = OutputFormatFlatgeobufStream.INSTANCE;
 
     @Test
     public void testFeatureCollection() throws Exception {
@@ -133,6 +141,180 @@ public class FlatgeobufFeatureCollectionWriterTest {
         assertEquals(5L, props.getLong());
         assertEquals(1, props.getShort());
         assertEquals("yksi", string(props));
+    }
+
+    @Test
+    public void testIndexed() throws Exception {
+        FeatureType ft = getFeatureType();
+        GetFeatureCollection c = new GetFeatureCollection(ft);
+        List<Object[]> rows = new ArrayList<>();
+        double[] extent = { 0, 0, 0, 0 };
+        for (int i = 0; i < 40; i++) {
+            int x = (i * 37) % 100;
+            int y = (i * 11) % 50;
+            extent[2] = Math.max(extent[2], x + 2);
+            extent[3] = Math.max(extent[3], y + 3);
+            String wkt = "POLYGON ((" + x + " " + y + ", " + (x + 2) + " " + y + ", " + (x + 2) + " " + (y + 3) + ", " + x + " " + y + "))";
+            rows.add(new Object[] { (long) i, geom(wkt), "n" + i, i, null, null });
+        }
+        // Without geometry
+        rows.add(new Object[] { 40L, null, "tyhja", null, null, null });
+
+        Path dir = Files.createTempDirectory("fgb");
+        try {
+            byte[] stream = writeCollection(format, ft, c, rows);
+            byte[] file = writeCollection(indexed(dir), ft, c, rows);
+            // The temp files are gone
+            try (Stream<Path> files = Files.list(dir)) {
+                assertEquals(0L, files.count());
+            }
+
+            FlatgeobufTestReader r = new FlatgeobufTestReader(file);
+            int h = r.header;
+            assertEquals(41L, r.u64(h, FlatgeobufTestReader.FEATURES_COUNT, 0L));
+            assertEquals(16, r.u16(h, FlatgeobufTestReader.INDEX_NODE_SIZE, -1));
+            assertArrayEquals(extent, r.doubles(h, FlatgeobufTestReader.ENVELOPE), 0.0);
+            // 41 leaves, 3 nodes above them, the root
+            assertEquals(45, r.numNodes);
+            assertArrayEquals(new double[] { 0, 0, extent[2], extent[3], 1 }, r.node(0), 0.0);
+            assertEquals(4, r.node(1)[4], 0.0);
+            assertEquals(20, r.node(2)[4], 0.0);
+            assertEquals(36, r.node(3)[4], 0.0);
+
+            // The same features as streamed, in Hilbert order, the one without geometry last
+            FlatgeobufTestReader s = new FlatgeobufTestReader(stream);
+            List<Long> ids = new ArrayList<>();
+            for (int i = 0; i < 41; i++) {
+                double[] leaf = r.node(4 + i);
+                assertEquals(r.features.get(i) - 4 - r.featuresStart, (long) leaf[4]);
+                int f = r.feature(i);
+                long id = properties(r, f).getLong(2);
+                ids.add(id);
+                // The Feature buffers, from their size prefixes
+                int sf = s.features.get((int) id) - 4;
+                int rf = r.features.get(i) - 4;
+                int len = 4 + r.bb.getInt(rf);
+                assertArrayEquals(Arrays.copyOfRange(stream, sf, sf + len), Arrays.copyOfRange(file, rf, rf + len));
+                if (id == 40) {
+                    double inf = Double.POSITIVE_INFINITY;
+                    assertArrayEquals(new double[] { inf, inf, -inf, -inf }, Arrays.copyOf(leaf, 4), 0.0);
+                } else {
+                    double[] xy = r.doubles(r.ref(f, FlatgeobufTestReader.FEATURE_GEOMETRY), FlatgeobufTestReader.XY);
+                    assertArrayEquals(new double[] { xy[0], xy[1], xy[2], xy[5] }, Arrays.copyOf(leaf, 4), 0.0);
+                }
+            }
+            List<Long> expected = new ArrayList<>();
+            for (long i = 0; i < 41; i++) {
+                expected.add(i);
+            }
+            expected.sort(Comparator.comparingLong((Long i) -> {
+                if (i == 40) {
+                    return Integer.toUnsignedLong(PackedRTree.hilbert(0, 0)) - 1;
+                }
+                int x = (int) ((i * 37) % 100);
+                int y = (int) ((i * 11) % 50);
+                return Integer.toUnsignedLong(PackedRTree.hilbert(x, y, x + 2, y + 3, 0, 0, extent[2], extent[3]));
+            }).reversed());
+            assertEquals(expected, ids);
+        } finally {
+            Files.delete(dir);
+        }
+    }
+
+    @Test
+    public void testIndexedEmpty() throws Exception {
+        FeatureType ft = getFeatureType();
+        Path dir = Files.createTempDirectory("fgb");
+        try {
+            byte[] file = writeCollection(indexed(dir), ft, new GetFeatureCollection(ft), List.of());
+            FlatgeobufTestReader r = new FlatgeobufTestReader(file);
+            assertEquals(0L, r.u64(r.header, FlatgeobufTestReader.FEATURES_COUNT, 0L));
+            assertEquals(0, r.u16(r.header, FlatgeobufTestReader.INDEX_NODE_SIZE, -1));
+            assertEquals(0, r.field(r.header, FlatgeobufTestReader.ENVELOPE));
+            assertEquals(0, r.features.size());
+        } finally {
+            Files.delete(dir);
+        }
+    }
+
+    @Test
+    public void testIndexedSingleFeature() throws Exception {
+        FeatureType ft = getFeatureType();
+        GetFeatureCollection c = new GetFeatureCollection(ft);
+        Object[] row = { 5L, geom("POLYGON ((0 0, 10 0, 10 10, 0 0))"), "yksi", null, null, null };
+        Path dir = Files.createTempDirectory("fgb");
+        try {
+            OutputFormat indexed = indexed(dir);
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            try (SingleFeatureWriter w = indexed.getSingleFeatureWriter()) {
+                w.init(baos, SRID);
+                write(w, c.getProperties(), ObjectArrayValueContainer.wrap(row));
+                w.endFeature();
+                w.end(true, Collections.emptyList(), 1);
+            }
+            // As a collection of one
+            byte[] file = baos.toByteArray();
+            assertArrayEquals(writeCollection(indexed, ft, c, List.<Object[]> of(row)), file);
+
+            FlatgeobufTestReader r = new FlatgeobufTestReader(file);
+            assertEquals(1L, r.u64(r.header, FlatgeobufTestReader.FEATURES_COUNT, 0L));
+            assertEquals(2, r.numNodes);
+            assertArrayEquals(new double[] { 0, 0, 10, 10, 1 }, r.node(0), 0.0);
+            assertArrayEquals(new double[] { 0, 0, 10, 10, 0 }, r.node(1), 0.0);
+            assertEquals(1, r.features.size());
+
+            // Without geometry
+            row = new Object[] { 5L, null, "yksi", null, null, null };
+            baos = new ByteArrayOutputStream();
+            try (SingleFeatureWriter w = indexed.getSingleFeatureWriter()) {
+                w.init(baos, SRID);
+                write(w, c.getProperties(), ObjectArrayValueContainer.wrap(row));
+                w.endFeature();
+            }
+            r = new FlatgeobufTestReader(baos.toByteArray());
+            assertEquals(0, r.field(r.header, FlatgeobufTestReader.ENVELOPE));
+            assertEquals(1, r.features.size());
+        } finally {
+            Files.delete(dir);
+        }
+    }
+
+    @Test
+    public void testFormats() throws Exception {
+        OutputFormatFactoryFlatgeobuf factory = new OutputFormatFactoryFlatgeobuf();
+        assertTrue(factory.canCreate(Map.of("type", "fgb-stream")));
+        assertEquals("fgb-stream", factory.create(Map.of("type", "fgb-stream")).getId());
+        // The indexed format needs a directory for its temp files
+        assertFalse(factory.canCreate(Map.of("type", "fgb")));
+        assertFalse(factory.canCreate(Map.of("type", "fgb", "dir", "/does/not/exist")));
+        Path dir = Files.createTempDirectory("fgb");
+        try {
+            Map<String, String> params = Map.of("type", "fgb", "dir", dir.toString());
+            assertTrue(factory.canCreate(params));
+            assertEquals("fgb", factory.create(params).getId());
+            assertFalse(factory.canCreate(Map.of("type", "gpkg", "dir", dir.toString())));
+        } finally {
+            Files.delete(dir);
+        }
+    }
+
+    private static OutputFormat indexed(Path dir) {
+        return new OutputFormatFactoryFlatgeobuf().create(Map.of("type", "fgb", "dir", dir.toString()));
+    }
+
+    private static byte[] writeCollection(OutputFormat format, FeatureType ft, GetFeatureCollection c, List<Object[]> rows) throws Exception {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (FeatureCollectionWriter w = format.getFeatureCollectionWriter()) {
+            w.init(baos, SRID);
+            w.startFeatureCollection(ft, "jarvi");
+            for (Object[] row : rows) {
+                write(w, c.getProperties(), ObjectArrayValueContainer.wrap(row));
+                w.endFeature();
+            }
+            w.endFeatureCollection();
+            w.end(false, Collections.emptyList(), rows.size());
+        }
+        return baos.toByteArray();
     }
 
     private static void write(FeatureWriter w, List<HakunaProperty> properties, ValueProvider vp) throws Exception {

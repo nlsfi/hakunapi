@@ -12,8 +12,9 @@ import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.util.LocalDateOutput;
 
 /**
- * Writes a FlatGeobuf file without an index: the magic bytes, the header, then
- * features one at a time as they arrive. See
+ * Writes FlatGeobuf: the magic bytes and the header, and features one at a time
+ * as they arrive. The index, if any, is not written here, see
+ * {@link PackedRTreeWriter}. See
  * https://github.com/flatgeobuf/flatgeobuf/tree/master/src/fbs and
  * https://flatbuffers.dev/internals/
  *
@@ -33,6 +34,10 @@ import fi.nls.hakunapi.core.util.LocalDateOutput;
  * little-endian XY WKB ring's points, so such a ring is copied with one
  * arraycopy. Z and M are separate arrays in FlatGeobuf, so they, and big-endian
  * WKB, take a per-coordinate path.
+ *
+ * <p>With bounds the encoder takes each feature's bbox from the xy it has
+ * written, for the index. A feature without geometry (or only NaN coordinates)
+ * gets the empty bbox: +inf minimums and -inf maximums.
  *
  * <p>Not thread-safe, one instance per response.
  */
@@ -59,6 +64,7 @@ public class FlatgeobufEncoder {
     // Header vtable slots, 4 + 2 * field index
     private static final int HEADER_SLOTS = 13;
     private static final int HEADER_NAME = 4;
+    private static final int HEADER_ENVELOPE = 6;
     private static final int HEADER_GEOMETRY_TYPE = 8;
     private static final int HEADER_HAS_Z = 10;
     private static final int HEADER_HAS_M = 12;
@@ -101,6 +107,9 @@ public class FlatgeobufEncoder {
     private static final int TABLE_OVERHEAD = 16;
 
     private final OutputStream out;
+    private final boolean bounds;
+    // Bytes written to out
+    private long written;
 
     private byte[] buf = new byte[BUF_LEN];
     private int pos;
@@ -121,6 +130,13 @@ public class FlatgeobufEncoder {
     private int geometryField;
     private int propertiesField;
     private boolean hasGeometry;
+    private double minX;
+    private double minY;
+    private double maxX;
+    private double maxY;
+    // The feature last ended, from its size prefix
+    private long featureOffset;
+    private int featureLength;
     // The properties vector of the feature being built, appended at endFeature
     private byte[] props = new byte[PROPS_LEN];
     private int propsPos;
@@ -143,10 +159,21 @@ public class FlatgeobufEncoder {
     private int mData;
 
     public FlatgeobufEncoder(OutputStream out) {
-        this.out = out;
+        this(out, false);
     }
 
-    public void writeHeader(FlatgeobufHeader header) {
+    /**
+     * @param bounds whether to compute each feature's bbox
+     */
+    public FlatgeobufEncoder(OutputStream out, boolean bounds) {
+        this.out = out;
+        this.bounds = bounds;
+    }
+
+    /**
+     * Sets up the encoding of features of this header without writing it
+     */
+    public void start(FlatgeobufHeader header) {
         this.geometryType = header.geometryType();
         this.hasZ = header.hasZ();
         this.hasM = header.hasM();
@@ -155,6 +182,11 @@ public class FlatgeobufEncoder {
         for (int i = 0; i < columnTypes.length; i++) {
             columnTypes[i] = columns.get(i).type();
         }
+    }
+
+    public void writeHeader(FlatgeobufHeader header) {
+        start(header);
+        List<FlatgeobufColumn> columns = header.columns();
 
         // Strings and the columns vector ensure room for themselves
         ensure(MAGIC.length + 4 + 4 + TABLE_OVERHEAD + 2 * HEADER_SLOTS + 8 * 8);
@@ -172,11 +204,12 @@ public class FlatgeobufEncoder {
         int description = header.description() == null ? 0 : offsetField(HEADER_DESCRIPTION);
         int cols = columns.isEmpty() ? 0 : offsetField(HEADER_COLUMNS);
         int crs = header.crs() == null ? 0 : offsetField(HEADER_CRS);
+        int envelope = header.envelope() == null ? 0 : offsetField(HEADER_ENVELOPE);
         if (header.featuresCount() > 0) {
             longField(HEADER_FEATURES_COUNT, header.featuresCount());
         }
-        // Must be written, the schema default is 16 and 0 means no index
-        shortField(HEADER_INDEX_NODE_SIZE, (short) 0);
+        // Always written, the schema default is 16 and 0 means no index
+        shortField(HEADER_INDEX_NODE_SIZE, (short) header.indexNodeSize());
         byteField(HEADER_GEOMETRY_TYPE, geometryType);
         if (hasZ) {
             byteField(HEADER_HAS_Z, (byte) 1);
@@ -194,6 +227,14 @@ public class FlatgeobufEncoder {
         }
         if (crs != 0) {
             writeCrs(crs, header.crs());
+        }
+        if (envelope != 0) {
+            double[] e = header.envelope();
+            ensure(4 + 4 + 8 * e.length);
+            int data = startDoubleVector(envelope, e.length);
+            for (int i = 0; i < e.length; i++) {
+                DOUBLE_LE.set(buf, data + 8 * i, e[i]);
+            }
         }
 
         INT_LE.set(buf, prefix, pos - base);
@@ -217,6 +258,10 @@ public class FlatgeobufEncoder {
         endTable();
         hasGeometry = false;
         propsPos = 0;
+        minX = Double.POSITIVE_INFINITY;
+        minY = Double.POSITIVE_INFINITY;
+        maxX = Double.NEGATIVE_INFINITY;
+        maxY = Double.NEGATIVE_INFINITY;
     }
 
     /**
@@ -331,9 +376,41 @@ public class FlatgeobufEncoder {
             pos += propsPos;
         }
         INT_LE.set(buf, sizePrefix, pos - base);
+        featureOffset = written + sizePrefix;
+        featureLength = pos - sizePrefix;
         if (pos >= FLUSH_AT) {
             flush();
         }
+    }
+
+    /**
+     * @return where the feature last ended starts in the output, at its size prefix
+     */
+    public long getFeatureOffset() {
+        return featureOffset;
+    }
+
+    /**
+     * @return the length of the feature last ended, with its size prefix
+     */
+    public int getFeatureLength() {
+        return featureLength;
+    }
+
+    public double getMinX() {
+        return minX;
+    }
+
+    public double getMinY() {
+        return minY;
+    }
+
+    public double getMaxX() {
+        return maxX;
+    }
+
+    public double getMaxY() {
+        return maxY;
     }
 
     /**
@@ -342,6 +419,7 @@ public class FlatgeobufEncoder {
     public void flush() throws IOException {
         if (pos > 0) {
             out.write(buf, 0, pos);
+            written += pos;
             pos = 0;
         }
     }
@@ -652,12 +730,46 @@ public class FlatgeobufEncoder {
                 LONG_LE.set(buf, d + 8, readLong(s + 8));
             }
         }
+        if (bounds) {
+            expand(xyData + 16 * k, n);
+        }
         if (hasZ) {
             copyOrdinate(src, n, zData + 8 * k, wkbZ ? 16 : -1);
         }
         if (hasM) {
             copyOrdinate(src, n, mData + 8 * k, wkbM ? (wkbZ ? 24 : 16) : -1);
         }
+    }
+
+    /**
+     * Expands the feature's bbox by n points of xy at p in buf. A NaN fails
+     * every comparison, so it is skipped.
+     */
+    private void expand(int p, int n) {
+        double minX = this.minX;
+        double minY = this.minY;
+        double maxX = this.maxX;
+        double maxY = this.maxY;
+        for (int i = 0; i < n; i++, p += 16) {
+            double x = (double) DOUBLE_LE.get(buf, p);
+            double y = (double) DOUBLE_LE.get(buf, p + 8);
+            if (x < minX) {
+                minX = x;
+            }
+            if (x > maxX) {
+                maxX = x;
+            }
+            if (y < minY) {
+                minY = y;
+            }
+            if (y > maxY) {
+                maxY = y;
+            }
+        }
+        this.minX = minX;
+        this.minY = minY;
+        this.maxX = maxX;
+        this.maxY = maxY;
     }
 
     /**
