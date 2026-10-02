@@ -158,11 +158,7 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         if (off == 0) {
             return 0;
         }
-        off += 4;
-        int yy = (seg.get(BYTE, off +  0) - '0') * 1000 + (seg.get(BYTE, off +  1) - '0') * 100 + (seg.get(BYTE, off + 2) - '0') * 10 + (seg.get(BYTE, off + 3) - '0');
-        int mo = (seg.get(BYTE, off +  5) - '0') *   10 + (seg.get(BYTE, off +  6) - '0');
-        int dd = (seg.get(BYTE, off +  8) - '0') *   10 + (seg.get(BYTE, off +  9) - '0');
-        return PackedLocalDate.of(yy, mo, dd);
+        return parseDate(seg, off + 4);
     }
     
     @Override
@@ -214,12 +210,34 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
     }
 
     protected static LocalDateTime parseLocalDateTime(MemorySegment seg, int n, long off) {
-        int yy = (seg.get(BYTE, off +  0) - '0') * 1000 + (seg.get(BYTE, off +  1) - '0') * 100 + (seg.get(BYTE, off + 2) - '0') * 10 + (seg.get(BYTE, off + 3) - '0');
-        int mo = (seg.get(BYTE, off +  5) - '0') *   10 + (seg.get(BYTE, off +  6) - '0');
-        int dd = (seg.get(BYTE, off +  8) - '0') *   10 + (seg.get(BYTE, off +  9) - '0');
+        int date = parseDate(seg, off);
         long time = parseTime(seg, n, off);
-        return LocalDateTime.of(yy, mo, dd, PackedLocalTime.getHour(time), PackedLocalTime.getMins(time),
+        return LocalDateTime.of(PackedLocalDate.getYear(date), PackedLocalDate.getMonth(date), PackedLocalDate.getDay(date),
+                PackedLocalTime.getHour(time), PackedLocalTime.getMins(time),
                 PackedLocalTime.getSecs(time), PackedLocalTime.getNano(time));
+    }
+
+    /**
+     * The date of the ISO 8601 value yyyy-MM-dd... at off, read as one long and
+     * one short instead of byte by byte. The low nibble of an ASCII digit is its
+     * value.
+     */
+    protected static int parseDate(MemorySegment seg, long off) {
+        // yyyy-MM-
+        long v = seg.get(FlatBuffers.LONG, off);
+        // dd
+        int d = seg.get(FlatBuffers.SHORT, off + 8);
+        int yy = digit(v, 0) * 1000 + digit(v, 1) * 100 + digit(v, 2) * 10 + digit(v, 3);
+        int mo = digit(v, 5) * 10 + digit(v, 6);
+        int dd = digit(d, 0) * 10 + digit(d, 1);
+        return PackedLocalDate.of(yy, mo, dd);
+    }
+
+    /**
+     * @return the value of the ASCII digit in byte i of the little-endian v
+     */
+    private static int digit(long v, int i) {
+        return (int) (v >>> (8 * i)) & 0xF;
     }
 
     /**
@@ -231,9 +249,11 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         if (n < 19) {
             return PackedLocalTime.of(0, 0, 0, 0);
         }
-        int hh = (seg.get(BYTE, off + 11) - '0') *   10 + (seg.get(BYTE, off + 12) - '0');
-        int mi = (seg.get(BYTE, off + 14) - '0') *   10 + (seg.get(BYTE, off + 15) - '0');
-        int ss = (seg.get(BYTE, off + 17) - '0') *   10 + (seg.get(BYTE, off + 18) - '0');
+        // HH:mm:ss
+        long t = seg.get(FlatBuffers.LONG, off + 11);
+        int hh = digit(t, 0) * 10 + digit(t, 1);
+        int mi = digit(t, 3) * 10 + digit(t, 4);
+        int ss = digit(t, 6) * 10 + digit(t, 7);
         int ns = 0;
         if (n > 19 && seg.get(BYTE, off + 19) == '.') {
             int digits = 0;
