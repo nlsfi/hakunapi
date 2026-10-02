@@ -8,6 +8,7 @@ import java.time.format.DateTimeParseException;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
+import fi.nls.hakunapi.core.FeatureWriter;
 import fi.nls.hakunapi.core.QueryContext;
 import fi.nls.hakunapi.core.ValueContainer;
 import fi.nls.hakunapi.core.ValueProvider;
@@ -20,6 +21,10 @@ import io.swagger.v3.oas.models.media.Schema;
 public class HakunaPropertyDate extends HakunaPropertyDynamic {
 
     private final Function<String, LocalDate> parseLocalDate;
+
+    public HakunaPropertyDate(String name, String table, String column, boolean nullable, boolean unique) {
+        this(name, table, column, nullable, unique, null);
+    }
 
     public HakunaPropertyDate(String name, String table, String column, boolean nullable, boolean unique, HakunaPropertyWriter propWriter) {
         this(name, table, column, nullable, unique, propWriter, HakunaPropertyDate::defaultParseLocalDate);
@@ -60,6 +65,17 @@ public class HakunaPropertyDate extends HakunaPropertyDynamic {
         return (vp, vc) -> {
             vc.setObject(iValueContainer, vp.getLocalDate(iValueProvider));
         };
+    }
+
+    @Override
+    public void write(ValueProvider vp, int i, FeatureWriter writer) throws Exception {
+        if (propWriter != null) {
+            propWriter.write(vp, i, writer);
+        } else if (vp.isNull(i)) {
+            writer.writeNullProperty(name);
+        } else {
+            writer.writeProperty(name, vp.getLocalDate(i));
+        }
     }
 
 }

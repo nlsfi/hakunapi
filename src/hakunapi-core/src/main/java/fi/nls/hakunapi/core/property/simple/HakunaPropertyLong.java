@@ -2,6 +2,7 @@ package fi.nls.hakunapi.core.property.simple;
 
 import java.util.function.BiConsumer;
 
+import fi.nls.hakunapi.core.FeatureWriter;
 import fi.nls.hakunapi.core.QueryContext;
 import fi.nls.hakunapi.core.ValueContainer;
 import fi.nls.hakunapi.core.ValueProvider;
@@ -13,6 +14,10 @@ import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.Schema;
 
 public class HakunaPropertyLong extends HakunaPropertyDynamic {
+
+    public HakunaPropertyLong(String name, String table, String column, boolean nullable, boolean unique) {
+        this(name, table, column, nullable, unique, null);
+    }
 
     public HakunaPropertyLong(String name, String table, String column, boolean nullable, boolean unique, HakunaPropertyWriter propWriter) {
         super(name, table, column, HakunaPropertyType.LONG, nullable, unique, propWriter);
@@ -64,6 +69,17 @@ public class HakunaPropertyLong extends HakunaPropertyDynamic {
                 vc.setLong(iValueContainer, vp.getPrimitiveLong(iValueProvider));
             }
         };
+    }
+
+    @Override
+    public void write(ValueProvider vp, int i, FeatureWriter writer) throws Exception {
+        if (propWriter != null) {
+            propWriter.write(vp, i, writer);
+        } else if (nullable && vp.isNull(i)) {
+            writer.writeNullProperty(name);
+        } else {
+            writer.writeProperty(name, vp.getPrimitiveLong(i));
+        }
     }
 
 }

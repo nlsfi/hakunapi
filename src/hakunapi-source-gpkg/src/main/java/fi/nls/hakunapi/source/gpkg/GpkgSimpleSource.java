@@ -383,8 +383,7 @@ public class GpkgSimpleSource implements SimpleSource {
                     "For table %s column %s storage srid is %d which is missing from configured srid list!", table, column, srid));
         }
         HakunaGeometryType geometryType = HakunaGeometryType.valueOf(geometryColumn.getGeometryTypeName().name());
-        HakunaPropertyWriter propWriter = HakunaPropertyWriters.getGeometryPropertyWriter(name, defaultGeometry);
-        return new HakunaPropertyGeometry(name, table, column, nullable, geometryType, srids, srid, dim, propWriter);
+        return new HakunaPropertyGeometry(name, table, column, nullable, geometryType, srids, srid, dim, defaultGeometry);
     }
 
     private int getSrid(String table, String column, int sridStorage, int dbSrid) {

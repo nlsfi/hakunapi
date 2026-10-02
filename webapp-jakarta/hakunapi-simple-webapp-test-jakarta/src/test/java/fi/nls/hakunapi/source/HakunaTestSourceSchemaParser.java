@@ -125,7 +125,7 @@ public class HakunaTestSourceSchemaParser {
 
 		String table = ft.getName();
 		String mapping = name;
-		boolean nullable = true;
+		boolean nullable = !"false".equals(cfg.get(p + "properties." + name + ".nullable", "true"));
 		boolean unique = false;
 
 		if (propType == HakunaPropertyType.JSON) {
@@ -147,10 +147,12 @@ public class HakunaTestSourceSchemaParser {
 			int dimension = 2;
 
 			boolean isDefault = false;
-			HakunaPropertyWriter propWriter = hidden ? HakunaPropertyWriters.HIDDEN
-					: HakunaPropertyWriters.getGeometryPropertyWriter(mapping, isDefault);
+			if (hidden) {
+				return new HakunaPropertyGeometry(name, table, mapping, nullable, geometryType, srid, storageSRID,
+						dimension, HakunaPropertyWriters.HIDDEN);
+			}
 			return new HakunaPropertyGeometry(name, table, mapping, nullable, geometryType, srid, storageSRID,
-					dimension, propWriter);
+					dimension, isDefault);
 		}
 
 		return cfg.getDynamicProperty(name, table, mapping, Collections.singletonList(propType), nullable, unique,
@@ -187,9 +189,8 @@ public class HakunaTestSourceSchemaParser {
 		int storageSRID = ft.getStorageSrid();
 		boolean isDefault = true;
 		int dimension = 2;
-		HakunaPropertyWriter propWriter = HakunaPropertyWriters.getGeometryPropertyWriter(mapping, isDefault);
 		return new HakunaPropertyGeometry("geometry", table, mapping, nullable, geometryType, srid, storageSRID,
-				dimension, propWriter);
+				dimension, isDefault);
 	}
 
 	protected static int dimFromGeomDimension(HakunaGeometryDimension dim) {

@@ -6,6 +6,7 @@ import java.util.function.BiConsumer;
 import org.locationtech.jts.geom.CoordinateSequenceFilter;
 import org.locationtech.jts.geom.Geometry;
 
+import fi.nls.hakunapi.core.FeatureWriter;
 import fi.nls.hakunapi.core.QueryContext;
 import fi.nls.hakunapi.core.ValueContainer;
 import fi.nls.hakunapi.core.ValueProvider;
@@ -29,13 +30,33 @@ public class HakunaPropertyGeometry extends HakunaPropertyDynamic {
     private final int[] srid;
     private final int storageSRID;
     private final int dimension;
+    private final boolean isDefault;
+
+    /**
+     * @param isDefault written with writeGeometry() as the feature's geometry, otherwise as a property
+     */
+    public HakunaPropertyGeometry(String name, String table, String column, boolean nullable, HakunaGeometryType geometryType, int[] srid, int storageSRID, int dimension, boolean isDefault) {
+        this(name, table, column, nullable, geometryType, srid, storageSRID, dimension, isDefault, null);
+    }
 
     public HakunaPropertyGeometry(String name, String table, String column, boolean nullable, HakunaGeometryType geometryType, int[] srid, int storageSRID, int dimension, HakunaPropertyWriter propWriter) {
+        this(name, table, column, nullable, geometryType, srid, storageSRID, dimension, false, propWriter);
+    }
+
+    private HakunaPropertyGeometry(String name, String table, String column, boolean nullable, HakunaGeometryType geometryType, int[] srid, int storageSRID, int dimension, boolean isDefault, HakunaPropertyWriter propWriter) {
         super(name, table, column, HakunaPropertyType.GEOMETRY, nullable, false, propWriter);
         this.geometryType = geometryType;
         this.srid = addDefaultSrids(srid);
         this.storageSRID = storageSRID;
         this.dimension = dimension;
+        this.isDefault = isDefault;
+    }
+
+    /**
+     * Copy of this property with another geometry type, written the same way
+     */
+    public HakunaPropertyGeometry withGeometryType(HakunaGeometryType geometryType) {
+        return new HakunaPropertyGeometry(name, table, column, nullable, geometryType, srid, storageSRID, dimension, isDefault, propWriter);
     }
 
     public HakunaGeometryType getGeometryType() {
@@ -149,6 +170,19 @@ public class HakunaPropertyGeometry extends HakunaPropertyDynamic {
             g.setSRID(t.getToSRID());
             vc.setObject(iValueContainer, new HakunaGeometryJTS(g));
         };
+    }
+
+    @Override
+    public void write(ValueProvider vp, int i, FeatureWriter writer) throws Exception {
+        if (propWriter != null) {
+            propWriter.write(vp, i, writer);
+        } else if (isDefault) {
+            writer.writeGeometry(name, vp.isNull(i) ? null : vp.getHakunaGeometry(i));
+        } else if (vp.isNull(i)) {
+            writer.writeNullProperty(name);
+        } else {
+            writer.writeProperty(name, vp.getHakunaGeometry(i));
+        }
     }
 
 }
