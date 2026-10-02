@@ -94,7 +94,15 @@ public class GetItemsOperation implements ParametrizedOperation, DynamicResponse
         request.setQueryHeaders(OperationUtil.toSimpleMap(headers.getRequestHeaders()));
 
         List<Link> links = getLinks(request);
-        
+
+        // Resolved before the body, a format may reject the request (e.g. a single-layer format and many collections)
+        Map<String, String> formatHeaders;
+        try {
+            formatHeaders = request.getFormat().getResponseHeaders(request, new ArrayList<>(links));
+        } catch (IllegalArgumentException e) {
+            return ResponseUtil.exception(Status.BAD_REQUEST, e.getMessage());
+        }
+
         SRIDCode srid = service.getSridCode(request.getSRID()).orElseThrow();
 
         StreamingOutput output = new StreamingOutput() {
@@ -142,7 +150,7 @@ public class GetItemsOperation implements ParametrizedOperation, DynamicResponse
 
         ResponseBuilder builder = Response.ok();
         request.getResponseHeaders().forEach((k, v) -> builder.header(k, v));
-        request.getFormat().getResponseHeaders(request, new ArrayList<>(links)).forEach((k, v) -> builder.header(k, v));
+        formatHeaders.forEach((k, v) -> builder.header(k, v));
         builder.entity(output);
         return builder.build();
     }

@@ -137,6 +137,7 @@ graph TD
     gpkg --> sqlite[sqlite-jdbc]
     csv[hakunapi-csv] --> core
     gml["hakunapi-gml (community)"] --> core
+    fgb_format["hakunapi-flatgeobuf (community)"] --> core
     jsonfg[hakunapi-jsonfg] --> core 
     jsonfg --> jackson
     jsonfg --> validator[json-schema-validator]
@@ -370,6 +371,10 @@ This is a legacy module with no active submitters, and it implements only one ve
 [ElasticSearch Bulk API](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-bulk) expects newline-delimited JSON (NDJSON). Hakunapi has support for this variant, and it uses the media type `application/x-ndjson` when writing such content. See the module [`hakunapi-esbulk`](../../src-community/hakunapi-esbulk/README.md) for details. The id `esbulk` can be used to enable this format in a feature service.
 
 Common geometry types (Point, LineString, Polygon, MultiPoint, MultiLineString and MultiPolygon) are supported, but GeometryCollection is not.
+
+### FlatGeobuf
+
+The [`hakunapi-flatgeobuf`](../../src-community/hakunapi-flatgeobuf/README.md) *(community module)* writes [FlatGeobuf](https://flatgeobuf.org/) (the media type `application/flatgeobuf`), enabled with a configuration like `formats=geojson,fgb`. The file is streamed feature by feature without a spatial index, and one request writes one collection. Being binary, coordinates are copied rather than formatted. It has no dependencies beyond `hakunapi-core`.
 
 ### Jackson Smile (GeoJSON)
 
