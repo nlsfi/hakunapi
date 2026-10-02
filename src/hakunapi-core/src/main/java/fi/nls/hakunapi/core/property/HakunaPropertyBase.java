@@ -3,6 +3,8 @@ package fi.nls.hakunapi.core.property;
 import java.util.Objects;
 
 import fi.nls.hakunapi.core.FeatureType;
+import fi.nls.hakunapi.core.FeatureWriter;
+import fi.nls.hakunapi.core.ValueProvider;
 
 /**
  * Common base class for a property.
@@ -66,9 +68,21 @@ public abstract class HakunaPropertyBase implements HakunaProperty {
         this.featureType = featureType;
     }
 
+    /**
+     * Final: write() uses the field, an override would no longer be what is written
+     */
     @Override
-    public HakunaPropertyWriter getPropertyWriter() {
+    public final HakunaPropertyWriter getPropertyWriter() {
         return propWriter;
+    }
+
+    /**
+     * Same as the default, without the interface call to getPropertyWriter(): this
+     * runs per property per feature, and that call site sees every property type
+     */
+    @Override
+    public void write(ValueProvider vp, int i, FeatureWriter writer) throws Exception {
+        propWriter.write(vp, i, writer);
     }
 
     @Override
