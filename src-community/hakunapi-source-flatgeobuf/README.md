@@ -150,9 +150,11 @@ building against Hakunapi as a parent.
 - The file must have a spatial index. A bbox query reads the index without checking
   that it exists.
 - `DateTime` values are parsed from fixed positions in an ISO 8601 string
-  (`yyyy-MM-ddTHH:mm:ss`), so other layouts are not supported.
-- Only `Bool`, `Int`, `Long`, `Float`, `Double`, `DateTime` and `String` columns are
-  exposed. Columns of other types are left out of the schema.
+  (`yyyy-MM-dd[THH:mm:ss[.fraction]]`, a date alone is midnight); an offset (`Z`,
+  `+hh:mm`) is not applied, so other layouts are not supported.
+- Only `Bool`, `Int`, `Long`, `Float`, `Double`, `DateTime`, `String` and `Json`
+  columns are exposed, `Json` as a JSON property. Columns of other types are left
+  out of the schema.
 - The value provider returns `null` for `getInstant`, `getLocalDate`, `getArray` and
   `getUUID`.
 

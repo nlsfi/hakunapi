@@ -21,6 +21,7 @@ import fi.nls.hakunapi.core.SimpleSource;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.core.geom.HakunaGeometryType;
 import fi.nls.hakunapi.core.property.HakunaProperty;
+import fi.nls.hakunapi.core.property.HakunaPropertyJSON;
 import fi.nls.hakunapi.core.property.HakunaPropertyType;
 import fi.nls.hakunapi.core.property.HakunaPropertyWriter;
 import fi.nls.hakunapi.core.property.HakunaPropertyWriters;
@@ -149,6 +150,8 @@ public class FlatgeobufSource implements SimpleSource {
             return new HakunaPropertyTimestamp(name, col, col, nullable, unique, HakunaPropertyWriters.getPrimitivePropertyWriter(name, HakunaPropertyType.TIMESTAMP, nullable));
         case ColumnType.String:
             return new HakunaPropertyString(name, col, col, nullable, unique, HakunaPropertyWriters.getSimplePropertyWriter(name, HakunaPropertyType.STRING));
+        case ColumnType.Json:
+            return new HakunaPropertyJSON(name, col, col, HakunaPropertyType.JSON, nullable, unique, HakunaPropertyWriters.getSimplePropertyWriter(name, HakunaPropertyType.JSON));
         default:
             return null;
             // throw new IllegalArgumentException("Unsupported column type: " + column.type);

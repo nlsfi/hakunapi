@@ -104,6 +104,11 @@ public class ValueProviderFacade implements ValueProvider {
     }
 
     @Override
+    public byte[] getJSON(int i) {
+        return provider.getJSON(map[i]);
+    }
+
+    @Override
     public Object getObject(int i) {
         return provider.getObject(map[i]);
     }

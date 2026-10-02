@@ -184,6 +184,20 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         return FlatBuffers.string(seg, off);
     }
 
+    /**
+     * @return the UTF-8 JSON of a Json column, stored like a String
+     */
+    @Override
+    public byte[] getJSON(int i) {
+        long off = propertyOffsets[i - 1];
+        if (off == 0) {
+            return null;
+        }
+        byte[] b = new byte[seg.get(FlatBuffers.INT, off)];
+        MemorySegment.copy(seg, BYTE, off + 4, b, 0, b.length);
+        return b;
+    }
+
     @Override
     public Instant getInstant(int i) {
         return null;
@@ -300,6 +314,7 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         case ColumnType.DateTime:
             return getLocalDateTime(i);
         case ColumnType.String:
+        case ColumnType.Json:
             return getString(i);
         default:
             throw new IllegalArgumentException(propertyTypes[i - 1] + " not yet supported");
@@ -318,6 +333,7 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
             return 8;
         case ColumnType.DateTime:
         case ColumnType.String:
+        case ColumnType.Json:
             return 4 + seg.get(FlatBuffers.INT, pos);
         default:
             throw new IllegalArgumentException(columnType + " not yet supported");
