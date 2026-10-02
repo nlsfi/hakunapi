@@ -6,9 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.FeatureWriter;
@@ -33,7 +31,9 @@ public abstract class FlatgeobufFeatureWriterBase implements FeatureWriter {
 
     protected FlatgeobufEncoder fgb;
     protected SRIDCode srid;
-    protected Map<String, Integer> columns;
+    // Column names by index, and the column the next property is expected in, see getColumn
+    protected String[] columnNames;
+    protected int nextColumn;
     protected int object;
     protected int array;
 
@@ -63,10 +63,11 @@ public abstract class FlatgeobufFeatureWriterBase implements FeatureWriter {
             cols.add(new FlatgeobufColumn(p.getName(), type, p.nullable(), p.unique(), false));
         }
         // The id is written by startFeature, a property of the same name is not written
-        this.columns = new HashMap<>();
-        for (int i = 1; i < cols.size(); i++) {
-            columns.put(cols.get(i).name(), i);
+        this.columnNames = new String[cols.size()];
+        for (int i = 0; i < cols.size(); i++) {
+            columnNames[i] = cols.get(i).name();
         }
+        this.nextColumn = 1;
 
         HakunaPropertyGeometry geom = ft.getGeom();
         byte geometryType = geom == null ? GeometryType.Unknown : (byte) geom.getGeometryType().wkbType;
@@ -95,7 +96,8 @@ public abstract class FlatgeobufFeatureWriterBase implements FeatureWriter {
         case DOUBLE -> ColumnType.Double;
         case STRING, UUID -> ColumnType.String;
         case DATE, TIMESTAMP, TIMESTAMPTZ -> ColumnType.DateTime;
-        case GEOMETRY, ARRAY, JSON -> -1;
+        case JSON -> ColumnType.Json;
+        case GEOMETRY, ARRAY -> -1;
         };
     }
 
@@ -255,9 +257,17 @@ public abstract class FlatgeobufFeatureWriterBase implements FeatureWriter {
     }
 
     @Override
+    public void writeJsonProperty(String name, byte[] json) throws Exception {
+        int i = getColumn(name);
+        if (i >= 0 && json != null) {
+            fgb.writeJson(i, json);
+        }
+    }
+
+    @Override
     public void writeNullProperty(String name) throws Exception {
-        // NOP
-        // A null value is a property left out
+        // A null value is a property left out, only the expected column moves on
+        getColumn(name);
     }
 
     @Override
@@ -281,14 +291,33 @@ public abstract class FlatgeobufFeatureWriterBase implements FeatureWriter {
     }
 
     /**
+     * The properties of every feature come in the same order, by the same String
+     * instances, so the column after the previous one is tried first, by reference.
+     * Only a property that is not a column (an array, a hidden one) or comes out of
+     * order goes through the columns one by one.
+     *
      * @return the column index, -1 if the value is not written
      */
     protected int getColumn(String name) {
         if (object > 0 || array > 0) {
             return -1;
         }
-        Integer i = columns.get(name);
-        return i == null ? -1 : i;
+        int i = nextColumn;
+        if (i == columnNames.length) {
+            // The id is column 0 and is not written by name
+            i = 1;
+        }
+        if (i < columnNames.length && columnNames[i] == name) {
+            nextColumn = i + 1;
+            return i;
+        }
+        for (int c = 1; c < columnNames.length; c++) {
+            if (columnNames[c].equals(name)) {
+                nextColumn = c + 1;
+                return c;
+            }
+        }
+        return -1;
     }
 
 }

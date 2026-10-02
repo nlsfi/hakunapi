@@ -80,9 +80,10 @@ neither is sent: the count would need a query of its own.
   | `DATE` | `DateTime`, `yyyy-MM-dd` |
   | `TIMESTAMP` | `DateTime`, `yyyy-MM-ddTHH:mm:ss[.fraction]` |
   | `TIMESTAMPTZ` | `DateTime`, in UTC with `Z` |
+  | `JSON` | `Json`, the JSON as it is |
 
-  `JSON` and `ARRAY` properties, nested objects and geometries other than the
-  default one are not written. A null value is left out of the feature.
+  `ARRAY` properties, nested objects and geometries other than the default one
+  are not written. A null value is left out of the feature.
 - **Geometry**: Point, LineString, Polygon, MultiPoint, MultiLineString,
   MultiPolygon and GeometryCollection. The header's geometry type is the
   collection's configured type, `Unknown` for `GEOMETRY`. A Polygon in a

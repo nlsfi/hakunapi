@@ -332,6 +332,16 @@ public class FlatgeobufEncoder {
     }
 
     /**
+     * @param json UTF-8 JSON, stored like a String
+     */
+    public void writeJson(int column, byte[] json) {
+        startProperty(column, ColumnType.Json, 4 + json.length);
+        INT_LE.set(props, propsPos, json.length);
+        System.arraycopy(json, 0, props, propsPos + 4, json.length);
+        propsPos += 4 + json.length;
+    }
+
+    /**
      * ISO 8601 date, yyyy-MM-dd
      */
     public void writeDate(int column, int year, int month, int day) {

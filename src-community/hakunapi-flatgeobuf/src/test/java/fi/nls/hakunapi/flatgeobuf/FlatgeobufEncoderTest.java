@@ -88,6 +88,33 @@ public class FlatgeobufEncoderTest {
     }
 
     @Test
+    public void testJson() throws Exception {
+        byte[] json = "{\"a\":[1,2],\"b\":\"ä\"}".getBytes(StandardCharsets.UTF_8);
+        List<FlatgeobufColumn> columns = List.of(
+                new FlatgeobufColumn("j", ColumnType.Json, true, false, false),
+                new FlatgeobufColumn("i", ColumnType.Int, true, false, false));
+        FlatgeobufHeader h = new FlatgeobufHeader(null, null, null, GeometryType.Polygon, false, false, columns, 0L, null);
+        FlatgeobufTestReader r = new FlatgeobufTestReader(encode(h, e -> {
+            e.startFeature();
+            e.writeJson(0, json);
+            e.writeInt(1, 42);
+            e.endFeature();
+        }));
+        assertEquals(ColumnType.Json, r.u8(r.table(r.ref(r.header, FlatgeobufTestReader.COLUMNS), 0), FlatgeobufTestReader.COLUMN_TYPE, -1));
+        ByteBuffer props = properties(r, r.feature(0));
+        assertEquals(0, props.getShort());
+        assertArrayEquals(json, bytes(props));
+        assertEquals(1, props.getShort());
+        assertEquals(42, props.getInt());
+        assertEquals(0, props.remaining());
+        // Column 0 is Json, an Int does not go there
+        assertThrows(IllegalArgumentException.class, () -> encode(h, e -> {
+            e.startFeature();
+            e.writeInt(0, 1);
+        }));
+    }
+
+    @Test
     public void testHeaderIndex() throws Exception {
         FlatgeobufHeader h = new FlatgeobufHeader(null, null, null, GeometryType.Polygon, false, false, List.of(), 0L, null)
                 .withIndex(7L, 16, new double[] { 1, 2, 3, 4 });

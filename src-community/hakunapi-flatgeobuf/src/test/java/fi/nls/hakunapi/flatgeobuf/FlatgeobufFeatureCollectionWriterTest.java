@@ -280,6 +280,35 @@ public class FlatgeobufFeatureCollectionWriterTest {
     }
 
     @Test
+    public void testGetColumn() throws Exception {
+        FlatgeobufFeatureCollectionWriter w = new FlatgeobufFeatureCollectionWriter();
+        String a = "a";
+        String b = "b";
+        String c = "c";
+        w.columnNames = new String[] { "id", a, b, c };
+        w.nextColumn = 1;
+        // In order, two features
+        assertEquals(1, w.getColumn(a));
+        assertEquals(2, w.getColumn(b));
+        assertEquals(3, w.getColumn(c));
+        assertEquals(1, w.getColumn(a));
+        // A null moves the expected column on too
+        w.writeNullProperty(b);
+        assertEquals(3, w.getColumn(c));
+        // Out of order, by an equal String that is another instance, and not a column at all
+        assertEquals(2, w.getColumn(new String("b")));
+        assertEquals(3, w.getColumn(c));
+        assertEquals(-1, w.getColumn("x"));
+        assertEquals(-1, w.getColumn("id"));
+        assertEquals(1, w.getColumn(a));
+        // Nested values are not columns
+        w.writeStartObject("o");
+        assertEquals(-1, w.getColumn(b));
+        w.writeCloseObject();
+        assertEquals(2, w.getColumn(b));
+    }
+
+    @Test
     public void testFormats() throws Exception {
         OutputFormatFactoryFlatgeobuf factory = new OutputFormatFactoryFlatgeobuf();
         assertTrue(factory.canCreate(Map.of("type", "fgb-stream")));
