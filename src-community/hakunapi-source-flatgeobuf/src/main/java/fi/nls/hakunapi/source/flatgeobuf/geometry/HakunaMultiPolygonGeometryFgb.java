@@ -32,6 +32,28 @@ public class HakunaMultiPolygonGeometryFgb extends HakunaGeometryFgbBase {
     }
 
     @Override
+    public int getWKBLength() {
+        int len = GeometryTable.multiPolygonWKBHeaderLength();
+        long parts = GeometryTable.vector(seg, geometry, GeometryTable.PARTS);
+        if (parts != 0) {
+            for (int i = 0, n = FlatBuffers.length(seg, parts); i < n; i++) {
+                len += GeometryTable.polygonWKBLength(seg, GeometryTable.part(seg, parts, i));
+            }
+        }
+        return len;
+    }
+
+    @Override
+    public void toWKB(byte[] buf, int off) {
+        long parts = GeometryTable.vector(seg, geometry, GeometryTable.PARTS);
+        int n = parts == 0 ? 0 : FlatBuffers.length(seg, parts);
+        off = GeometryTable.writeMultiPolygonWKBHeader(n, buf, off);
+        for (int i = 0; i < n; i++) {
+            off = GeometryTable.writePolygonWKB(seg, GeometryTable.part(seg, parts, i), buf, off);
+        }
+    }
+
+    @Override
     public boolean intersectsRectangle(double minX, double minY, double maxX, double maxY) {
         long parts = GeometryTable.vector(seg, geometry, GeometryTable.PARTS);
         if (parts == 0) {

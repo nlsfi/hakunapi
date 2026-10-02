@@ -1,5 +1,6 @@
 package fi.nls.hakunapi.source.flatgeobuf;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -18,6 +19,8 @@ import org.junit.Test;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.io.ByteOrderValues;
+import org.locationtech.jts.io.WKBWriter;
 import org.locationtech.jts.io.WKTReader;
 
 import fi.nls.hakunapi.bytes.ByteReader;
@@ -26,6 +29,7 @@ import fi.nls.hakunapi.bytes.ByteWindow;
 import fi.nls.hakunapi.bytes.PreadFile;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.filter.Filter;
+import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.geom.HakunaGeometryType;
 import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.projection.NOPProjectionTransformer;
@@ -112,6 +116,29 @@ public class FlatgeobufSpatialFilterTest {
     @AfterClass
     public static void teardown() throws Exception {
         file.close();
+    }
+
+    @Test
+    public void testWKB() throws Exception {
+        // Every feature's WKB as JTS's WKB of its JTS geometry, see WKBTest
+        FlatgeobufFeatureValueProvider provider = new FlatgeobufFeatureValueProvider(
+                fgb.header.geometryType(), fgb.header.srid(), fgb.header.columns(), 4326, NOPProjectionTransformer.INSTANCE);
+        int n = 0;
+        try (ByteReader reader = file.open(); Arena arena = Arena.ofConfined()) {
+            ByteWindow w = new ByteWindow(reader, arena, 4096, 4096);
+            for (long off = fgb.featuresStart; off < fgb.fileSize;) {
+                long pos = fgb.feature(w, off, 0L);
+                MemorySegment seg = w.segment();
+                provider.setFeature(seg, pos);
+                HakunaGeometry g = provider.getStorageGeometry();
+                byte[] expected = new WKBWriter(2, ByteOrderValues.LITTLE_ENDIAN).write(g.toJTSGeometry());
+                assertEquals(expected.length, g.getWKBLength());
+                assertArrayEquals(expected, g.toWKB());
+                off += 4 + seg.get(FlatBuffers.INT, pos - 4);
+                n++;
+            }
+        }
+        assertEquals(179, n);
     }
 
     @Test

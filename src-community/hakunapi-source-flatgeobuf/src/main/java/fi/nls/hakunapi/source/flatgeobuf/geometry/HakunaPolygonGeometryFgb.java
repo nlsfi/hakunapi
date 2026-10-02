@@ -19,6 +19,16 @@ public class HakunaPolygonGeometryFgb extends HakunaGeometryFgbBase {
     }
 
     @Override
+    public int getWKBLength() {
+        return GeometryTable.polygonWKBLength(seg, geometry);
+    }
+
+    @Override
+    public void toWKB(byte[] buf, int off) {
+        GeometryTable.writePolygonWKB(seg, geometry, buf, off);
+    }
+
+    @Override
     public boolean intersectsRectangle(double minX, double minY, double maxX, double maxY) {
         return GeometryTable.polygonIntersects(seg, geometry, minX, minY, maxX, maxY);
     }

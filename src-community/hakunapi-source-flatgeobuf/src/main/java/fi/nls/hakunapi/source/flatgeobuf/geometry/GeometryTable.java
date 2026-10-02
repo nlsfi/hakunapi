@@ -1,6 +1,10 @@
 package fi.nls.hakunapi.source.flatgeobuf.geometry;
 
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
 
 import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.Polygon;
@@ -23,6 +27,14 @@ public final class GeometryTable {
     public static final int ENDS = 4;
     public static final int XY = 6;
     public static final int PARTS = 18;
+
+    // ISO WKB type codes, written little-endian like the xy they are copied from
+    public static final int WKB_POLYGON = 3;
+    public static final int WKB_MULTIPOLYGON = 6;
+    // Byte order + type + count
+    private static final int WKB_HEADER_LEN = 1 + 4 + 4;
+
+    private static final VarHandle INT_LE = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.LITTLE_ENDIAN);
 
     private GeometryTable() {}
 
@@ -59,6 +71,75 @@ public final class GeometryTable {
             }
         }
         writer.endRing();
+    }
+
+    /**
+     * @return length of the Polygon at geometry as XY ISO WKB, rings as toPolygon() reads them
+     */
+    public static int polygonWKBLength(MemorySegment seg, long geometry) {
+        long xy = vector(seg, geometry, XY);
+        if (xy == 0) {
+            return WKB_HEADER_LEN;
+        }
+        long ends = vector(seg, geometry, ENDS);
+        int numRings = ends == 0 ? 0 : FlatBuffers.length(seg, ends);
+        // Without ends the whole xy vector is one ring
+        return WKB_HEADER_LEN + 4 * Math.max(numRings, 1) + 8 * FlatBuffers.length(seg, xy);
+    }
+
+    /**
+     * Writes the Polygon at geometry as little-endian XY ISO WKB, each ring's
+     * points copied as they are: FlatGeobuf xy has the layout of WKB points
+     *
+     * @return position in buf after the polygon
+     */
+    public static int writePolygonWKB(MemorySegment seg, long geometry, byte[] buf, int off) {
+        buf[off] = 1;
+        INT_LE.set(buf, off + 1, WKB_POLYGON);
+        long xy = vector(seg, geometry, XY);
+        if (xy == 0) {
+            INT_LE.set(buf, off + 5, 0);
+            return off + WKB_HEADER_LEN;
+        }
+        long coords = xy + 4;
+        long ends = vector(seg, geometry, ENDS);
+        int numRings = ends == 0 ? 0 : FlatBuffers.length(seg, ends);
+        int p = off + WKB_HEADER_LEN;
+        if (numRings == 0) {
+            INT_LE.set(buf, off + 5, 1);
+            return writeRingWKB(seg, coords, FlatBuffers.length(seg, xy) / 2, buf, p);
+        }
+        INT_LE.set(buf, off + 5, numRings);
+        int start = 0;
+        for (int ring = 0; ring < numRings; ring++) {
+            int end = seg.get(FlatBuffers.INT, ends + 4 + 4L * ring);
+            p = writeRingWKB(seg, coords + 16L * start, end - start, buf, p);
+            start = end;
+        }
+        return p;
+    }
+
+    /**
+     * Writes the header of a MultiPolygon of n parts, the parts follow as Polygons
+     *
+     * @return position in buf after the header
+     */
+    public static int writeMultiPolygonWKBHeader(int n, byte[] buf, int off) {
+        buf[off] = 1;
+        INT_LE.set(buf, off + 1, WKB_MULTIPOLYGON);
+        INT_LE.set(buf, off + 5, n);
+        return off + WKB_HEADER_LEN;
+    }
+
+    public static int multiPolygonWKBHeaderLength() {
+        return WKB_HEADER_LEN;
+    }
+
+    private static int writeRingWKB(MemorySegment seg, long p, int numCoords, byte[] buf, int off) {
+        INT_LE.set(buf, off, numCoords);
+        off += 4;
+        MemorySegment.copy(seg, ValueLayout.JAVA_BYTE, p, buf, off, 16 * numCoords);
+        return off + 16 * numCoords;
     }
 
     private static void writeRing(GeometryWriter writer, MemorySegment seg, long p, int numCoords) throws Exception {
