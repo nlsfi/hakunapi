@@ -54,8 +54,14 @@ public final class GeometryTable {
     }
 
     public static void writePolygon(GeometryWriter writer, MemorySegment seg, long geometry) throws Exception {
-        long xy = vector(seg, geometry, XY);
-        long ends = vector(seg, geometry, ENDS);
+        writePolygon(writer, seg, vector(seg, geometry, XY), vector(seg, geometry, ENDS));
+    }
+
+    /**
+     * @param xy the Polygon's xy vector, 0 if absent
+     * @param ends its ends vector, 0 if absent
+     */
+    public static void writePolygon(GeometryWriter writer, MemorySegment seg, long xy, long ends) throws Exception {
         writer.startRing();
         if (xy != 0) {
             long coords = xy + 4;
@@ -77,11 +83,17 @@ public final class GeometryTable {
      * @return length of the Polygon at geometry as XY ISO WKB, rings as toPolygon() reads them
      */
     public static int polygonWKBLength(MemorySegment seg, long geometry) {
-        long xy = vector(seg, geometry, XY);
+        return polygonWKBLength(seg, vector(seg, geometry, XY), vector(seg, geometry, ENDS));
+    }
+
+    /**
+     * @param xy the Polygon's xy vector, 0 if absent
+     * @param ends its ends vector, 0 if absent
+     */
+    public static int polygonWKBLength(MemorySegment seg, long xy, long ends) {
         if (xy == 0) {
             return WKB_HEADER_LEN;
         }
-        long ends = vector(seg, geometry, ENDS);
         int numRings = ends == 0 ? 0 : FlatBuffers.length(seg, ends);
         // Without ends the whole xy vector is one ring
         return WKB_HEADER_LEN + 4 * Math.max(numRings, 1) + 8 * FlatBuffers.length(seg, xy);
@@ -94,15 +106,21 @@ public final class GeometryTable {
      * @return position in buf after the polygon
      */
     public static int writePolygonWKB(MemorySegment seg, long geometry, byte[] buf, int off) {
+        return writePolygonWKB(seg, vector(seg, geometry, XY), vector(seg, geometry, ENDS), buf, off);
+    }
+
+    /**
+     * @param xy the Polygon's xy vector, 0 if absent
+     * @param ends its ends vector, 0 if absent
+     */
+    public static int writePolygonWKB(MemorySegment seg, long xy, long ends, byte[] buf, int off) {
         buf[off] = 1;
         INT_LE.set(buf, off + 1, WKB_POLYGON);
-        long xy = vector(seg, geometry, XY);
         if (xy == 0) {
             INT_LE.set(buf, off + 5, 0);
             return off + WKB_HEADER_LEN;
         }
         long coords = xy + 4;
-        long ends = vector(seg, geometry, ENDS);
         int numRings = ends == 0 ? 0 : FlatBuffers.length(seg, ends);
         int p = off + WKB_HEADER_LEN;
         if (numRings == 0) {
@@ -159,13 +177,19 @@ public final class GeometryTable {
      * which.
      */
     public static boolean polygonIntersects(MemorySegment seg, long geometry, double minX, double minY, double maxX, double maxY) {
-        long xy = vector(seg, geometry, XY);
+        return polygonIntersects(seg, vector(seg, geometry, XY), vector(seg, geometry, ENDS), minX, minY, maxX, maxY);
+    }
+
+    /**
+     * @param xy the Polygon's xy vector, 0 if absent
+     * @param ends its ends vector, 0 if absent
+     */
+    public static boolean polygonIntersects(MemorySegment seg, long xy, long ends, double minX, double minY, double maxX, double maxY) {
         if (xy == 0) {
             return false;
         }
         long coords = xy + 4;
         int numCoords = FlatBuffers.length(seg, xy) / 2;
-        long ends = vector(seg, geometry, ENDS);
         int numRings = ends == 0 ? 1 : FlatBuffers.length(seg, ends);
         boolean inside = false;
         int start = 0;
@@ -233,11 +257,17 @@ public final class GeometryTable {
      * is ignored.
      */
     public static boolean envelopeIntersects(MemorySegment seg, long geometry, double[] env, double minX, double minY, double maxX, double maxY) {
-        long xy = vector(seg, geometry, XY);
+        return envelopeIntersects(seg, vector(seg, geometry, XY), vector(seg, geometry, ENDS), env, minX, minY, maxX, maxY);
+    }
+
+    /**
+     * @param xy the Polygon's xy vector, 0 if absent
+     * @param ends its ends vector, 0 if absent
+     */
+    public static boolean envelopeIntersects(MemorySegment seg, long xy, long ends, double[] env, double minX, double minY, double maxX, double maxY) {
         if (xy == 0) {
             return false;
         }
-        long ends = vector(seg, geometry, ENDS);
         // Without ends the whole xy vector is the shell, as in toPolygon()
         int numCoords = ends == 0 || FlatBuffers.length(seg, ends) == 0
                 ? FlatBuffers.length(seg, xy) / 2
@@ -279,8 +309,14 @@ public final class GeometryTable {
     }
 
     public static Polygon toPolygon(MemorySegment seg, long geometry) {
-        long xy = vector(seg, geometry, XY);
-        long ends = vector(seg, geometry, ENDS);
+        return toPolygon(seg, vector(seg, geometry, XY), vector(seg, geometry, ENDS));
+    }
+
+    /**
+     * @param xy the Polygon's xy vector, 0 if absent
+     * @param ends its ends vector, 0 if absent
+     */
+    public static Polygon toPolygon(MemorySegment seg, long xy, long ends) {
         long coords = xy + 4;
         int numRings = ends == 0 ? 0 : FlatBuffers.length(seg, ends);
 
