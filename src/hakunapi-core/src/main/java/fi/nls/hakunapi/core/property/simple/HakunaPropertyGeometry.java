@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.core.property.simple;
 
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 
 import org.locationtech.jts.geom.CoordinateSequenceFilter;
@@ -40,7 +41,8 @@ public class HakunaPropertyGeometry extends HakunaPropertyDynamic {
     }
 
     public HakunaPropertyGeometry(String name, String table, String column, boolean nullable, HakunaGeometryType geometryType, int[] srid, int storageSRID, int dimension, HakunaPropertyWriter propWriter) {
-        this(name, table, column, nullable, geometryType, srid, storageSRID, dimension, false, propWriter);
+        // Not null: a geometry that writes itself needs isDefault, see the other constructor
+        this(name, table, column, nullable, geometryType, srid, storageSRID, dimension, false, Objects.requireNonNull(propWriter));
     }
 
     private HakunaPropertyGeometry(String name, String table, String column, boolean nullable, HakunaGeometryType geometryType, int[] srid, int storageSRID, int dimension, boolean isDefault, HakunaPropertyWriter propWriter) {
