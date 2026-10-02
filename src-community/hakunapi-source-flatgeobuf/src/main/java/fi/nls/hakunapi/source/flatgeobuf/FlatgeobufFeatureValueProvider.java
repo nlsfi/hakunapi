@@ -172,19 +172,7 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
             return 0L;
         }
         int n = seg.get(FlatBuffers.INT, off);
-        off += 4;
-        int hh = (seg.get(BYTE, off + 11) - '0') *   10 + (seg.get(BYTE, off + 12) - '0');
-        int mi = (seg.get(BYTE, off + 14) - '0') *   10 + (seg.get(BYTE, off + 15) - '0');
-        int ss = (seg.get(BYTE, off + 17) - '0') *   10 + (seg.get(BYTE, off + 18) - '0');
-        int ns = 0;
-        int j = 19;
-        if (seg.get(BYTE, off + j) == '.') {
-            j++;
-            for (; j < n; j++) {
-                ns = ns * 10 + (seg.get(BYTE, off + j) - '0');
-            }
-        }
-        return PackedLocalTime.of(hh, mi, ss, ns);
+        return parseTime(seg, n, off + 4);
     }
 
     @Override
@@ -211,22 +199,46 @@ public class FlatgeobufFeatureValueProvider implements ValueProvider {
         return parseLocalDateTime(seg, n, off + 4);
     }
 
-    private static LocalDateTime parseLocalDateTime(MemorySegment seg, int n, long off) {
+    protected static LocalDateTime parseLocalDateTime(MemorySegment seg, int n, long off) {
         int yy = (seg.get(BYTE, off +  0) - '0') * 1000 + (seg.get(BYTE, off +  1) - '0') * 100 + (seg.get(BYTE, off + 2) - '0') * 10 + (seg.get(BYTE, off + 3) - '0');
         int mo = (seg.get(BYTE, off +  5) - '0') *   10 + (seg.get(BYTE, off +  6) - '0');
         int dd = (seg.get(BYTE, off +  8) - '0') *   10 + (seg.get(BYTE, off +  9) - '0');
+        long time = parseTime(seg, n, off);
+        return LocalDateTime.of(yy, mo, dd, PackedLocalTime.getHour(time), PackedLocalTime.getMins(time),
+                PackedLocalTime.getSecs(time), PackedLocalTime.getNano(time));
+    }
+
+    /**
+     * The time of the ISO 8601 value yyyy-MM-dd[THH:mm:ss[.fraction]][offset] of n
+     * bytes at off. A date alone is midnight. An offset (Z, +hh:mm) is not applied,
+     * the value is read as local, and fraction digits past nanoseconds are dropped.
+     */
+    protected static long parseTime(MemorySegment seg, int n, long off) {
+        if (n < 19) {
+            return PackedLocalTime.of(0, 0, 0, 0);
+        }
         int hh = (seg.get(BYTE, off + 11) - '0') *   10 + (seg.get(BYTE, off + 12) - '0');
         int mi = (seg.get(BYTE, off + 14) - '0') *   10 + (seg.get(BYTE, off + 15) - '0');
         int ss = (seg.get(BYTE, off + 17) - '0') *   10 + (seg.get(BYTE, off + 18) - '0');
         int ns = 0;
-        int i = 19;
-        if (seg.get(BYTE, off + i) == '.') {
-            i++;
-            for (; i < n; i++) {
-                ns = ns * 10 + (seg.get(BYTE, off + i) - '0');
+        if (n > 19 && seg.get(BYTE, off + 19) == '.') {
+            int digits = 0;
+            for (int j = 20; j < n; j++) {
+                int d = seg.get(BYTE, off + j) - '0';
+                if (d < 0 || d > 9) {
+                    break;
+                }
+                if (digits < 9) {
+                    ns = ns * 10 + d;
+                    digits++;
+                }
+            }
+            // .5 is 500 000 000 ns
+            for (; digits < 9; digits++) {
+                ns *= 10;
             }
         }
-        return LocalDateTime.of(yy, mo, dd, hh, mi, ss, ns);
+        return PackedLocalTime.of(hh, mi, ss, ns);
     }
 
     @Override
