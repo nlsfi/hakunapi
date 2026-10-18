@@ -177,8 +177,10 @@ A GeoPackage may hold several pyramids, so the rules are per *table*:
 | present | absent | create the table in it |
 | present | present | error: refuses to overwrite |
 
-A run that is interrupted or fails leaves whatever it had committed and exits
-non-zero, logging which tables are incomplete. That is a partial pyramid with
+A run that fails leaves whatever it had committed and exits non-zero, logging
+which tables are incomplete. A run killed by a signal (`docker stop`, Ctrl-C)
+exits 143 or 130 without that log line, and loses the batch being written (up to
+1024 tiles per table), so the file may hold no rows at all. That is a partial pyramid with
 holes in it, not a prefix of the traversal, so it cannot be continued — delete
 it and rerun. The file is written without a rollback journal and without
 `fsync` for speed, so a run that crashed outright may leave a file SQLite
