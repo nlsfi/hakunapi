@@ -2,7 +2,6 @@ package fi.nls.hakunapi.tiles.source.gpkg;
 
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.LinkedHashMap;
@@ -133,7 +132,8 @@ public final class GpkgTiles {
     public static Connection openReadOnly(Path gpkgPath) throws Exception {
         SQLiteConfig sqlite = new SQLiteConfig();
         sqlite.setReadOnly(true);
-        return DriverManager.getConnection("jdbc:sqlite:" + gpkgPath.toAbsolutePath(), sqlite.toProperties());
+        // DriverManager does not see a driver in WEB-INF/lib, so ask the driver directly
+        return sqlite.createConnection("jdbc:sqlite:" + gpkgPath.toAbsolutePath());
     }
 
     public static void validateTilesTable(Connection c, String table) throws Exception {

@@ -30,6 +30,8 @@ import fi.nls.hakunapi.tiles.source.vectortile.mvt.MvtTileWriter;
 
 /** Encodes Mapbox Vector Tiles in-JVM from hakunapi feature producers, one layer per collection. */
 public class JavaVectorTileGenerator implements VectorTileGenerator {
+    private static final double ROUND_TRIP_TOLERANCE = 1e-3;
+
     public static final String TYPE = "hakunapi";
 
     private static final int MVT_EXTENT = 4096;
@@ -386,7 +388,52 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
         Envelope env = new Envelope(box[0], box[2], box[1], box[3]);
         Geometry bbox = Bbox.toGeometry(env);
         bbox.setSRID(srid);
+        if (!reprojectsFaithfully(srid, geomProp, env)) {
+            return;
+        }
         Geometry storage = ProjectionHelper.reprojectToStorageCRS(geomProp, bbox);
         col.addFilter(Filter.intersectsIndex(geomProp, storage));
+    }
+
+    /**
+     * A box that reaches outside the storage CRS's area of validity (a world-sized tile into a UTM zone)
+     * is not rejected by the projection: it comes back as a finite, degenerate polygon that selects nothing.
+     * The box is therefore trusted only when its corners, edge midpoints and centre survive a round trip;
+     * otherwise the spatial filter is left out and the tile is clipped from every feature.
+     * Samples are the only check, so a box that is wrong only between them still passes.
+     */
+    private static boolean reprojectsFaithfully(int srid, HakunaPropertyGeometry geomProp, Envelope env) {
+        int storageSRID = geomProp.getStorageSRID();
+        if (storageSRID == srid) {
+            return true;
+        }
+        ProjectionTransformer toStorage;
+        ProjectionTransformer fromStorage;
+        try {
+            toStorage = geomProp.getFeatureType().getProjectionTransformerFactory().getTransformer(srid, storageSRID);
+            fromStorage = geomProp.getFeatureType().getProjectionTransformerFactory().getTransformer(storageSRID, srid);
+        } catch (Exception e) {
+            return true;
+        }
+        double tolerance = ROUND_TRIP_TOLERANCE * Math.max(env.getWidth(), env.getHeight());
+        double[] xs = { env.getMinX(), env.centre().x, env.getMaxX() };
+        double[] ys = { env.getMinY(), env.centre().y, env.getMaxY() };
+        double[] xy = new double[2];
+        try {
+            for (double x : xs) {
+                for (double y : ys) {
+                    xy[0] = x;
+                    xy[1] = y;
+                    toStorage.transformInPlace(xy, 0, 1);
+                    fromStorage.transformInPlace(xy, 0, 1);
+                    if (!(Math.abs(xy[0] - x) <= tolerance && Math.abs(xy[1] - y) <= tolerance)) {
+                        return false;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            return false;
+        }
+        return true;
     }
 }

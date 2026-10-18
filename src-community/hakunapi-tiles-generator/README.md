@@ -188,6 +188,10 @@ Each table gets a `gpkg_extensions` row, `hakunapi_mvt` on `tile_data`, because
 the GeoPackage tiles model otherwise reads as raster images; a reader that does
 not know the extension should leave the table alone.
 
+Rows are stored in the XYZ scheme (`tile_row` counts from the top), which is what the
+`gpkg-vector` and `pmtiles-vector` sources of `hakunapi-tiles-servlet-jakarta` read; the tile URL
+is `/tiles/<tileMatrixSet>/{z}/{row}/{col}`, row first.
+
 ## Converting to PMTiles
 
 ```

@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.tiles.source.vectortile;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -31,6 +32,7 @@ import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.geom.HakunaGeometryJTS;
 import fi.nls.hakunapi.core.geom.HakunaGeometryType;
 import fi.nls.hakunapi.core.param.GetFeatureParam;
+import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionTransformerFactory;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.HakunaPropertyType;
@@ -275,6 +277,66 @@ public class JavaVectorTileGeneratorTest {
         return ctxs;
     }
 
+    private static final int STORAGE_SRID = 3067;
+    private static final double SHIFT = 1_000_000;
+
+    private static final class ShiftTransformer implements ProjectionTransformer {
+        final int from, to;
+        final double dx;
+        final boolean collapse;
+        ShiftTransformer(int from, int to, double dx, boolean collapse) {
+            this.from = from; this.to = to; this.dx = dx; this.collapse = collapse;
+        }
+        public int getDimension() { return 2; }
+        public void transformInPlace(double[] c, int off, int n) {
+            for (int i = 0; i < n; i++) {
+                c[off + 2 * i] = collapse ? 813314 : c[off + 2 * i] + dx;
+            }
+        }
+        public int getFromSRID() { return from; }
+        public int getToSRID() { return to; }
+    }
+
+    /** Tile to storage is a pure shift, or collapses to one x when degenerate; storage to tile is always the shift back. */
+    private static ProjectionTransformerFactory shifts(boolean degenerate) {
+        return new ProjectionTransformerFactory() {
+            public ProjectionTransformer getTransformer(int from, int to) {
+                return from == SRID
+                        ? new ShiftTransformer(from, to, SHIFT, degenerate)
+                        : new ShiftTransformer(from, to, -SHIFT, false);
+            }
+            public ProjectionTransformer toCRS84(int from) { throw new UnsupportedOperationException(); }
+            public ProjectionTransformer fromCRS84(int to) { throw new UnsupportedOperationException(); }
+            public String getWKT(int srid) { throw new UnsupportedOperationException(); }
+        };
+    }
+
+    private StubFeatureType reprojectedFeatureType(boolean degenerate) {
+        StubFeatureType ft = new StubFeatureType("shifted", HakunaGeometryType.POLYGON,
+                Collections.emptyList(), STORAGE_SRID, shifts(degenerate));
+        ft.addFeature(1L, new HakunaGeometryJTS(square(SHIFT + 250, 250, SHIFT + 750, 750)));
+        return ft;
+    }
+
+    private static boolean hasIntersectsIndex(StubFeatureType ft) {
+        return ft.lastCollection.getFilters().stream()
+                .anyMatch(f -> f.getOp() == fi.nls.hakunapi.core.filter.FilterOp.INTERSECTS_INDEX);
+    }
+
+    @Test
+    public void faithfulReprojectionKeepsTheSpatialFilter() throws Exception {
+        StubFeatureType ft = reprojectedFeatureType(false);
+        assertEquals(1, MvtDecoder.decodeTile(generate(ft)).get(0).features.size());
+        assertTrue(hasIntersectsIndex(ft));
+    }
+
+    @Test
+    public void degenerateReprojectionDropsTheSpatialFilterButStillEncodes() throws Exception {
+        StubFeatureType ft = reprojectedFeatureType(true);
+        assertEquals(1, MvtDecoder.decodeTile(generate(ft)).get(0).features.size());
+        assertFalse(hasIntersectsIndex(ft));
+    }
+
     private byte[] generate(FeatureType ft) throws Exception {
         Optional<fi.nls.hakunapi.tiles.TileBody> r = new JavaVectorTileGenerator().generate(
                 ctx(), Collections.singletonList(ft), "application/vnd.mapbox-vector-tile",
@@ -359,11 +421,21 @@ public class JavaVectorTileGeneratorTest {
         final List<Row> rows = new ArrayList<>();
         int queries;
 
+        ProjectionTransformerFactory projections;
+        GetFeatureCollection lastCollection;
+
         StubFeatureType(String name, HakunaGeometryType geomType, List<HakunaProperty> attrs) {
+            this(name, geomType, attrs, SRID, null);
+        }
+
+        StubFeatureType(String name, HakunaGeometryType geomType, List<HakunaProperty> attrs,
+                int storageSrid, ProjectionTransformerFactory projections) {
             this.name = name;
+            this.projections = projections;
             this.id = new StubProperty("id", HakunaPropertyType.LONG);
             this.geom = new HakunaPropertyGeometry("geom", "t", "geom", true,
-                    geomType, new int[] {SRID}, SRID, 2, NOOP_WRITER);
+                    geomType, new int[] {storageSrid}, storageSrid, 2, NOOP_WRITER);
+            this.geom.setFeatureType(this);
             this.props = new ArrayList<>();
             this.props.add(this.geom);
             this.props.addAll(attrs);
@@ -393,7 +465,7 @@ public class JavaVectorTileGeneratorTest {
         public Instant[] getTemporalExtent() { return null; }
         public List<GetFeatureParam> getParameters() { return Collections.emptyList(); }
         public List<Filter> getStaticFilters() { return Collections.emptyList(); }
-        public ProjectionTransformerFactory getProjectionTransformerFactory() { return null; }
+        public ProjectionTransformerFactory getProjectionTransformerFactory() { return projections; }
         public PaginationStrategy getPaginationStrategy() { return null; }
         public List<OrderBy> getDefaultOrderBy() { return Collections.emptyList(); }
         public FeatureProducer getFeatureProducer() {
@@ -401,6 +473,7 @@ public class JavaVectorTileGeneratorTest {
                 public int getNumberMatched(GetFeatureRequest r, GetFeatureCollection c) { return rows.size(); }
                 public FeatureStream getFeatures(GetFeatureRequest r, GetFeatureCollection c) {
                     queries++;
+                    lastCollection = c;
                     return new StubStream(rows);
                 }
             };
