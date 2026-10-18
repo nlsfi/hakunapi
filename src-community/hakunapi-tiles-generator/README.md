@@ -21,7 +21,7 @@ hakunapi-tiles-generator [options] <config.properties> <control.properties> <out
   --max-zoom <n>    finest zoom to write (default: the control file's maximum)
   --bbox <minx,miny,maxx,maxy>
                     limit to this extent, in the tiling scheme's CRS
-                    (default: the whole tiling scheme, which at a fine zoom is a very large number of tiles)
+                    (default: the whole tiling scheme, which at a fine zoom is a very large number of tiles, and at a coarse zoom over a large source still reads the whole source per tile: minutes)
   --threads <n>     parallel render workers (default: available processors)
   --generator <id>  vector tile generator type (default: hakunapi)
 ```
