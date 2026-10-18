@@ -284,13 +284,15 @@ public class JavaVectorTileGeneratorTest {
         final int from, to;
         final double dx;
         final boolean collapse;
+        double validMaxX = Double.POSITIVE_INFINITY;
         ShiftTransformer(int from, int to, double dx, boolean collapse) {
             this.from = from; this.to = to; this.dx = dx; this.collapse = collapse;
         }
         public int getDimension() { return 2; }
         public void transformInPlace(double[] c, int off, int n) {
             for (int i = 0; i < n; i++) {
-                c[off + 2 * i] = collapse ? 813314 : c[off + 2 * i] + dx;
+                double x = c[off + 2 * i];
+                c[off + 2 * i] = collapse ? 813314 : x > validMaxX ? Double.NaN : x + dx;
             }
         }
         public int getFromSRID() { return from; }
@@ -298,12 +300,15 @@ public class JavaVectorTileGeneratorTest {
     }
 
     /** Tile to storage is a pure shift, or collapses to one x when degenerate; storage to tile is always the shift back. */
-    private static ProjectionTransformerFactory shifts(boolean degenerate) {
+    private static ProjectionTransformerFactory shifts(boolean degenerate, double validMaxX) {
         return new ProjectionTransformerFactory() {
             public ProjectionTransformer getTransformer(int from, int to) {
-                return from == SRID
-                        ? new ShiftTransformer(from, to, SHIFT, degenerate)
-                        : new ShiftTransformer(from, to, -SHIFT, false);
+                if (from != SRID) {
+                    return new ShiftTransformer(from, to, -SHIFT, false);
+                }
+                ShiftTransformer t = new ShiftTransformer(from, to, SHIFT, degenerate);
+                t.validMaxX = validMaxX;
+                return t;
             }
             public ProjectionTransformer toCRS84(int from) { throw new UnsupportedOperationException(); }
             public ProjectionTransformer fromCRS84(int to) { throw new UnsupportedOperationException(); }
@@ -311,9 +316,9 @@ public class JavaVectorTileGeneratorTest {
         };
     }
 
-    private StubFeatureType reprojectedFeatureType(boolean degenerate) {
+    private StubFeatureType reprojectedFeatureType(boolean degenerate, double validMaxX) {
         StubFeatureType ft = new StubFeatureType("shifted", HakunaGeometryType.POLYGON,
-                Collections.emptyList(), STORAGE_SRID, shifts(degenerate));
+                Collections.emptyList(), STORAGE_SRID, shifts(degenerate, validMaxX));
         ft.addFeature(1L, new HakunaGeometryJTS(square(SHIFT + 250, 250, SHIFT + 750, 750)));
         return ft;
     }
@@ -325,16 +330,27 @@ public class JavaVectorTileGeneratorTest {
 
     @Test
     public void faithfulReprojectionKeepsTheSpatialFilter() throws Exception {
-        StubFeatureType ft = reprojectedFeatureType(false);
+        StubFeatureType ft = reprojectedFeatureType(false, Double.POSITIVE_INFINITY);
         assertEquals(1, MvtDecoder.decodeTile(generate(ft)).get(0).features.size());
         assertTrue(hasIntersectsIndex(ft));
     }
 
     @Test
-    public void degenerateReprojectionDropsTheSpatialFilterButStillEncodes() throws Exception {
-        StubFeatureType ft = reprojectedFeatureType(true);
-        assertEquals(1, MvtDecoder.decodeTile(generate(ft)).get(0).features.size());
-        assertFalse(hasIntersectsIndex(ft));
+    public void fullyDegenerateReprojectionQueriesNothingAndLeavesTheLayerEmpty() throws Exception {
+        StubFeatureType ft = reprojectedFeatureType(true, Double.POSITIVE_INFINITY);
+        byte[] tile = generate(ft);
+        assertEquals(0, ft.queries);
+        assertTrue(MvtDecoder.decodeTile(tile).stream().allMatch(l -> l.features.isEmpty()));
+    }
+
+    @Test
+    public void partiallyValidReprojectionFiltersByTheTrustedHalfOnly() throws Exception {
+        StubFeatureType ft = reprojectedFeatureType(false, 500);
+        generate(ft);
+        Geometry g = (Geometry) ft.lastCollection.getFilters().stream()
+                .filter(f -> f.getOp() == fi.nls.hakunapi.core.filter.FilterOp.INTERSECTS_INDEX)
+                .findFirst().get().getValue();
+        assertTrue(g.getEnvelopeInternal().getMaxX() <= SHIFT + 500 + 1e-6);
     }
 
     private byte[] generate(FeatureType ft) throws Exception {
