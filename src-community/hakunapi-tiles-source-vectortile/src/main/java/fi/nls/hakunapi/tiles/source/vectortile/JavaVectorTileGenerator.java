@@ -405,7 +405,8 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
      * The box is sampled on a grid and a sample is trusted when it survives a round trip. When all do, the box
      * is reprojected as is; otherwise the filter is the envelope of the trusted samples, as nothing is stored
      * beyond the validity area. Returns null when no sample is trusted: nothing is stored under the tile.
-     * Only samples are checked, so validity edges that fall between them are placed to within one grid cell.
+     * Only samples are checked, so validity edges that fall between them are placed to within one grid cell,
+     * and the trusted envelope is padded by one grid step so curved box edges are not clipped.
      */
     private static Geometry storageBox(int srid, HakunaPropertyGeometry geomProp, Envelope env) {
         Geometry bbox = Bbox.toGeometry(env);
@@ -421,6 +422,7 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
             toStorage = f.getTransformer(srid, storageSRID);
             fromStorage = f.getTransformer(storageSRID, srid);
         } catch (Exception e) {
+            // No sampling without transformers: the plain reprojection reports the failure
             return ProjectionHelper.reprojectToStorageCRS(geomProp, bbox);
         }
         double tolerance = ROUND_TRIP_TOLERANCE * Math.max(env.getWidth(), env.getHeight());
@@ -455,6 +457,8 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
         if (trusted.isNull()) {
             return null;
         }
+        // The box edges map to curves, so the extremes can lie between the samples: pad by a grid step
+        trusted.expandBy(trusted.getWidth() / (GRID - 1), trusted.getHeight() / (GRID - 1));
         Geometry g = Bbox.toGeometry(trusted);
         g.setSRID(storageSRID);
         return g;

@@ -350,7 +350,9 @@ public class JavaVectorTileGeneratorTest {
         Geometry g = (Geometry) ft.lastCollection.getFilters().stream()
                 .filter(f -> f.getOp() == fi.nls.hakunapi.core.filter.FilterOp.INTERSECTS_INDEX)
                 .findFirst().get().getValue();
-        assertTrue(g.getEnvelopeInternal().getMaxX() <= SHIFT + 500 + 1e-6);
+        double maxX = g.getEnvelopeInternal().getMaxX();
+        assertTrue(maxX > SHIFT + 500);
+        assertTrue(maxX < SHIFT + 750);
     }
 
     private byte[] generate(FeatureType ft) throws Exception {
