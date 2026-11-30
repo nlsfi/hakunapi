@@ -1,2 +1,3 @@
 fi.nls.hakunapi.tiles.source.vectortile.EmptyVectorTileGenerator
 fi.nls.hakunapi.tiles.source.vectortile.RecordingGenerator
+fi.nls.hakunapi.tiles.source.vectortile.LayerNameRecordingGenerator

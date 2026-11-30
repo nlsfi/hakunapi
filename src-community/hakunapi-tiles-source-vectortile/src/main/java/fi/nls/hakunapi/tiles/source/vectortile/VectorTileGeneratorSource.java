@@ -60,7 +60,7 @@ public class VectorTileGeneratorSource implements VectorTileSource {
                 List.of(mediaType), null, generator, collectionIds, passthrough);
     }
 
-    private VectorTileGenerator bindGenerator(HakunaConfigParser cfg, String gp, String layerId) {
+    static VectorTileGenerator bindGenerator(HakunaConfigParser cfg, String gp, String layerId) {
         String type = cfg.get(gp + "generator", cfg.get("default.tiles.layers.vectortile.generator"));
         if (type == null) {
             throw new IllegalArgumentException("tile layer " + layerId + ": " + gp
