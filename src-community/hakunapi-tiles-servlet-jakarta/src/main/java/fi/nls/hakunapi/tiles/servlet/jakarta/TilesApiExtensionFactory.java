@@ -93,7 +93,7 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
 
         Set<String> collectionless = new HashSet<>();
         for (VectorTileLayer layer : vectorLayers) {
-            if (layer.isCollectionTileset() && !collections.containsKey(layer.getId())) {
+            if (layer.isCollectionTileset() && !(context.featuresPublished() && collections.containsKey(layer.getId()))) {
                 collectionless.add(layer.getId());
             }
         }

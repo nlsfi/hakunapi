@@ -13,18 +13,12 @@ import tools.jackson.jakarta.rs.json.JacksonJsonProvider;
 import org.glassfish.jersey.server.ResourceConfig;
 import org.glassfish.jersey.server.ServerProperties;
 
-import fi.nls.hakunapi.core.ConformanceClass;
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.OutputFormat;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.core.operation.CollectionMetadataOperation;
 import fi.nls.hakunapi.core.operation.CollectionsMetadataOperation;
 import fi.nls.hakunapi.core.operation.ConformanceOperation;
-import fi.nls.hakunapi.core.operation.FunctionsMetadataOperation;
-import fi.nls.hakunapi.core.operation.GetFeatureByIdOperation;
-import fi.nls.hakunapi.core.operation.GetFeaturesOperation;
-import fi.nls.hakunapi.core.operation.GetQueryablesOperation;
-import fi.nls.hakunapi.core.operation.GetSchemaOperation;
 import fi.nls.hakunapi.core.operation.LandingPageOperation;
 import fi.nls.hakunapi.core.extension.ApiExtension;
 import fi.nls.hakunapi.core.operation.OperationImpl;
@@ -49,12 +43,6 @@ import fi.nls.hakunapi.simple.servlet.jakarta.OpenAPIMessageBodyWriter;
 import fi.nls.hakunapi.simple.servlet.jakarta.operation.CollectionMetadataImpl;
 import fi.nls.hakunapi.simple.servlet.jakarta.operation.CollectionsMetadataImpl;
 import fi.nls.hakunapi.simple.servlet.jakarta.operation.ConformanceImpl;
-import fi.nls.hakunapi.simple.servlet.jakarta.operation.FunctionsMetadataImpl;
-import fi.nls.hakunapi.simple.servlet.jakarta.operation.GetCollectionItemByIdOperation;
-import fi.nls.hakunapi.simple.servlet.jakarta.operation.GetCollectionItemsOperation;
-import fi.nls.hakunapi.simple.servlet.jakarta.operation.GetCollectionQueryablesImpl;
-import fi.nls.hakunapi.simple.servlet.jakarta.operation.GetCollectionSchemaImpl;
-import fi.nls.hakunapi.simple.servlet.jakarta.operation.GetItemsOperation;
 import fi.nls.hakunapi.simple.servlet.jakarta.operation.LandingPageImpl;
 import fi.nls.hakunapi.simple.servlet.jakarta.operation.OpenAPI30ApiOperation;
 import freemarker.template.Configuration;
@@ -74,24 +62,6 @@ public class SimpleFeaturesApplication extends ResourceConfig {
         opToImpl.add(new OperationImpl(new CollectionsMetadataOperation(), CollectionsMetadataImpl.class));
         opToImpl.add(new OperationImpl(new CollectionMetadataOperation(), CollectionMetadataImpl.class));
         opToImpl.add(new OperationImpl(new ConformanceOperation(), ConformanceImpl.class));
-
-        // Features (items, schema, queryables, functions) only make sense with feature collections
-        if (!service.getCollections().isEmpty()) {
-            opToImpl.add(new OperationImpl(new GetFeatureByIdOperation(), GetCollectionItemByIdOperation.class));
-            opToImpl.add(new OperationImpl(new GetFeaturesOperation(), GetCollectionItemsOperation.class));
-            opToImpl.add(new OperationImpl(new GetSchemaOperation(), GetCollectionSchemaImpl.class));
-
-            if (service.conformsTo(ConformanceClass.FILTER)) {
-                opToImpl.add(new OperationImpl(new GetQueryablesOperation(), GetCollectionQueryablesImpl.class));
-            }
-
-            if (service.getFunctions() != null) {
-                opToImpl.add(new OperationImpl(new FunctionsMetadataOperation(), FunctionsMetadataImpl.class));
-            }
-
-            // Experimental
-            opToImpl.add(new OperationImpl(new GetFeaturesOperation(), GetItemsOperation.class));
-        }
 
         for (ApiExtension extension : service.getApiExtensions()) {
             opToImpl.addAll(extension.getOperations());
