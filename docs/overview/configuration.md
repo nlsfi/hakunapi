@@ -100,7 +100,7 @@ This only describes the scheme in the API definition; Hakunapi does not enforce 
 | `getfeatures.limit.default` | `1000` | `limit` when the request has none. An unparsable value falls back to the default |
 | `getfeatures.limit.max` | `10000` | Largest accepted `limit` |
 | `hakuna.cors` | `true` | Register the CORS filter |
-| `hakuna.features` | `true` | Publish the OGC API - Features endpoints and conformance classes. With `false` the collections still back the tiles but only OGC API - Tiles is served; without any collections nothing of Features is published either. `/collections` is then published only if the tiles have collection-level tilesets, see [hakunapi-tiles-servlet-jakarta](../../src-community/hakunapi-tiles-servlet-jakarta/README.md) |
+| `hakuna.features` | `true` | Publish the OGC API - Features endpoints and conformance classes. With `false` the collections are still read for the API extensions, but only the extensions are served, for example OGC API - Tiles (see [hakunapi-tiles-servlet-jakarta](../../src-community/hakunapi-tiles-servlet-jakarta/README.md)); without any collections nothing of Features is published either. `/collections` is then published only if an extension declares the `common-2` collections conformance class |
 | `hakuna.gzip` | `true` | Register gzip response/request filters |
 | `hakuna.content-length-buffer` | `8192` | Jersey `OUTBOUND_CONTENT_LENGTH_BUFFER`, in bytes |
 
