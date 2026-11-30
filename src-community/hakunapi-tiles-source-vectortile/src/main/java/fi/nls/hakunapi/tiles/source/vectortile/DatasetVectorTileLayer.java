@@ -18,7 +18,8 @@ import fi.nls.hakunapi.tiles.dataset.TileDatasetEntry;
 public class DatasetVectorTileLayer extends VectorTileLayer {
 
     /** What a tile of one tile matrix is rendered from: the matching dataset entries in dataset order. */
-    public record Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets) {
+    public record Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets,
+            Map<String, int[]> targetIndexesByCollection) {
     }
 
     public record Target(String collectionId, String layerName) {
@@ -57,7 +58,13 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
                         targets.add(new Target(entry.collectionId(), entry.layerName()));
                     }
                 }
-                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets)));
+                Map<String, List<Integer>> indexes = new HashMap<>();
+                for (int i = 0; i < targets.size(); i++) {
+                    indexes.computeIfAbsent(targets.get(i).collectionId(), k -> new ArrayList<>()).add(i);
+                }
+                Map<String, int[]> byCollection = new HashMap<>();
+                indexes.forEach((id, list) -> byCollection.put(id, list.stream().mapToInt(Integer::intValue).toArray()));
+                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets), Map.copyOf(byCollection)));
             }
             routes.put(tmsId, Map.copyOf(byMatrix));
         }

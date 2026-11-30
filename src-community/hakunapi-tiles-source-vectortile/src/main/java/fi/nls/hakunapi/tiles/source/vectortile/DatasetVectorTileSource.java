@@ -152,17 +152,25 @@ public class DatasetVectorTileSource implements VectorTileSource {
         }
 
         List<DatasetVectorTileLayer.Target> targets = route.targets();
-        List<FeatureType> cols = new ArrayList<>(targets.size());
-        List<String> names = new ArrayList<>(targets.size());
-        for (int i = 0; i < targets.size(); i++) {
-            DatasetVectorTileLayer.Target target = targets.get(i);
-            for (int j = 0; j < collections.size(); j++) {
-                FeatureType ft = collections.get(j);
-                if (ft.getName().equals(target.collectionId())) {
-                    cols.add(ft);
-                    names.add(target.layerName());
-                    break;
+        // one pass over the passed collections; slots keep the dataset entry order
+        FeatureType[] slots = new FeatureType[targets.size()];
+        for (int j = 0; j < collections.size(); j++) {
+            FeatureType ft = collections.get(j);
+            int[] indexes = route.targetIndexesByCollection().get(ft.getName());
+            if (indexes != null) {
+                for (int i : indexes) {
+                    if (slots[i] == null) {
+                        slots[i] = ft;
+                    }
                 }
+            }
+        }
+        List<FeatureType> cols = new ArrayList<>(slots.length);
+        List<String> names = new ArrayList<>(slots.length);
+        for (int i = 0; i < slots.length; i++) {
+            if (slots[i] != null) {
+                cols.add(slots[i]);
+                names.add(targets.get(i).layerName());
             }
         }
 
