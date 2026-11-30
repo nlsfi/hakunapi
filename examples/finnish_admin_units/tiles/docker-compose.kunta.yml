@@ -27,6 +27,7 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./index-kunta.html:/usr/share/nginx/html/index.html:ro
+      - ./index-tm35.html:/usr/share/nginx/html/tm35.html:ro
       - ./vendor:/usr/share/nginx/html/vendor:ro
     depends_on:
       - hakunapi

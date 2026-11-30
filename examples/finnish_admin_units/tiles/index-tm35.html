@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>hakunapi tile dataset example: municipalities in ETRS-TM35FIN</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="vendor/ol.css">
+  <script src="vendor/proj4.js"></script>
+  <script src="vendor/ol.js"></script>
+  <style>
+    html, body, #map { margin: 0; height: 100%; }
+    #info { position: absolute; top: 8px; left: 50px; z-index: 1; background: #fffe; padding: 6px 10px;
+            font: 13px/1.4 sans-serif; border-radius: 4px; }
+  </style>
+</head>
+<body>
+<div id="info"></div>
+<div id="map"></div>
+<script>
+  // The tile matrix set ETRS-TM35FIN of the service, see /features/tileMatrixSets/ETRS-TM35FIN
+  const extent = [-548576, 6291456, 1548576, 8388608];
+  const resolutions = [8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1];
+  // Tile matrix 7 is the first one served from the 1:10k collection
+  const FIRST_10K = 7;
+
+  proj4.defs('EPSG:3067', '+proj=utm +zone=35 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+  ol.proj.proj4.register(proj4);
+  const projection = ol.proj.get('EPSG:3067');
+  projection.setExtent(extent);
+
+  const tileGrid = new ol.tilegrid.TileGrid({ extent, origin: [extent[0], extent[3]], resolutions, tileSize: 256 });
+  const colors = ['#fde68a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#ddd6fe', '#fed7aa'];
+  const styles = colors.map(color => new ol.style.Style({
+    fill: new ol.style.Fill({ color: color + '99' }),
+    stroke: new ol.style.Stroke({ color: '#334155', width: 0.8 })
+  }));
+
+  const map = new ol.Map({
+    target: 'map',
+    layers: [
+      new ol.layer.VectorTile({
+        // OGC API - Tiles order: tile matrix, tile row, tile column
+        source: new ol.source.VectorTile({
+          format: new ol.format.MVT(),
+          projection,
+          tileGrid,
+          url: location.origin + '/features/tiles/ETRS-TM35FIN/{z}/{y}/{x}',
+          attributions: 'Contains data from the National Land Survey of Finland (CC BY 4.0)'
+        }),
+        style: feature => styles[Number(feature.get('natcode')) % colors.length]
+      })
+    ],
+    view: new ol.View({ projection, resolutions, extent, center: [500000, 7000000], zoom: 2 })
+  });
+
+  const info = document.getElementById('info');
+  const update = () => {
+    const z = Math.round(map.getView().getZoom());
+    info.innerHTML = 'ETRS-TM35FIN tile matrix ' + z + ' &mdash; municipalities from <b>' +
+      (z < FIRST_10K ? '1:100k' : '1:10k') + '</b>, same layer <code>kunta</code> &middot; <a href="/">Web Mercator</a>';
+  };
+  map.getView().on('change:resolution', update); update();
+</script>
+</body>
+</html>

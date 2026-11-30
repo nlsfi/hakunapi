@@ -43,7 +43,7 @@
   const update = () => {
     const z = map.getZoom();
     info.innerHTML = 'zoom ' + z.toFixed(1) + ' &mdash; municipalities from <b>' + (Math.floor(z) < 10 ? '1:100k' : '1:10k') +
-      '</b>, same layer <code>kunta</code>';
+      '</b>, same layer <code>kunta</code> &middot; <a href="tm35.html">ETRS-TM35FIN</a>';
   };
   map.on('zoom', update); update();
 </script>
