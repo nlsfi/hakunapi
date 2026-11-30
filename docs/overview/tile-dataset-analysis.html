@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tile Dataset: nykytila ja muutosideat</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #202b2b;
+      --muted: #526565;
+      --paper: #f5f7f4;
+      --surface: #fff;
+      --line: #cbd6d1;
+      --accent: #176b61;
+      --accent-soft: #e2f0eb;
+      --note: #fff4d8;
+      --note-line: #d7a93f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 16px/1.6 Georgia, "Times New Roman", serif;
+    }
+    main {
+      width: min(940px, calc(100% - 36px));
+      margin: 42px auto 72px;
+    }
+    header {
+      border-top: 6px solid var(--accent);
+      padding: 28px 0 22px;
+    }
+    h1, h2, h3, p, ul, ol { margin-top: 0; }
+    h1 {
+      max-width: 760px;
+      margin-bottom: 10px;
+      font: 700 38px/1.12 Georgia, "Times New Roman", serif;
+    }
+    h2 {
+      margin: 36px 0 12px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid var(--line);
+      font: 700 24px/1.25 Georgia, "Times New Roman", serif;
+    }
+    h3 {
+      margin: 22px 0 8px;
+      color: var(--accent);
+      font: 700 18px/1.35 Arial, sans-serif;
+    }
+    p, li { max-width: 78ch; }
+    .dek { color: var(--muted); font-size: 19px; }
+    .notice {
+      margin: 20px 0;
+      padding: 13px 16px;
+      border-left: 4px solid var(--note-line);
+      background: var(--note);
+    }
+    .summary {
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-left: 5px solid var(--accent);
+      background: var(--surface);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .panel {
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+    }
+    code, pre { font-family: "DejaVu Sans Mono", Consolas, monospace; }
+    code { overflow-wrap: anywhere; font-size: 0.9em; }
+    pre {
+      overflow-x: auto;
+      padding: 14px 16px;
+      background: #e9efeb;
+      color: #1d3834;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    a { color: #075e7a; text-underline-offset: 3px; }
+    .refs { padding-left: 20px; }
+    .refs li { margin: 6px 0; }
+    .table-wrap { overflow-x: auto; margin: 16px 0 24px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      font: 14px/1.45 Arial, sans-serif;
+    }
+    th, td {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--accent-soft); }
+    footer {
+      margin-top: 42px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font: 13px/1.5 Arial, sans-serif;
+    }
+    @media (max-width: 650px) {
+      main { width: min(100% - 24px, 940px); margin-top: 20px; }
+      h1 { font-size: 31px; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="dek">Tutkimusmuistio · Hakunapin community tiles -moduulit</p>
+      <h1>Tile Dataset: nykytila ja muutosideat</h1>
+      <p>Vertailu nykyisiin vektoritiiliratkaisuihin ja ehdotukseen konfiguroitavasta tile datasetistä.</p>
+    </header>
+
+    <p class="notice"><strong>Tässä vaiheessa ei tehdä ominaisuuden koodimuutoksia.</strong>
+      Tämä dokumentti on kommentointia varten; lopullinen toteutussuunnitelma tehdään vasta palautteen jälkeen.</p>
+
+    <section class="summary" aria-labelledby="summary-title">
+      <h2 id="summary-title">Tiivistelmä</h2>
+      <p>Tavoite on yksi <code>mapdata</code>-dataset, jonka tile voi sisältää noin 100 julkista
+        MVT-layeria. Kunkin layer-nimen mittakaavaversiot valitsevat yhden kokoelman tile matrix
+        setin resolution-tason perusteella; eri layer-nimet voivat kaikki tuottaa sisältöä samaan
+        tileen. Nykyinen <code>zoom-routed-vector</code> on luonteva lähtökohta, mutta se valitsee
+        vain yhden backingin eikä vielä osaa reitittää TMS:n resolution-listan indeksin mukaan tai
+        nimetä generoituja MVT-layereita erikseen kokoelmista.</p>
+      <p><strong>Työhypoteesi kommenttien perusteella:</strong> laajennetaan olemassa olevaa
+        <code>zoom-routed-vector</code>-lähdettä sen sijaan, että lisättäisiin rinnakkainen
+        <code>dataset</code>-lähdetyyppi. Backing-malli ja tyhjän tiilen semantiikka ovat jo oikeassa
+        paikassa. Puuttuvat osat ovat TMS + resolution-tason reititys, backing-kohtainen
+        kokoelmavalinta, kaikkien eri layer-nimien osumien yhdistäminen sekä MVT layer -aliasointi.</p>
+    </section>
+
+    <section aria-labelledby="current-title">
+      <h2 id="current-title">Mitä nyt on</h2>
+      <div class="grid">
+        <article class="panel">
+          <h3>1. Tavoite: yksi mapdata, noin 100 layeria</h3>
+          <p>Kyse on yhdestä reititetystä tile datasetistä, ei sadasta erillisestä datasetistä.
+            Jokainen julkinen layerName voi osoittaa eri kokoelmaan eri resolution-tasoilla.
+            Yhdellä pyynnöllä valitaan jokaiselle soveltuvalle julkiselle layer-nimelle sen
+            tasokohtainen kokoelma, ja nämä MVT-layerit kirjoitetaan saman tiilen sisään.</p>
+        </article>
+        <article class="panel">
+          <h3>2. Zoom-reititetty lähde</h3>
+          <p><code>zoom-routed-vector</code> määrittelee tile layerin alle backing-lähteitä ja
+            kullekin numeerisen zoom-alueen. Ensimmäinen osuva backing valitaan; jos mikään ei osu,
+            lähde palauttaa tyhjän MVT:n. Backing voi poimia olemassa olevasta MVT:stä nimetyn
+            layerin, mutta tämä on poimintaa, ei generoitu alias.</p>
+          <p>Reitityksen avain on käytännössä <code>tileMatrix</code>-merkkijonosta tulkittu
+            kokonaisluku. Tile matrix set ei kuulu backing-kohtaiseen valintasääntöön, eikä kaikkia
+            eri layer-nimille osuvia backingeja yhdistetä: palautetaan vain ensimmäinen. [<a href="../../src-community/hakunapi-tiles-core/src/main/java/fi/nls/hakunapi/tiles/zoom/ZoomRoutedVectorTileSource.java#L90">ZoomRoutedVectorTileSource</a> ·
+            <a href="../../src-community/hakunapi-tiles-core/src/main/java/fi/nls/hakunapi/tiles/zoom/ZoomBacking.java#L5">ZoomBacking</a>]</p>
+        </article>
+      </div>
+
+      <h3>3. Layer-nimi ja metadata</h3>
+      <p>Online-MVT-generaattori alustaa MVT-tason nimen aina <code>FeatureType.getName()</code>-arvosta.
+        Sama rajapinta välittää generaattorille kokoelmat, ei niiden julkisia MVT-nimiä.
+        TileJSONin nykyinen dataset-polku listaa collection-id:t layer-niminä ja hakee kenttäskeeman
+        samalla tunnuksella. Alias, kuten kahden mittakaavakokoelman yhteinen <code>road_link</code>,
+        tarvitsee siis muutoksen sekä tuotettuun MVT:hen että metadataan.
+        [<a href="../../src-community/hakunapi-tiles-source-vectortile/src/main/java/fi/nls/hakunapi/tiles/source/vectortile/JavaVectorTileGenerator.java#L227">JavaVectorTileGenerator</a> ·
+        <a href="../../src-community/hakunapi-tiles-servlet-jakarta/src/main/java/fi/nls/hakunapi/tiles/servlet/jakarta/TileJSONBuilder.java#L35">TileJSONBuilder</a>]</p>
+    </section>
+
+    <section aria-labelledby="delta-title">
+      <h2 id="delta-title">Mitä ehdotus lisäisi</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Alkuperäisen ohjeen kohta</th><th>Nykyinen zoom-reititin</th><th>Arvio</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Useita backingeja valitaan zoomin perusteella</td>
+              <td><code>backings</code> ja suljetut kokonaislukuvälit ovat olemassa.</td>
+              <td>Osittain valmis: yksi ensimmäinen osuva backing valitaan.</td>
+            </tr>
+            <tr>
+              <td>Reititys riippuu tile matrix setistä ja sen resolution-tasosta</td>
+              <td>Valinta lukee vain <code>tileMatrix</code>-arvosta kokonaisluvun eikä hae matrixin indeksiä TMS:stä. Tämä toimii vain, kun matrix-id on sama kuin <code>resolutions</code>-tason indeksi. TMS välitetään backingille vasta valinnan jälkeen.</td>
+              <td>Puuttuu. Custom-matrix-id:t eivät reitity oikein, eikä sama taso eri TMS:ssä valitse eri routea luotettavasti.</td>
+            </tr>
+            <tr>
+              <td>Yksi kokoelma per route-entry</td>
+              <td>Backing-lähde parsitaan erikseen, mutta pyynnön kokoelmiksi välitetään ulomman layerin lista, ei backingin omaa kokoelmalistaa.</td>
+              <td>Ei toteudu nykyisellä reitityspolulla. Kokoelma on rajattava backingin lähteelle.</td>
+            </tr>
+            <tr>
+              <td>Noin sata eri julkista layerNamea samaan dataset-tileen</td>
+              <td>Yksi zoom-reititetty layer valitsee ensimmäisen osuvan backingin ja palauttaa sen tiilen; muita eri layerNameihin osuvia routeja ei käsitellä.</td>
+              <td>Puuttuu. Reitittimen pitää valita yksi kokoelma jokaista osuvaa julkista layerNamea kohti ja tuottaa kaikki valitut MVT-layerit samaan tileen.</td>
+            </tr>
+            <tr>
+              <td>Yhteinen julkinen layerName eri kokoelmille</td>
+              <td>Backingin <code>layer</code> poimii valmiista MVT:stä täsmälleen nimetyn layerin. Generaattori tuottaa tason nimenä kokoelman nimen.</td>
+              <td>Aliasointi ei toimi. Poiminta ei nimeä layeria uudelleen eikä yhdistä routeja.</td>
+            </tr>
+            <tr>
+              <td>Kattamaton osoite palauttaa tyhjän tiilen</td>
+              <td>Zoom-reititin palauttaa nollatavuisen, kelvollisen tyhjän MVT:n, jos mikään backing ei osu.</td>
+              <td>Jo toimii; tämä käytös kannattaa säilyttää.</td>
+            </tr>
+            <tr>
+              <td>Käynnistyksen skeema- ja viitevalidointi</td>
+              <td>Backingin tyyppi ja zoom-väli validoidaan. Kokoelmien olemassaoloa, route-matrixien viitteitä tai saman layer-nimen skeemaa ei tarkisteta.</td>
+              <td>Puuttuu. Yhteensopivuuden tarkka määritelmä pitää ensin sopia.</td>
+            </tr>
+            <tr>
+              <td>Tileset- ja TileJSON-metadata käyttää aliasnimiä</td>
+              <td>Nykyinen metadata listaa kokoelmatunnuksia ja hakee kentät vastaavan kokoelman nimellä.</td>
+              <td>Alias-layerien nimet ja niiden yhteinen kenttäskeema pitää lisätä metadataan.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>Puuttuu nykykonfiguraatiosta:</strong> TMS- ja resolution-tasokohtainen
+        route-valinta, backing-kohtaisen kokoelman välitys, layerName-aliasointi sekä skeema- ja
+        metadatavalidointi sekä kaikkien eri layerNameihin osuvien routejen fan-out saman mapdata-
+        datasetin yhden tiilen sisään.</p>
+      <ol>
+        <li><strong>Laajenna nykyistä reititintä:</strong> säilytä yksi looginen tile layer ja
+          nykyiset backingit. Lisää backingille TMS, resolution-tason range, valittava kokoelma ja
+          julkinen layerName. Uutta <code>dataset</code>-lähdetyyppiä tai erillistä dataset-lohkoa ei
+          tarvita, jos reittejä ei jaeta usean tile layerin kesken.</li>
+        <li><strong>Valitse yksi backing per layerName ja taso:</strong> saman julkisen layerNamen
+          eri mittakaavakokoelmien routejen tulee olla samalla TMS-tasolla toisensa poissulkevia.
+          Eri layerNameihin osuvat routet käsitellään kaikki ja niiden MVT-layerit kootaan saman
+          <code>mapdata</code>-datasetin tiileen.</li>
+        <li><strong>Alias generoinnin aikana:</strong> generoitu MVT-layer saa määritetyn julkisen
+          nimen ilman valmiin MVT:n purkamista ja uudelleenkoostamista.</li>
+        <li><strong>Käynnistysvalidointi:</strong> viitatut tile matrix setit, resolution-range,
+          kokoelmat ja saman julkisen layer-nimen alle kuuluvien kokoelmien kenttärakenne
+          tarkistetaan ennen liikenteen vastaanottoa.</li>
+      </ol>
+      <p>Ajatus hyödyntää nykyistä feature-kokoelmista MVT:tä tuottavaa generaattoria, mutta laajentaa
+        sen sopimusta. Laajennus koskettaa myös offline-pyramidigeneraattoria: se kutsuu sekä
+        <code>generate</code>- että block-renderöinnissä <code>generateBlock</code>-polkua.
+        [<a href="../../src-community/hakunapi-tiles-source-vectortile/src/main/java/fi/nls/hakunapi/tiles/source/vectortile/VectorTileGenerator.java#L14">VectorTileGenerator</a> ·
+        <a href="../../src-community/hakunapi-tiles-generator/src/main/java/fi/nls/hakunapi/tiles/generator/PyramidGenerator.java#L183">PyramidGenerator</a>]</p>
+    </section>
+
+    <section aria-labelledby="ideas-title">
+      <h2 id="ideas-title">Muutosideat keskusteluun</h2>
+
+      <h3>A. Yksi mapdata, nykyinen source-tyyppi</h3>
+      <p>Määrittele yksi looginen <code>mapdata</code>-tile layer, jonka tyyppi pysyy
+        <code>zoom-routed-vector</code>. Sen backing-malli laajenee route-entryiksi, joissa ovat
+        TMS, resolution-tason range, valittava kokoelma ja julkinen layerName. Näin tavoite ei vaadi
+        uutta <code>dataset</code>-source-tyyppiä eikä erillistä dataset-konfiguraatio-osiota.</p>
+
+      <h3>B. Reititä TMS:n resolution-tason mukaan</h3>
+      <p>Jos rajaudutaan nykyiseen resolution-tasoajatteluun, range kuten <code>0-13</code> tarkoittaa
+        indeksejä kyseisen tile matrix setin <code>resolutions</code>-listassa. Se ei tarkoita
+        matrix-id:n nimeä eikä resolution-arvoa, kuten <code>8192</code>. Reitityksen avain on siis
+        <code>(tileMatrixSetId, levelIndex)</code>. Pyynnön matrix-id pitää muuntaa TMS:n matrix-listan
+        avulla tasoindeksiksi; nykyinen lähde ei tee tätä muunnosta.</p>
+
+      <p>Route-entryn on myös valittava oma kokoelmansa. Nykyinen zoom-reititin välittää ulomman
+        tile layerin kokoelmalistan valitulle backingille, joten pelkkä matrix-valinnan lisääminen
+        ei vielä tee eri mittakaavojen kokoelmista toisensa poissulkevia.</p>
+
+      <h3>C. Mallinna julkisen layerin skeema eksplisiittisesti</h3>
+      <p>Vertailun käytännöllinen lähtökohta on MVT:ssä näkyvien kenttien nimien ja arvojen
+        yhteensopivien tyyppien joukko; kenttien järjestyksen ei tulisi vaikuttaa. Päätettäväksi jää,
+        kuuluvatko geometrialaji ja feature-id skeeman yhteensopivuusehtoon. Sama validointitulos
+        kannattaa käyttää myös TileJSONin <code>vector_layers</code>-metadatan muodostamiseen,
+        jotta ilmoitettu kenttäjoukko vastaa tuotettuja tiiliä.</p>
+
+      <h3>D. Säilytä generaattorin nykyinen käyttötapa</h3>
+      <p><code>VectorTileGenerator</code> on moduulien välinen SPI. Uusi abstrakti metodi voisi
+        rikkoa kolmansien osapuolten generaattorit. Vaihtoehto on lisätä nimikartoituksen sisältävä
+        ylikuormitus, jonka tuki on eksplisiittinen; vanha overload jäisi vanhoille käyttötavoille.
+        Selvitä samalla, tarvitseeko offline-generaattori alias-nimiä vai pitääkö sen nykyinen
+        kokoelmaniminen tulos ennallaan. Block- ja per-tile-polkujen on tuotettava sama sisältö.</p>
+
+      <h3>E. Tee reittien päällekkäisyydestä yksiselitteinen</h3>
+      <p>Salli eri layerNameihin osuvat routet samalla TMS:n resolution-tasolla. Hylkää saman
+        <code>(tileMatrixSet, levelIndex, layerName)</code>-yhdistelmän useampi määrittely, ellei
+        tietoinen yhdistäminen ole erikseen tuettu. Näin konfiguraatio ei tee tulosta riippuvaiseksi
+        järjestyksestä tai luo saman nimistä MVT-layeria kahdesti.</p>
+
+      <h3>F. Päätä tyhjän tiilen ja kyselyparametrien sopimus</h3>
+      <p>Jos joillekin mapdata-layer-nimille ei ole reittiä pyydetyllä TMS-tasolla, ne jätetään
+        kyseisestä tiilestä pois. Jos yksikään layer ei osu, palautetaan tyhjä MVT. Tämä säilyttää
+        nykyisen zoom-reitittimen tyhjän tiilen käytöksen laajentaen sen usean layerin valintaan.
+        Route-kohtaisten kyselyparametrien välitys voidaan päättää erikseen.</p>
+    </section>
+
+    <section aria-labelledby="config-example-title">
+      <h2 id="config-example-title">Esimerkkikonfiguraatio</h2>
+      <p><code>finnish_admin_units</code>-esimerkissä on viisi hierarkiatasoa ja viisi
+        mittakaavaa eli 25 lähdekokoelmaa. Alla ne muodostavat viisi julkista MVT-layeria.
+        Konfiguraatio kuvaa tavoitesyntaksia, ei nykyversion toimivaa asetusta: nykyinen lähde
+        tuntee <code>zoom</code>-avaimen, valitsee vain yhden backingin eikä rajaa kokoelmia
+        backing-kohtaisesti. <code>resolutionLevels</code> ja <code>layerName</code> ovat tässä
+        ehdotettuja avainnimiä.</p>
+      <p>Kokoelmatunnukset ovat [<a href="../../examples/finnish_admin_units/administrative_areas.properties">finnish_admin_units-esimerkistä</a>]
+        ja TMS on ETRS-TM35FIN (EPSG:3067). Tasorajat ovat havainnollistavia lähtöarvoja, jotka
+        pitää vahvistaa haluttujen mittakaavavaihdosten mukaan.</p>
+      <pre><code>tileMatrixSets=ETRS-TM35FIN
+tileMatrixSets.ETRS-TM35FIN.title=ETRS-TM35FIN
+tileMatrixSets.ETRS-TM35FIN.srid=3067
+tileMatrixSets.ETRS-TM35FIN.bbox=-548576,6291456,1548576,8388608
+tileMatrixSets.ETRS-TM35FIN.resolutions=8192,4096,2048,1024,512,256,128,64,32,16,8,4,2,1
+
+tiles.layers=mapdata
+tiles.layers.mapdata.type=zoom-routed-vector
+tiles.layers.mapdata.title=Division into administrative areas
+tiles.layers.mapdata.tileMatrixSets=ETRS-TM35FIN
+tiles.layers.mapdata.backings=municipalities, municipalities_100k, municipalities_250k, municipalities_1000k, municipalities_4500k, regions, regions_100k, regions_250k, regions_1000k, regions_4500k, regional_state_administrative_agencies, regional_state_administrative_agencies_100k, regional_state_administrative_agencies_250k, regional_state_administrative_agencies_1000k, regional_state_administrative_agencies_4500k, wellbeing_services_counties, wellbeing_services_counties_100k, wellbeing_services_counties_250k, wellbeing_services_counties_1000k, wellbeing_services_counties_4500k, nations, nations_100k, nations_250k, nations_1000k, nations_4500k
+default.tiles.layers.vectortile.generator=hakunapi
+
+# Illustrative TMS index ranges: 4500k=0-3, 1000k=4-5, 250k=6-7, 100k=8-9, 10k=10-13.
+# 1:10,000 collections; each group produces one stable public MVT layer name.
+tiles.layers.mapdata.municipalities.type=vectortile-generator
+tiles.layers.mapdata.municipalities.resolutionLevels=10-13
+tiles.layers.mapdata.municipalities.layerName=municipalities
+tiles.layers.mapdata.municipalities.vectortile.collections=municipalities
+tiles.layers.mapdata.regions.type=vectortile-generator
+tiles.layers.mapdata.regions.resolutionLevels=10-13
+tiles.layers.mapdata.regions.layerName=regions
+tiles.layers.mapdata.regions.vectortile.collections=regions
+tiles.layers.mapdata.regional_state_administrative_agencies.type=vectortile-generator
+tiles.layers.mapdata.regional_state_administrative_agencies.resolutionLevels=10-13
+tiles.layers.mapdata.regional_state_administrative_agencies.layerName=regional_state_administrative_agencies
+tiles.layers.mapdata.regional_state_administrative_agencies.vectortile.collections=regional_state_administrative_agencies
+tiles.layers.mapdata.wellbeing_services_counties.type=vectortile-generator
+tiles.layers.mapdata.wellbeing_services_counties.resolutionLevels=10-13
+tiles.layers.mapdata.wellbeing_services_counties.layerName=wellbeing_services_counties
+tiles.layers.mapdata.wellbeing_services_counties.vectortile.collections=wellbeing_services_counties
+tiles.layers.mapdata.nations.type=vectortile-generator
+tiles.layers.mapdata.nations.resolutionLevels=10-13
+tiles.layers.mapdata.nations.layerName=nations
+tiles.layers.mapdata.nations.vectortile.collections=nations
+
+# 1:100,000 collections; repeat the pattern for all five public layer names.
+tiles.layers.mapdata.municipalities_100k.type=vectortile-generator
+tiles.layers.mapdata.municipalities_100k.resolutionLevels=8-9
+tiles.layers.mapdata.municipalities_100k.layerName=municipalities
+tiles.layers.mapdata.municipalities_100k.vectortile.collections=municipalities_100k
+tiles.layers.mapdata.regions_100k.type=vectortile-generator
+tiles.layers.mapdata.regions_100k.resolutionLevels=8-9
+tiles.layers.mapdata.regions_100k.layerName=regions
+tiles.layers.mapdata.regions_100k.vectortile.collections=regions_100k
+tiles.layers.mapdata.regional_state_administrative_agencies_100k.type=vectortile-generator
+tiles.layers.mapdata.regional_state_administrative_agencies_100k.resolutionLevels=8-9
+tiles.layers.mapdata.regional_state_administrative_agencies_100k.layerName=regional_state_administrative_agencies
+tiles.layers.mapdata.regional_state_administrative_agencies_100k.vectortile.collections=regional_state_administrative_agencies_100k
+tiles.layers.mapdata.wellbeing_services_counties_100k.type=vectortile-generator
+tiles.layers.mapdata.wellbeing_services_counties_100k.resolutionLevels=8-9
+tiles.layers.mapdata.wellbeing_services_counties_100k.layerName=wellbeing_services_counties
+tiles.layers.mapdata.wellbeing_services_counties_100k.vectortile.collections=wellbeing_services_counties_100k
+tiles.layers.mapdata.nations_100k.type=vectortile-generator
+tiles.layers.mapdata.nations_100k.resolutionLevels=8-9
+tiles.layers.mapdata.nations_100k.layerName=nations
+tiles.layers.mapdata.nations_100k.vectortile.collections=nations_100k
+
+# 1:250,000 collections.
+tiles.layers.mapdata.municipalities_250k.type=vectortile-generator
+tiles.layers.mapdata.municipalities_250k.resolutionLevels=6-7
+tiles.layers.mapdata.municipalities_250k.layerName=municipalities
+tiles.layers.mapdata.municipalities_250k.vectortile.collections=municipalities_250k
+tiles.layers.mapdata.regions_250k.type=vectortile-generator
+tiles.layers.mapdata.regions_250k.resolutionLevels=6-7
+tiles.layers.mapdata.regions_250k.layerName=regions
+tiles.layers.mapdata.regions_250k.vectortile.collections=regions_250k
+tiles.layers.mapdata.regional_state_administrative_agencies_250k.type=vectortile-generator
+tiles.layers.mapdata.regional_state_administrative_agencies_250k.resolutionLevels=6-7
+tiles.layers.mapdata.regional_state_administrative_agencies_250k.layerName=regional_state_administrative_agencies
+tiles.layers.mapdata.regional_state_administrative_agencies_250k.vectortile.collections=regional_state_administrative_agencies_250k
+tiles.layers.mapdata.wellbeing_services_counties_250k.type=vectortile-generator
+tiles.layers.mapdata.wellbeing_services_counties_250k.resolutionLevels=6-7
+tiles.layers.mapdata.wellbeing_services_counties_250k.layerName=wellbeing_services_counties
+tiles.layers.mapdata.wellbeing_services_counties_250k.vectortile.collections=wellbeing_services_counties_250k
+tiles.layers.mapdata.nations_250k.type=vectortile-generator
+tiles.layers.mapdata.nations_250k.resolutionLevels=6-7
+tiles.layers.mapdata.nations_250k.layerName=nations
+tiles.layers.mapdata.nations_250k.vectortile.collections=nations_250k
+
+# 1:1,000,000 collections.
+tiles.layers.mapdata.municipalities_1000k.type=vectortile-generator
+tiles.layers.mapdata.municipalities_1000k.resolutionLevels=4-5
+tiles.layers.mapdata.municipalities_1000k.layerName=municipalities
+tiles.layers.mapdata.municipalities_1000k.vectortile.collections=municipalities_1000k
+tiles.layers.mapdata.regions_1000k.type=vectortile-generator
+tiles.layers.mapdata.regions_1000k.resolutionLevels=4-5
+tiles.layers.mapdata.regions_1000k.layerName=regions
+tiles.layers.mapdata.regions_1000k.vectortile.collections=regions_1000k
+tiles.layers.mapdata.regional_state_administrative_agencies_1000k.type=vectortile-generator
+tiles.layers.mapdata.regional_state_administrative_agencies_1000k.resolutionLevels=4-5
+tiles.layers.mapdata.regional_state_administrative_agencies_1000k.layerName=regional_state_administrative_agencies
+tiles.layers.mapdata.regional_state_administrative_agencies_1000k.vectortile.collections=regional_state_administrative_agencies_1000k
+tiles.layers.mapdata.wellbeing_services_counties_1000k.type=vectortile-generator
+tiles.layers.mapdata.wellbeing_services_counties_1000k.resolutionLevels=4-5
+tiles.layers.mapdata.wellbeing_services_counties_1000k.layerName=wellbeing_services_counties
+tiles.layers.mapdata.wellbeing_services_counties_1000k.vectortile.collections=wellbeing_services_counties_1000k
+tiles.layers.mapdata.nations_1000k.type=vectortile-generator
+tiles.layers.mapdata.nations_1000k.resolutionLevels=4-5
+tiles.layers.mapdata.nations_1000k.layerName=nations
+tiles.layers.mapdata.nations_1000k.vectortile.collections=nations_1000k
+
+# 1:4,500,000 collections.
+tiles.layers.mapdata.municipalities_4500k.type=vectortile-generator
+tiles.layers.mapdata.municipalities_4500k.resolutionLevels=0-3
+tiles.layers.mapdata.municipalities_4500k.layerName=municipalities
+tiles.layers.mapdata.municipalities_4500k.vectortile.collections=municipalities_4500k
+tiles.layers.mapdata.regions_4500k.type=vectortile-generator
+tiles.layers.mapdata.regions_4500k.resolutionLevels=0-3
+tiles.layers.mapdata.regions_4500k.layerName=regions
+tiles.layers.mapdata.regions_4500k.vectortile.collections=regions_4500k
+tiles.layers.mapdata.regional_state_administrative_agencies_4500k.type=vectortile-generator
+tiles.layers.mapdata.regional_state_administrative_agencies_4500k.resolutionLevels=0-3
+tiles.layers.mapdata.regional_state_administrative_agencies_4500k.layerName=regional_state_administrative_agencies
+tiles.layers.mapdata.regional_state_administrative_agencies_4500k.vectortile.collections=regional_state_administrative_agencies_4500k
+tiles.layers.mapdata.wellbeing_services_counties_4500k.type=vectortile-generator
+tiles.layers.mapdata.wellbeing_services_counties_4500k.resolutionLevels=0-3
+tiles.layers.mapdata.wellbeing_services_counties_4500k.layerName=wellbeing_services_counties
+tiles.layers.mapdata.wellbeing_services_counties_4500k.vectortile.collections=wellbeing_services_counties_4500k
+tiles.layers.mapdata.nations_4500k.type=vectortile-generator
+tiles.layers.mapdata.nations_4500k.resolutionLevels=0-3
+tiles.layers.mapdata.nations_4500k.layerName=nations
+tiles.layers.mapdata.nations_4500k.vectortile.collections=nations_4500k</code></pre>
+      <p><code>resolutionLevels</code> tarkoittaa TMS:n resolution-listan indeksejä, ei
+        matrix-id:tä tai resolution-arvoa. Jokaisella tasolla valitaan yksi kokoelma kutakin
+        julkista layer-nimeä kohti; kaikki osuvat nimet kirjoitetaan samaan MVT-tiileen.
+        Lähdekokoelmat ovat tässä palvelimen konfiguraatiossa, eivät asiakkaan
+        <code>collections=</code>-valittavissa.</p>
+    </section>
+
+    <section aria-labelledby="questions-title">
+      <h2 id="questions-title">Kommentoitavat päätökset</h2>
+      <ol>
+        <li>Onko tämän kokonaisuuden loogisen tile layerin tunnus <code>mapdata</code>?</li>
+        <li>Vahvistetaanko reitityksen avaimiksi <code>(tileMatrixSetId, resolution-listan tasoindeksi)</code>, joka selvitetään pyynnön matrix-id:stä TMS:n avulla?</li>
+        <li>Onko saman layer-nimen skeema tarkistettava täsmälleen, ja mitä geometrialle sekä feature-id:lle tehdään?</li>
+        <li>Onko tyhjä MVT oikea tulos kaikille kattamattomille osoitteille?</li>
+        <li>Tarvitaanko alias-nimet offline-pyramidin generoinnissa vai vain HTTP-lähteessä?</li>
+        <li>Ilmaistaanko route-entryt nykyisen layerin backingeina vai erillisessä dataset-konfiguraatiossa?</li>
+        <li>Saako sama collection-id esiintyä useassa route-entryssä, jos entryt ovat eri matrixeille?</li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="refs-title">
+      <h2 id="refs-title">Tarkastetut kohdat</h2>
+      <ul class="refs">
+        <li><a href="../../src-community/hakunapi-tiles-core/src/main/java/fi/nls/hakunapi/tiles/zoom/ZoomRoutedVectorTileSource.java">ZoomRoutedVectorTileSource.java</a> ja <a href="../../src-community/hakunapi-tiles-core/src/main/java/fi/nls/hakunapi/tiles/zoom/ZoomBacking.java">ZoomBacking.java</a> — nykyinen zoom-reititys ja valmiin layerin poiminta.</li>
+        <li><a href="../../src-community/hakunapi-tiles-source-vectortile/src/main/java/fi/nls/hakunapi/tiles/source/vectortile/VectorTileGenerator.java">VectorTileGenerator.java</a> ja <a href="../../src-community/hakunapi-tiles-source-vectortile/src/main/java/fi/nls/hakunapi/tiles/source/vectortile/JavaVectorTileGenerator.java">JavaVectorTileGenerator.java</a> — online-generaattorin ja block-polun sopimus.</li>
+        <li><a href="../../src-community/hakunapi-tiles-servlet-jakarta/src/main/java/fi/nls/hakunapi/tiles/servlet/jakarta/TileJSONBuilder.java">TileJSONBuilder.java</a> — nykyinen layer-nimien ja kenttien metadata.</li>
+        <li><a href="../../src-community/hakunapi-tiles-generator/src/main/java/fi/nls/hakunapi/tiles/generator/PyramidGenerator.java">PyramidGenerator.java</a> — saman generaattorin offline- ja block-renderöintikutsut.</li>
+      </ul>
+    </section>
+
+    <footer>
+      Tarkistus: <code>mvn -pl src-community/hakunapi-tiles-source-vectortile -am test</code>
+      Java 21:llä onnistui. Core 136, tiles-core 34 ja vektoritiilimoduuli 29 testiä läpi.
+      Ominaisuuden toteutusta tai sen testejä ei ole vielä lisätty.
+    </footer>
+  </main>
+</body>
+</html>
