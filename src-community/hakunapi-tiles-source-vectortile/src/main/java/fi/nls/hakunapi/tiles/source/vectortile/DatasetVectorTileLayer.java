@@ -19,11 +19,49 @@ import fi.nls.hakunapi.tiles.dataset.TileDatasetEntry;
 public class DatasetVectorTileLayer extends VectorTileLayer {
 
     /** What a tile of one tile matrix is rendered from: the matching dataset entries in dataset order. */
-    public record Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets,
-            Map<String, int[]> targetIndexesByCollection) {
+    public static final class Route {
+        private final TileMatrixSet tileMatrixSet;
+        private final TileMatrix tileMatrix;
+        private final List<Target> targets;
+        private final Map<String, int[]> targetIndexesByCollection;
+        private final int datasetCollectionCount;
+        // the match for the whole dataset, which is what almost every tile request asks for
+        private volatile Match full;
 
-        /** Picks the passed collections that the tile matrix renders, in dataset entry order. */
+        Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets,
+                Map<String, int[]> targetIndexesByCollection, int datasetCollectionCount) {
+            this.tileMatrixSet = tileMatrixSet;
+            this.tileMatrix = tileMatrix;
+            this.targets = targets;
+            this.targetIndexesByCollection = targetIndexesByCollection;
+            this.datasetCollectionCount = datasetCollectionCount;
+        }
+
+        public TileMatrixSet tileMatrixSet() {
+            return tileMatrixSet;
+        }
+
+        public TileMatrix tileMatrix() {
+            return tileMatrix;
+        }
+
+        /**
+         * Picks the passed collections that the tile matrix renders, in dataset entry order. Callers pass either
+         * all collections of the dataset or a subset of them; the whole-dataset result is computed once and reused.
+         */
         public Match match(List<FeatureType> collections) {
+            if (collections.size() != datasetCollectionCount) {
+                return compute(collections);
+            }
+            Match m = full;
+            if (m == null) {
+                m = compute(collections);
+                full = m;
+            }
+            return m;
+        }
+
+        private Match compute(List<FeatureType> collections) {
             FeatureType[] slots = new FeatureType[targets.size()];
             for (int j = 0; j < collections.size(); j++) {
                 FeatureType ft = collections.get(j);
@@ -44,14 +82,14 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
                     names.add(targets.get(i).layerName());
                 }
             }
-            return new Match(cols, names);
+            return new Match(List.copyOf(cols), List.copyOf(names));
         }
     }
 
-    public record Match(List<FeatureType> collections, List<String> layerNames) {
+    public record Target(String collectionId, String layerName) {
     }
 
-    public record Target(String collectionId, String layerName) {
+    public record Match(List<FeatureType> collections, List<String> layerNames) {
     }
 
     private final VectorTileGenerator generator;
@@ -93,7 +131,8 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
                 }
                 Map<String, int[]> byCollection = new HashMap<>();
                 indexes.forEach((id, list) -> byCollection.put(id, list.stream().mapToInt(Integer::intValue).toArray()));
-                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets), Map.copyOf(byCollection)));
+                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets), Map.copyOf(byCollection),
+                        collectionIds(dataset).size()));
             }
             routes.put(tmsId, Map.copyOf(byMatrix));
         }
