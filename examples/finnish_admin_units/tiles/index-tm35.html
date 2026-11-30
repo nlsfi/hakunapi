@@ -38,6 +38,7 @@
 
   const map = new ol.Map({
     target: 'map',
+    controls: [new ol.control.Zoom(), new ol.control.Attribution({ collapsible: false })],
     layers: [
       new ol.layer.VectorTile({
         // OGC API - Tiles order: tile matrix, tile row, tile column
