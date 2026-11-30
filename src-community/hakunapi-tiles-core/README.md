@@ -66,6 +66,59 @@ Per level the cell size is the resolution, the scale denominator is
 derived from the extent — the extent must be a whole number of tiles at every
 level. Tile matrix ids default to the level index; override with `matrixIds`.
 
+### Tile datasets
+
+A dataset publishes several feature collections as one tile layer. Each entry
+maps one collection to a tile matrix set and a list of tile matrices, and may
+rename the MVT layer it produces:
+
+```
+tiles.datasets=roads
+tiles.datasets.roads.entries=wmq1,wmq2
+
+tiles.datasets.roads.wmq1.tileMatrixSet=WebMercatorQuad
+tiles.datasets.roads.wmq1.tileMatrix=0,1,2,3,4,5,6,7,8,9,10,11,12,13
+tiles.datasets.roads.wmq1.collection=road_link_50k
+tiles.datasets.roads.wmq1.layerName=road_link
+
+tiles.datasets.roads.wmq2.tileMatrixSet=WebMercatorQuad
+tiles.datasets.roads.wmq2.tileMatrix=14,15,16,17,18,19,20,21,22,23,24
+tiles.datasets.roads.wmq2.collection=road_link_10k
+tiles.datasets.roads.wmq2.layerName=road_link
+
+tiles.layers=roads
+tiles.layers.roads.type=dataset
+tiles.layers.roads.dataset=roads
+tiles.layers.roads.vectortile.generator=hakunapi
+tiles.layers.roads.tileMatrixSets=WebMercatorQuad
+```
+
+| key | meaning |
+| --- | --- |
+| `tiles.datasets` | dataset ids |
+| `tiles.datasets.<d>.entries` | entry ids of dataset `<d>` |
+| `tiles.datasets.<d>.<e>.tileMatrixSet` | required, one tile matrix set id |
+| `tiles.datasets.<d>.<e>.tileMatrix` | required, comma-separated tile matrix ids, in order |
+| `tiles.datasets.<d>.<e>.collection` | required, exactly one feature collection id |
+| `tiles.datasets.<d>.<e>.layerName` | MVT layer name, default: the collection id |
+| `tiles.layers.<L>.type=dataset` | publishes dataset `tiles.layers.<L>.dataset` (default: `<L>`) as a tile layer |
+| `tiles.layers.<L>.tileMatrixSets` | optional; default: the tile matrix sets of the entries, in entry order. If set, every entry's tile matrix set must be listed |
+
+Rules:
+
+- Parse time: the dataset must be listed in `tiles.datasets`, have at least one
+  entry, and every entry must name a known tile matrix set and existing tile
+  matrices of it. Two entries may not map the same tile matrix set, layer name
+  and tile matrix. Overlapping matrices are allowed when the layer names differ.
+- Startup: every entry's collection must exist and have a geometry. Collections
+  sharing a layer name must have identical property schemas (same names and
+  types); the error names the layer name, both collections and the difference.
+
+A request merges every entry matching the tile matrix set and tile matrix into
+one tile, one MVT layer per layer name. A tile not covered by any entry is
+empty but valid. The tileset metadata and TileJSON list the layer names
+(`road_link`), not the collection ids.
+
 ## Usage
 
 This module is a dependency of every tile source, so it is rarely added

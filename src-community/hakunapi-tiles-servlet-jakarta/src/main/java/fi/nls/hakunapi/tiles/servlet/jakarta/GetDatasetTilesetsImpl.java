@@ -1,8 +1,10 @@
 package fi.nls.hakunapi.tiles.servlet.jakarta;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import jakarta.inject.Inject;
@@ -112,7 +114,7 @@ public class GetDatasetTilesetsImpl {
         String base = service.getCurrentServerURL(headers::getHeaderString);
         String tilesetPath = base + "/tiles/" + tileMatrixSetId;
         return Response.ok(TileJSONBuilder.build(service.getTitle(), service.getDescription(),
-                tilesetPath, tms, datasetCollectionIds(tileMatrixSetId),
+                tilesetPath, tms, publicLayers(tileMatrixSetId),
                 datasetCollections(tileMatrixSetId))).build();
     }
 
@@ -148,12 +150,31 @@ public class GetDatasetTilesetsImpl {
     }
 
     private List<GeospatialData> layers(String tileMatrixSetId) {
-        List<String> ids = datasetCollectionIds(tileMatrixSetId);
-        List<GeospatialData> layers = new ArrayList<>(ids.size());
-        for (int i = 0; i < ids.size(); i++) {
-            String id = ids.get(i);
-            FeatureType ft = service.getCollection(id);
-            layers.add(new GeospatialData(id, ft == null ? null : ft.getTitle(), "vector"));
+        Map<String, FeatureType> layers = publicLayers(tileMatrixSetId);
+        List<GeospatialData> data = new ArrayList<>(layers.size());
+        for (Map.Entry<String, FeatureType> e : layers.entrySet()) {
+            FeatureType ft = e.getValue();
+            data.add(new GeospatialData(e.getKey(), ft == null ? null : ft.getTitle(), "vector"));
+        }
+        return data;
+    }
+
+    /** Public layer name to its representative feature type; the first collection of a name wins. */
+    private Map<String, FeatureType> publicLayers(String tileMatrixSetId) {
+        Map<String, List<String>> publicLayers = new LinkedHashMap<>();
+        for (VectorTileLayer layer : tiles.getVectorLayers()) {
+            if (!layer.supportsTileMatrixSet(tileMatrixSetId)) {
+                continue;
+            }
+            for (Map.Entry<String, List<String>> e : layer.getPublicLayers(tileMatrixSetId).entrySet()) {
+                publicLayers.putIfAbsent(e.getKey(), e.getValue());
+            }
+        }
+        Map<String, FeatureType> layers = new LinkedHashMap<>();
+        for (Map.Entry<String, List<String>> e : publicLayers.entrySet()) {
+            List<String> collectionIds = e.getValue();
+            layers.put(e.getKey(), collectionIds.isEmpty() ? null
+                    : service.getCollection(collectionIds.get(0)));
         }
         return layers;
     }

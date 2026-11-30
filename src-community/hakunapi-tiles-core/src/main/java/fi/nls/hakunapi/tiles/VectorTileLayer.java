@@ -1,6 +1,8 @@
 package fi.nls.hakunapi.tiles;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class VectorTileLayer {
 
@@ -36,6 +38,15 @@ public class VectorTileLayer {
 
     public List<String> getCollectionIds() {
         return collectionIds;
+    }
+
+    /** Public layer name to the collection ids it renders, for the given tile matrix set; by default each collection is its own layer. */
+    public Map<String, List<String>> getPublicLayers(String tileMatrixSetId) {
+        Map<String, List<String>> layers = new LinkedHashMap<>();
+        for (String collectionId : collectionIds) {
+            layers.put(collectionId, List.of(collectionId));
+        }
+        return layers;
     }
 
     /** Whether this layer renders exactly the collection it is named after, so it belongs under /collections/{collectionId}/tiles. */

@@ -4,12 +4,16 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.core.util.CrsUtil;
 import fi.nls.hakunapi.tiles.VectorTileSource;
@@ -20,6 +24,8 @@ import fi.nls.hakunapi.tiles.TileMatrixSet;
 import fi.nls.hakunapi.tiles.TileMatrixSetRegistry;
 import fi.nls.hakunapi.tiles.MapTileSource;
 import fi.nls.hakunapi.tiles.VectorTileLayer;
+import fi.nls.hakunapi.tiles.dataset.TileDataset;
+import fi.nls.hakunapi.tiles.dataset.TileDatasetEntry;
 
 /** Wraps HakunaConfigParser so hakunapi-core stays free of the tiles model. */
 public class TilesConfigParser {
@@ -28,6 +34,7 @@ public class TilesConfigParser {
 
     public static final String PROP_LAYERS = "tiles.layers";
     public static final String PROP_TILE_MATRIX_SETS = "tileMatrixSets";
+    public static final String PROP_DATASETS = "tiles.datasets";
 
     /** Explicit tiles.layers.<id> definitions take precedence over this toggle. */
     public static final String PROP_VECTOR = "tiles.vector";
@@ -129,6 +136,81 @@ public class TilesConfigParser {
         return out;
     }
 
+    /**
+     * Reads tiles.datasets.&lt;datasetId&gt;.* and validates it against the tile matrix set registry.
+     * Entries must not map the same (tileMatrixSet, layerName, tileMatrix) combination.
+     */
+    public TileDataset readTileDataset(String datasetId, TileMatrixSetRegistry tms) {
+        if (!Arrays.asList(cfg.getMultiple(PROP_DATASETS)).contains(datasetId)) {
+            throw new IllegalArgumentException("Dataset " + datasetId + " is not listed in " + PROP_DATASETS);
+        }
+        String p = PROP_DATASETS + "." + datasetId + ".";
+        String[] entryIds = cfg.getMultiple(p + "entries");
+        if (entryIds.length == 0) {
+            throw new IllegalArgumentException("Dataset " + datasetId + " has no entries in " + p + "entries");
+        }
+
+        List<TileDatasetEntry> entries = new ArrayList<>(entryIds.length);
+        Map<String, String> ownerByKey = new HashMap<>();
+        for (String entryId : entryIds) {
+            if (entryId.isEmpty()) {
+                throw new IllegalArgumentException("Dataset " + datasetId + " has an empty entry id in " + p + "entries");
+            }
+            if (entries.stream().anyMatch(e -> e.id().equals(entryId))) {
+                throw new IllegalArgumentException("Dataset " + datasetId + " lists entry " + entryId + " more than once");
+            }
+            TileDatasetEntry entry = readTileDatasetEntry(datasetId, entryId, tms);
+            for (String matrixId : entry.tileMatrixIds()) {
+                String key = entry.tileMatrixSetId() + "|" + entry.layerName() + "|" + matrixId;
+                String owner = ownerByKey.putIfAbsent(key, entryId);
+                if (owner != null) {
+                    throw new IllegalArgumentException("Dataset " + datasetId + " entries " + owner + " and "
+                            + entryId + " both map tileMatrixSet " + entry.tileMatrixSetId() + " tileMatrix "
+                            + matrixId + " for layerName " + entry.layerName());
+                }
+            }
+            entries.add(entry);
+        }
+        return new TileDataset(datasetId, entries);
+    }
+
+    private TileDatasetEntry readTileDatasetEntry(String datasetId, String entryId, TileMatrixSetRegistry tms) {
+        String p = PROP_DATASETS + "." + datasetId + "." + entryId + ".";
+        String where = "dataset " + datasetId + " entry " + entryId;
+
+        String tmsId = cfg.getRequired(p + "tileMatrixSet");
+        TileMatrixSet tileMatrixSet = tms.get(tmsId).orElseThrow(() -> new IllegalArgumentException(
+                where + ": unknown tileMatrixSet " + tmsId));
+
+        String[] matrixIds = cfg.getMultiple(p + "tileMatrix");
+        if (matrixIds.length == 0) {
+            throw new IllegalArgumentException(where + ": tileMatrix must list at least one matrix id");
+        }
+        Set<String> seen = new HashSet<>();
+        for (String matrixId : matrixIds) {
+            if (matrixId.isEmpty()) {
+                throw new IllegalArgumentException(where + ": tileMatrix contains an empty matrix id");
+            }
+            if (tileMatrixSet.getTileMatrix(matrixId).isEmpty()) {
+                throw new IllegalArgumentException(where + ": tileMatrixSet " + tmsId
+                        + " has no tileMatrix " + matrixId);
+            }
+            if (!seen.add(matrixId)) {
+                throw new IllegalArgumentException(where + ": tileMatrix lists " + matrixId + " more than once");
+            }
+        }
+
+        String[] collections = cfg.getMultiple(p + "collection");
+        if (collections.length != 1 || collections[0].isEmpty()) {
+            throw new IllegalArgumentException(where + ": collection must name exactly one collection, got "
+                    + cfg.get(p + "collection", ""));
+        }
+        String collectionId = collections[0];
+        String layerName = cfg.get(p + "layerName", collectionId);
+
+        return new TileDatasetEntry(entryId, tmsId, List.of(matrixIds), collectionId, layerName);
+    }
+
     public String readTileLayerType(String layerId) {
         String p = PROP_LAYERS + "." + layerId + ".";
         return cfg.get(p + "type", readDefaultTileLayerType());
@@ -146,10 +228,10 @@ public class TilesConfigParser {
     }
 
     public VectorTileLayer readVectorTileLayer(Path path, Map<String, VectorTileSource> sourcesByType,
-            TileMatrixSetRegistry tms, String layerId) throws Exception {
+            TileMatrixSetRegistry tms, Map<String, FeatureType> collections, String layerId) throws Exception {
         LOG.info("vector tile layer {}", layerId);
         VectorTileSource source = resolveSource(sourcesByType, layerId);
-        return source.parse(cfg, path, tms, layerId);
+        return source.parse(cfg, path, tms, collections, layerId);
     }
 
     private <S> S resolveSource(Map<String, S> sourcesByType, String layerId) {

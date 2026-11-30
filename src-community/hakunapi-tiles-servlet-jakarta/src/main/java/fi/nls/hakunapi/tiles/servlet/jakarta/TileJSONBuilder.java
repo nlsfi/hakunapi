@@ -31,6 +31,30 @@ public final class TileJSONBuilder {
 
     public static TileJSON build(String name, String description, String tilesetPath,
             TileMatrixSet tms, List<String> layerIds, List<FeatureType> collections) {
+        List<VectorLayerJSON> layers = new ArrayList<>(layerIds.size());
+        for (int i = 0; i < layerIds.size(); i++) {
+            String layerId = layerIds.get(i);
+            FeatureType ft = named(collections, layerId);
+            layers.add(ft == null ? new VectorLayerJSON(layerId, null, Map.of())
+                    : new VectorLayerJSON(ft.getName(), ft.getDescription(), fields(ft)));
+        }
+        return tileJSON(name, description, tilesetPath, tms, layers, collections);
+    }
+
+    /** Each public layer name is described by its representative feature type, which may be null. */
+    public static TileJSON build(String name, String description, String tilesetPath,
+            TileMatrixSet tms, Map<String, FeatureType> layersByPublicName, List<FeatureType> boundsCollections) {
+        List<VectorLayerJSON> layers = new ArrayList<>(layersByPublicName.size());
+        for (Map.Entry<String, FeatureType> e : layersByPublicName.entrySet()) {
+            FeatureType ft = e.getValue();
+            layers.add(ft == null ? new VectorLayerJSON(e.getKey(), null, Map.of())
+                    : new VectorLayerJSON(e.getKey(), ft.getDescription(), fields(ft)));
+        }
+        return tileJSON(name, description, tilesetPath, tms, layers, boundsCollections);
+    }
+
+    private static TileJSON tileJSON(String name, String description, String tilesetPath,
+            TileMatrixSet tms, List<VectorLayerJSON> layers, List<FeatureType> boundsCollections) {
         List<TileMatrix> matrices = tms.getTileMatrices();
         int minzoom = 0;
         int maxzoom = 0;
@@ -40,16 +64,8 @@ public final class TileJSONBuilder {
         }
 
         List<String> tiles = List.of(tilesetPath + "/{z}/{y}/{x}");
-
-        List<VectorLayerJSON> layers = new ArrayList<>(layerIds.size());
-        for (int i = 0; i < layerIds.size(); i++) {
-            String layerId = layerIds.get(i);
-            FeatureType ft = named(collections, layerId);
-            layers.add(ft == null ? new VectorLayerJSON(layerId, null, Map.of())
-                    : new VectorLayerJSON(ft.getName(), ft.getDescription(), fields(ft)));
-        }
         return new TileJSON(name, description, tiles, minzoom, maxzoom,
-                bounds(collections), layers);
+                bounds(boundsCollections), layers);
     }
 
     private static FeatureType named(List<FeatureType> collections, String name) {

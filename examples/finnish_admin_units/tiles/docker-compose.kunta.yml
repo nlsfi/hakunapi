@@ -1,0 +1,32 @@
+name: hakunapi-tile-datasets-kunta
+
+# Needs data/SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_{10k,100k}.gpkg (NLS open data, CC 4.0)
+# Run from this directory: docker compose -f docker-compose.kunta.yml up --build
+# For a proxy or mirror: MAVEN_SETTINGS_XML=$HOME/.m2/settings.xml docker compose -f docker-compose.kunta.yml up --build
+# Map: http://localhost:8094/   API: http://localhost:8094/features/
+secrets:
+  maven_settings:
+    file: ${MAVEN_SETTINGS_XML:-./maven-settings.xml}
+
+services:
+  hakunapi:
+    build:
+      context: ../../..
+      dockerfile: examples/finnish_admin_units/tiles/Dockerfile
+      secrets:
+        - maven_settings
+    volumes:
+      - ./cfg-kunta:/app/config:ro
+      - ./data:/app/data:ro
+    environment:
+      CATALINA_OPTS: -Dfeatures.hakuna.config.path=/app/config/tiles.properties
+  web:
+    image: nginx:alpine
+    ports:
+      - "8094:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./index-kunta.html:/usr/share/nginx/html/index.html:ro
+      - ./index-tm35.html:/usr/share/nginx/html/tm35.html:ro
+    depends_on:
+      - hakunapi

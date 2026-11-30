@@ -67,7 +67,7 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
                     || (type != null && mapSourcesByType.containsKey(type));
             if (isVector) {
                 vectorLayers.add(parser.readVectorTileLayer(configPath, vectorSourcesByType,
-                        tileMatrixSets, layerId));
+                        tileMatrixSets, collections, layerId));
             } else if (isMap) {
                 mapLayers.add(parser.readMapTileLayer(configPath, mapSourcesByType,
                         tileMatrixSets, layerId));
@@ -80,6 +80,10 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
         if (parser.isVectorAutoPublishEnabled()) {
             addAutoPublishedLayers(parser, configPath, vectorSourcesByType, tileMatrixSets,
                     collections, vectorLayers);
+        }
+
+        for (VectorTileLayer layer : vectorLayers) {
+            layer.getSource().validate(layer, collections);
         }
 
         if (vectorLayers.isEmpty() && mapLayers.isEmpty()) {
@@ -161,7 +165,7 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
                 continue;
             }
             vectorLayers.add(parser.readVectorTileLayer(configPath, candidates,
-                    tileMatrixSets, ft.getName()));
+                    tileMatrixSets, collections, ft.getName()));
         }
     }
 }

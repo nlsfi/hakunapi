@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.tiles.source.vectortile;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.time.Instant;
@@ -133,6 +134,84 @@ public class JavaVectorTileGeneratorTest {
         assertEquals(1, layers.size());
         assertEquals("hit", layers.get(0).name);
         assertEquals(1, layers.get(0).features.size());
+    }
+
+    @Test
+    public void customLayerNameReplacesCollectionName() throws Exception {
+        StubFeatureType ft = pointType("buildings", 500, 500);
+        List<Layer> layers = decodeNamed(Collections.singletonList(ft),
+                Collections.singletonList("custom"));
+        assertEquals(1, layers.size());
+        assertEquals("custom", layers.get(0).name);
+        assertEquals(1, layers.get(0).features.size());
+    }
+
+    @Test
+    public void nullLayerNameFallsBackToCollectionName() throws Exception {
+        StubFeatureType ft = pointType("buildings", 500, 500);
+        List<Layer> layers = decodeNamed(Collections.singletonList(ft),
+                Collections.singletonList(null));
+        assertEquals(1, layers.size());
+        assertEquals("buildings", layers.get(0).name);
+    }
+
+    @Test
+    public void twoCollectionsWithCustomNamesYieldTwoLayers() throws Exception {
+        StubFeatureType a = pointType("a_source", 400, 400);
+        StubFeatureType b = pointType("b_source", 600, 600);
+        List<Layer> layers = decodeNamed(Arrays.asList(a, b), Arrays.asList("first", "second"));
+        assertEquals(2, layers.size());
+        assertEquals("first", layers.get(0).name);
+        assertEquals("second", layers.get(1).name);
+    }
+
+    @Test
+    public void defaultLayerNamesDelegateWhenNullOrEqualToCollectionName() throws Exception {
+        StubFeatureType ft = pointType("buildings", 500, 500);
+        RecordingGenerator generator = new RecordingGenerator();
+        TileContext c = ctx();
+        RecordingGenerator.last = null;
+        generator.generate(c, Collections.singletonList(ft),
+                Collections.singletonList("buildings"), "application/vnd.mapbox-vector-tile",
+                Collections.emptyMap());
+        assertSame(c, RecordingGenerator.last);
+
+        RecordingGenerator.last = null;
+        generator.generate(c, Collections.singletonList(ft),
+                Collections.singletonList(null), "application/vnd.mapbox-vector-tile",
+                Collections.emptyMap());
+        assertSame(c, RecordingGenerator.last);
+    }
+
+    @Test(expected = UnsupportedOperationException.class)
+    public void defaultLayerNameThrowsForRenamedLayer() throws Exception {
+        StubFeatureType ft = pointType("buildings", 500, 500);
+        new RecordingGenerator().generate(ctx(), Collections.singletonList(ft),
+                Collections.singletonList("renamed"), "application/vnd.mapbox-vector-tile",
+                Collections.emptyMap());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void layerNameSizeMismatchIsRejected() throws Exception {
+        StubFeatureType ft = pointType("buildings", 500, 500);
+        new JavaVectorTileGenerator().generate(ctx(), Collections.singletonList(ft),
+                Arrays.asList("a", "b"), "application/vnd.mapbox-vector-tile",
+                Collections.emptyMap());
+    }
+
+    private StubFeatureType pointType(String name, double x, double y) {
+        StubFeatureType ft = new StubFeatureType(name, HakunaGeometryType.POINT,
+                Arrays.asList(prop("kohdeluokka", HakunaPropertyType.INT)));
+        ft.addFeature(1L, new HakunaGeometryJTS(GF.createPoint(new Coordinate(x, y))), 1);
+        return ft;
+    }
+
+    private List<Layer> decodeNamed(List<FeatureType> collections, List<String> names)
+            throws Exception {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        new JavaVectorTileGenerator().generate(ctx(), collections, names,
+                "application/vnd.mapbox-vector-tile", Collections.emptyMap()).get().writeTo(baos);
+        return MvtDecoder.decodeTile(baos.toByteArray());
     }
 
     private static Geometry square(double minX, double minY, double maxX, double maxY) {

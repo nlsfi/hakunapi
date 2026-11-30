@@ -8,7 +8,7 @@ The dataset depicts the municipalities, regions, Regional State Administrative A
 
 The Division into Administrative Areas dataset is produced and maintained by the National Land Survey of Finland. It includes comprehensive administrative boundary data for Finland at multiple hierarchical levels and map scales.
 
-The 2025 dataset contains five administrative hierarchy levels: Municipalities (Kunta), Regions (Maakunta), Regional State Administrative Agencies (Aluehallintovirasto), Wellbeing Services Counties (Hyvinvointialue), and Nations (Valtakunta). Each level is available at five map scales: 1:10,000, 1:100,000, 1:250,000, 1:1,000,000, and 1:4,500,000, resulting in 25 total feature collections.
+The 2026 dataset contains five administrative hierarchy levels: Municipalities (Kunta), Regions (Maakunta), Regional State Administrative Agencies (Aluehallintovirasto), Wellbeing Services Counties (Hyvinvointialue), and Nations (Valtakunta). Each level is available at five map scales: 1:10,000, 1:100,000, 1:250,000, 1:1,000,000, and 1:4,500,000, resulting in 25 total feature collections.
 
 The dataset is updated annually in January to reflect municipal boundary changes. For complete technical specifications, see the [official product description](https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/datasets-and-interfaces/product-descriptions/division-administrative-areas-vector).
 
@@ -24,11 +24,11 @@ The GeoPackage files can be downloaded from the National Land Survey of Finland'
 4. Extract each zip file to obtain the GeoPackage files
 
 The extracted GeoPackage files should follow this naming convention:
-- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2025_10k.gpkg`
-- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2025_100k.gpkg`
-- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2025_250k.gpkg`
-- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2025_1000k.gpkg`
-- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2025_4500k.gpkg`
+- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_10k.gpkg`
+- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_100k.gpkg`
+- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_250k.gpkg`
+- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_1000k.gpkg`
+- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_4500k.gpkg`
 
 Each GeoPackage file contains all five administrative levels as separate tables (Kunta, Maakunta, Aluehallintovirasto, Hyvinvointialue, Valtakunta).
 
@@ -119,3 +119,29 @@ Configure request limits in `administrative_areas.properties`:
 getfeatures.limit.default=1000
 getfeatures.limit.max=10000
 ```
+
+## Vector tiles (OGC API - Tiles)
+
+The `tiles/` directory publishes the municipalities (Kunta) as Mapbox Vector Tiles from the same GeoPackage files. Both scales are served as one MVT layer `kunta`: the 1:100k data is used at low zoom levels and the 1:10k data at high zoom levels (WebMercatorQuad: zoom 0-9 / 10-24, ETRS-TM35FIN: zoom 0-6 / 7-13).
+
+### Data
+
+The tiles are made from the 1:10,000 and 1:100,000 GeoPackage files, downloaded as described in [Getting the Data](#getting-the-data) above. Place the two 2026 files in `examples/finnish_admin_units/tiles/data/` (ignored by git). For another year, update the paths in `tiles/cfg-kunta/tiles.properties`.
+
+### Running
+
+Requires Docker (Maven runs inside the image build). The preview pages load MapLibre GL, OpenLayers and proj4 from unpkg.com. Run from `examples/finnish_admin_units/tiles/`:
+
+```
+docker compose -f docker-compose.kunta.yml up --build
+```
+
+The Docker build passes `maven-settings.xml` to Maven as a build secret (it does not end up in the image). The committed file is plain Maven Central access. If the build needs a proxy or a mirror, point to your own file instead of editing it: `MAVEN_SETTINGS_XML=$HOME/.m2/settings.xml docker compose -f docker-compose.kunta.yml up --build`.
+
+- Map preview (Web Mercator, MapLibre GL): http://localhost:8094/
+- Map preview (ETRS-TM35FIN, OpenLayers): http://localhost:8094/tm35.html
+- API: http://localhost:8094/features/
+
+### Tile URLs
+
+Tile URLs follow the OGC API - Tiles order `/{tileMatrix}/{tileRow}/{tileCol}`, i.e. row (y) before column (x). This differs from the common XYZ `/{z}/{x}/{y}` order, so adapt URL templates accordingly. Find the exact tile endpoints from the `tiles` links of the collection or dataset at http://localhost:8094/features/.

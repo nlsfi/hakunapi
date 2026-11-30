@@ -42,7 +42,13 @@ public class TileMatrixSet {
     }
 
     public Optional<TileMatrix> getTileMatrix(String tileMatrixId) {
-        return tileMatrices.stream().filter(tm -> tm.getId().equals(tileMatrixId)).findAny();
+        for (int i = 0; i < tileMatrices.size(); i++) {
+            TileMatrix tm = tileMatrices.get(i);
+            if (tm.getId().equals(tileMatrixId)) {
+                return Optional.of(tm);
+            }
+        }
+        return Optional.empty();
     }
 
 }
