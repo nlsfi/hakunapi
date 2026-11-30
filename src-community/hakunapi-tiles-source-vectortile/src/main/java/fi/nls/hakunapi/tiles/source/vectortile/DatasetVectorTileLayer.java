@@ -1,28 +1,73 @@
 package fi.nls.hakunapi.tiles.source.vectortile;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import fi.nls.hakunapi.tiles.TileMatrix;
+import fi.nls.hakunapi.tiles.TileMatrixSet;
+import fi.nls.hakunapi.tiles.TileMatrixSetRegistry;
 import fi.nls.hakunapi.tiles.VectorTileLayer;
 import fi.nls.hakunapi.tiles.VectorTileSource;
 import fi.nls.hakunapi.tiles.dataset.TileDataset;
 import fi.nls.hakunapi.tiles.dataset.TileDatasetEntry;
 
 public class DatasetVectorTileLayer extends VectorTileLayer {
+
+    /** What a tile of one tile matrix is rendered from: the matching dataset entries in dataset order. */
+    public record Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets) {
+    }
+
+    public record Target(String collectionId, String layerName) {
+    }
+
     private final VectorTileGenerator generator;
     private final TileDataset dataset;
     private final Set<String> passthroughParams;
+    // tile matrix set id -> tile matrix id -> route, resolved once because tiles are requested very often
+    private final Map<String, Map<String, Route>> routes;
 
     public DatasetVectorTileLayer(String id, String title, String description, VectorTileSource source,
             List<String> tileMatrixSetIds, List<String> mediaTypes,
-            VectorTileGenerator generator, TileDataset dataset, Set<String> passthroughParams) {
+            VectorTileGenerator generator, TileDataset dataset, Set<String> passthroughParams,
+            TileMatrixSetRegistry tms) {
         super(id, title, description, source, collectionIds(dataset), tileMatrixSetIds, mediaTypes, null);
         this.generator = generator;
         this.dataset = dataset;
         this.passthroughParams = Set.copyOf(passthroughParams);
+        this.routes = resolveRoutes(tileMatrixSetIds, dataset, tms);
+    }
+
+    private static Map<String, Map<String, Route>> resolveRoutes(List<String> tileMatrixSetIds, TileDataset dataset,
+            TileMatrixSetRegistry tms) {
+        Map<String, Map<String, Route>> routes = new HashMap<>();
+        for (String tmsId : tileMatrixSetIds) {
+            TileMatrixSet tileMatrixSet = tms.get(tmsId).orElse(null);
+            if (tileMatrixSet == null) {
+                continue;
+            }
+            Map<String, Route> byMatrix = new HashMap<>();
+            for (TileMatrix tm : tileMatrixSet.getTileMatrices()) {
+                List<Target> targets = new ArrayList<>();
+                for (TileDatasetEntry entry : dataset.entries()) {
+                    if (entry.tileMatrixSetId().equals(tmsId) && entry.tileMatrixIds().contains(tm.getId())) {
+                        targets.add(new Target(entry.collectionId(), entry.layerName()));
+                    }
+                }
+                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets)));
+            }
+            routes.put(tmsId, Map.copyOf(byMatrix));
+        }
+        return Map.copyOf(routes);
+    }
+
+    /** The route of a tile matrix, or null if the tile matrix set or the tile matrix is not supported. */
+    public Route route(String tileMatrixSetId, String tileMatrixId) {
+        Map<String, Route> byMatrix = routes.get(tileMatrixSetId);
+        return byMatrix == null ? null : byMatrix.get(tileMatrixId);
     }
 
     private static List<String> collectionIds(TileDataset dataset) {
