@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Maven settings used by the Docker build.
-  Copy to maven-settings.xml (ignored by git) and edit if the build needs a proxy or a mirror.
-  Without edits this behaves like plain Maven Central access.
+  Behaves like plain Maven Central access. If the build needs a proxy or a mirror, use your own file
+  with MAVEN_SETTINGS_XML=/path/to/settings.xml (or adapt the commented examples below).
 -->
 <settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
 

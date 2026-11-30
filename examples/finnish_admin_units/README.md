@@ -130,13 +130,13 @@ The tiles are made from the 1:10,000 and 1:100,000 GeoPackage files, downloaded 
 
 ### Running
 
-Requires Docker (Maven runs inside the image build) and npm (used once to fetch MapLibre GL, OpenLayers and proj4 for the preview pages). Run from `examples/finnish_admin_units/tiles/`:
+Requires Docker (Maven runs inside the image build). The preview pages load MapLibre GL, OpenLayers and proj4 from unpkg.com. Run from `examples/finnish_admin_units/tiles/`:
 
 ```
-./prepare.sh && docker compose -f docker-compose.kunta.yml up --build
+docker compose -f docker-compose.kunta.yml up --build
 ```
 
-`prepare.sh` fetches MapLibre and creates `maven-settings.xml` from `maven-settings.example.xml`. The Docker build passes that file to Maven as a build secret (it does not end up in the image and is ignored by git). If the build needs a proxy or a mirror to reach Maven Central, edit it. You can also point to an existing file with `MAVEN_SETTINGS_XML=$HOME/.m2/settings.xml`.
+The Docker build passes `maven-settings.xml` to Maven as a build secret (it does not end up in the image). The committed file is plain Maven Central access. If the build needs a proxy or a mirror, point to your own file instead of editing it: `MAVEN_SETTINGS_XML=$HOME/.m2/settings.xml docker compose -f docker-compose.kunta.yml up --build`.
 
 - Map preview (Web Mercator, MapLibre GL): http://localhost:8094/
 - Map preview (ETRS-TM35FIN, OpenLayers): http://localhost:8094/tm35.html
