@@ -46,6 +46,34 @@ Combined with `tiles.vector=true` (see
 [hakunapi-tiles-core](../hakunapi-tiles-core/README.md)), every geometry
 collection is published as vector tiles with no per-collection configuration.
 
+## Dataset source
+
+The `dataset` type (`DatasetVectorTileSource`) publishes a tile dataset defined
+in [hakunapi-tiles-core](../hakunapi-tiles-core/README.md#tile-datasets). It is
+configured with the same `vectortile.generator`, `vectortile.format` and
+`vectortile.passthroughParams` keys, and `tiles.layers.<L>.dataset` names the
+dataset (default: the layer id):
+
+```
+tiles.layers=roads
+tiles.layers.roads.type=dataset
+tiles.layers.roads.dataset=roads
+tiles.layers.roads.vectortile.generator=hakunapi
+tiles.layers.roads.tileMatrixSets=WebMercatorQuad
+```
+
+A request generates one tile from all matching entries in a single generator
+call, so each entry's features are written to the MVT layer named by its
+`layerName`. Entries whose collection is not part of the request are skipped.
+Requests outside a matrix's extent, or for a tile matrix set the layer does not
+list, are not found.
+
+The generator must support layer names. `VectorTileGenerator` has a
+`generate` overload taking a layer name per collection. The `hakunapi` generator
+supports it. The default implementation accepts only the collection's own name
+and throws `UnsupportedOperationException` for any other, so the `empty`
+generator can serve a dataset only with `layerName` equal to the collection id.
+
 ## Geometry
 
 A ring is clipped in float coordinates and snapped to the MVT grid afterwards.
