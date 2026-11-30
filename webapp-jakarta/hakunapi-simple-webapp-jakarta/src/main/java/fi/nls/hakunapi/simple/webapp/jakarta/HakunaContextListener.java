@@ -122,10 +122,16 @@ public class HakunaContextListener implements ServletContextListener {
                 LOG.warn("No collections configured and no API extension published anything");
             }
 
+            List<OutputFormat> outputFormats = getOutputFormats(parser);
+            List<MetadataFormat> metadataFormats = getMetadataFormats(outputFormats);
+            boolean htmlEnabled = metadataFormats.contains(MetadataFormat.HTML);
+
             List<ConformanceClass> conformsTo = new ArrayList<>();
             conformsTo.add(ConformanceClass.COMMON_CORE);
             conformsTo.add(ConformanceClass.COMMON_JSON);
-            conformsTo.add(ConformanceClass.COMMON_HTML);
+            if (htmlEnabled) {
+                conformsTo.add(ConformanceClass.COMMON_HTML);
+            }
             conformsTo.add(ConformanceClass.COMMON_OAS30);
             conformsTo.add(ConformanceClass.COMMON_COLLECTIONS);
 
@@ -133,7 +139,9 @@ public class HakunaContextListener implements ServletContextListener {
                 conformsTo.add(ConformanceClass.Core);
                 conformsTo.add(ConformanceClass.OpenAPI30);
                 conformsTo.add(ConformanceClass.GeoJSON);
-                conformsTo.add(ConformanceClass.HTML);
+                if (htmlEnabled) {
+                    conformsTo.add(ConformanceClass.HTML);
+                }
                 conformsTo.add(ConformanceClass.CRS);
                 conformsTo.add(ConformanceClass.GPKG);
 
@@ -159,9 +167,6 @@ public class HakunaContextListener implements ServletContextListener {
                 conformsTo.addAll(extensionClasses);
             }
 
-
-            List<OutputFormat> outputFormats = getOutputFormats(parser);
-
             List<FilterParser> filterParsers = Arrays.asList(CQL2Text.INSTANCE);
             CQL2Functions.INSTANCE.register();
             FunctionsContent functionsMetadata = CQL2Functions.INSTANCE.toFunctionsMetadata();
@@ -179,7 +184,9 @@ public class HakunaContextListener implements ServletContextListener {
             service.setSecuritySchemes(securitySchemes);
             service.setSecurityRequirements(securityRequirements);
             service.setFunctions(functionsMetadata);
-            service.setMetadataFormats(List.of(MetadataFormat.JSON, MetadataFormat.HTML));
+            service.setMetadataFormats(htmlEnabled
+                    ? List.of(MetadataFormat.JSON, MetadataFormat.HTML)
+                    : List.of(MetadataFormat.JSON));
             service.setKnownSrids(knownSrids);
             
             ServiceTelemetry telemetry = TelemetryConfigParser.parse(service, parser);
@@ -281,6 +288,14 @@ public class HakunaContextListener implements ServletContextListener {
                 .orElseThrow(() -> new RuntimeException("Could not find any CRS registry!"));
 	}
     
+    // JSON is always served; other metadata formats only when an output format with the same id is registered
+    private static List<MetadataFormat> getMetadataFormats(List<OutputFormat> outputFormats) {
+        return Arrays.stream(MetadataFormat.values())
+                .filter(m -> m == MetadataFormat.JSON
+                        || outputFormats.stream().anyMatch(f -> m.id.equals(f.getId())))
+                .collect(Collectors.toList());
+    }
+
     private List<OutputFormat> getOutputFormats(HakunaConfigParser config) {
         List<OutputFormat> outputFormats = new ArrayList<>();
         for (String format : config.getMultiple("formats")) {

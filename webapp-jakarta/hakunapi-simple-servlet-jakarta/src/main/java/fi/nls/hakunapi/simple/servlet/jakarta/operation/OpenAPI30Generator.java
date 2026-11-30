@@ -18,6 +18,7 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 
 import fi.nls.hakunapi.core.FeatureServiceConfig;
+import fi.nls.hakunapi.core.MetadataFormat;
 import fi.nls.hakunapi.core.extension.OpenAPISchemaContributors;
 import fi.nls.hakunapi.core.operation.ApiOperation;
 import fi.nls.hakunapi.core.operation.ApiTag;
@@ -203,11 +204,21 @@ public class OpenAPI30Generator {
         return responsesByContentType;
     }
 
+    // resources declare every metadata media type; only registered ones are served
+    private boolean isUnregisteredMetadataType(String contentType) {
+        return java.util.Arrays.stream(MetadataFormat.values())
+                .filter(m -> m.contentTypes.contains(contentType))
+                .anyMatch(m -> !service.getMetadataFormats().contains(m));
+    }
+
     private PathItem getPathItem(ApiOperation op, Map<String, Class<?>> responsesByContentType, List<Parameter> parameters) {
         Content content = new Content();
 
         for (Map.Entry<String, Class<?>> kvp : responsesByContentType.entrySet()) {
             String contentType = kvp.getKey();
+            if (isUnregisteredMetadataType(contentType)) {
+                continue;
+            }
             Class<?> responseClass = kvp.getValue();
             Schema schema = getSchema(responseClass);
             MediaType mediaType = new MediaType().schema(schema);

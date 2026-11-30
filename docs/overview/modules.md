@@ -315,7 +315,7 @@ Classes `OutputFormatGeoJSONTextSeq` and `OutputFormatNDGeoJSON` implemented by 
 
 As specified by the [OGC API Features](https://ogcapi.ogc.org/features/) Part 1, it's recommened for feature services to provide also supoort for [HTML 5](https://html.spec.whatwg.org/) encoding (the media type `text/html`) as an output format.
 
-This support is implemented by the `hakunapi-html` module and it can be enabled in a Hakunapi feature service using a configuration line like `formats=geojson,html`. An user receives HTML content when the `f=html` URL parameter or the `Accept` header with `text/html` is available in a request.
+This support is implemented by the `hakunapi-html` module and it can be enabled in a Hakunapi feature service using a configuration line like `formats=geojson,html`. HTML is not served, nor advertised, unless it is enabled this way; without it requests with `Accept: text/html` get JSON. An user receives HTML content when the `f=html` URL parameter or the `Accept` header with `text/html` is available in a request.
 
 The HTML content produced includes an interactive Leaflet map by default, with features visualized on a configurable tile layer and displayed in a data table. Maps work with any coordinate system configured via proj4 definitions and per-SRID tile settings, handling both geographic and projected CRS transparently. The HTML templates are customizable and can be extended or replaced for application-specific needs. 
 
