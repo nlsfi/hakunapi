@@ -42,6 +42,7 @@ public class FeaturesApiExtension implements ApiExtension {
     @Override
     public List<ConformanceClass> getConformanceClasses() {
         List<ConformanceClass> classes = new ArrayList<>();
+        classes.add(ConformanceClass.COMMON_COLLECTIONS);
         classes.add(ConformanceClass.Core);
         classes.add(ConformanceClass.OpenAPI30);
         classes.add(ConformanceClass.GeoJSON);

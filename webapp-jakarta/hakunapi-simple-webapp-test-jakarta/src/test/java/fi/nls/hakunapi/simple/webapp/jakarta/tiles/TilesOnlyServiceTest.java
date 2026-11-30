@@ -44,6 +44,7 @@ public class TilesOnlyServiceTest extends JerseyTest {
                         equalTo(ConformanceClass.TILES_CORE.uri),
                         equalTo(ConformanceClass.TILES_DATASET_TILESETS.uri)))
                 .assertThat("$.conformsTo", not(hasItem(equalTo(ConformanceClass.Core.uri))))
+                .assertThat("$.conformsTo", not(hasItem(equalTo(ConformanceClass.COMMON_COLLECTIONS.uri))))
                 .assertThat("$.conformsTo", not(hasItem(equalTo(ConformanceClass.GeoJSON.uri))))
                 .assertThat("$.conformsTo", not(hasItem(equalTo(ConformanceClass.QUERYABLES.uri))))
                 .assertThat("$.conformsTo", not(hasItem(equalTo(ConformanceClass.CQL2_TEXT.uri))));
@@ -82,6 +83,12 @@ public class TilesOnlyServiceTest extends JerseyTest {
     public void testNoCollectionTilesNorItems() {
         assertEquals(404, target("/collections/basemap/tiles").request().get().getStatus());
         assertEquals(404, target("/collections/roads/items").request().get().getStatus());
+    }
+
+    @Test
+    public void testCollectionsNotPublished() {
+        assertEquals(404, target("/collections").request().get().getStatus());
+        assertFalse(target("/").request().get(String.class).contains("/collections"));
     }
 
     @Test

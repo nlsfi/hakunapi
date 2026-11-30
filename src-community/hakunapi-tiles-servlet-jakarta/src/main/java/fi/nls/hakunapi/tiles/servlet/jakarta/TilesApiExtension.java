@@ -76,6 +76,7 @@ public class TilesApiExtension implements ApiExtension {
         classes.add(ConformanceClass.TILES_TILESETS_LIST);
 
         if (hasGeodataTilesets()) {
+            classes.add(ConformanceClass.COMMON_COLLECTIONS);
             classes.add(ConformanceClass.TILES_GEODATA_TILESETS);
         }
         if (tiles.hasVectorLayers()) {

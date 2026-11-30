@@ -144,7 +144,6 @@ public class HakunaContextListener implements ServletContextListener {
                 conformsTo.add(ConformanceClass.COMMON_HTML);
             }
             conformsTo.add(ConformanceClass.COMMON_OAS30);
-            conformsTo.add(ConformanceClass.COMMON_COLLECTIONS);
 
             for (ApiExtension extension : extensions) {
                 List<ConformanceClass> extensionClasses = extension.getConformanceClasses();
