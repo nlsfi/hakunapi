@@ -23,16 +23,13 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
         private final TileMatrixSet tileMatrixSet;
         private final TileMatrix tileMatrix;
         private final List<Target> targets;
-        private final Map<String, int[]> targetIndexesByCollection;
         // what the whole dataset renders for this tile matrix; resolved at startup by bindCollections
         private volatile Match all = new Match(List.of(), List.of());
 
-        Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets,
-                Map<String, int[]> targetIndexesByCollection) {
+        Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets) {
             this.tileMatrixSet = tileMatrixSet;
             this.tileMatrix = tileMatrix;
             this.targets = targets;
-            this.targetIndexesByCollection = targetIndexesByCollection;
         }
 
         public TileMatrixSet tileMatrixSet() {
@@ -48,37 +45,31 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
             return all;
         }
 
-        void bindAll(List<FeatureType> datasetCollections) {
-            all = compute(datasetCollections);
-        }
-
-        /** Picks the passed collections that the tile matrix renders, in dataset entry order. */
+        /** Only the passed collections, in dataset entry order; for requests that narrow the dataset. */
         public Match match(List<FeatureType> collections) {
-            return compute(collections);
+            Map<String, FeatureType> byName = new HashMap<>();
+            for (int i = 0; i < collections.size(); i++) {
+                byName.putIfAbsent(collections.get(i).getName(), collections.get(i));
+            }
+            return select(byName);
         }
 
-        private Match compute(List<FeatureType> collections) {
-            FeatureType[] slots = new FeatureType[targets.size()];
-            for (int j = 0; j < collections.size(); j++) {
-                FeatureType ft = collections.get(j);
-                int[] indexes = targetIndexesByCollection.get(ft.getName());
-                if (indexes != null) {
-                    for (int i : indexes) {
-                        if (slots[i] == null) {
-                            slots[i] = ft;
-                        }
-                    }
+        void bind(Map<String, FeatureType> datasetCollections) {
+            all = select(datasetCollections);
+        }
+
+        private Match select(Map<String, FeatureType> byName) {
+            List<FeatureType> collections = new ArrayList<>(targets.size());
+            List<String> layerNames = new ArrayList<>(targets.size());
+            for (int i = 0; i < targets.size(); i++) {
+                Target target = targets.get(i);
+                FeatureType ft = byName.get(target.collectionId());
+                if (ft != null) {
+                    collections.add(ft);
+                    layerNames.add(target.layerName());
                 }
             }
-            List<FeatureType> cols = new ArrayList<>(slots.length);
-            List<String> names = new ArrayList<>(slots.length);
-            for (int i = 0; i < slots.length; i++) {
-                if (slots[i] != null) {
-                    cols.add(slots[i]);
-                    names.add(targets.get(i).layerName());
-                }
-            }
-            return new Match(List.copyOf(cols), List.copyOf(names));
+            return new Match(List.copyOf(collections), List.copyOf(layerNames));
         }
     }
 
@@ -121,13 +112,7 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
                         targets.add(new Target(entry.collectionId(), entry.layerName()));
                     }
                 }
-                Map<String, List<Integer>> indexes = new HashMap<>();
-                for (int i = 0; i < targets.size(); i++) {
-                    indexes.computeIfAbsent(targets.get(i).collectionId(), k -> new ArrayList<>()).add(i);
-                }
-                Map<String, int[]> byCollection = new HashMap<>();
-                indexes.forEach((id, list) -> byCollection.put(id, list.stream().mapToInt(Integer::intValue).toArray()));
-                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets), Map.copyOf(byCollection)));
+                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets)));
             }
             routes.put(tmsId, Map.copyOf(byMatrix));
         }
@@ -136,16 +121,9 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
 
     /** Resolves what the whole dataset renders for every tile matrix, once the service collections are known. */
     public void bindCollections(Map<String, FeatureType> collections) {
-        List<FeatureType> all = new ArrayList<>();
-        for (String id : getCollectionIds()) {
-            FeatureType ft = collections.get(id);
-            if (ft != null) {
-                all.add(ft);
-            }
-        }
         for (Map<String, Route> byMatrix : routes.values()) {
             for (Route route : byMatrix.values()) {
-                route.bindAll(all);
+                route.bind(collections);
             }
         }
     }
