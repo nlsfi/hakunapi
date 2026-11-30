@@ -8,7 +8,7 @@ The dataset depicts the municipalities, regions, Regional State Administrative A
 
 The Division into Administrative Areas dataset is produced and maintained by the National Land Survey of Finland. It includes comprehensive administrative boundary data for Finland at multiple hierarchical levels and map scales.
 
-The 2025 dataset contains five administrative hierarchy levels: Municipalities (Kunta), Regions (Maakunta), Regional State Administrative Agencies (Aluehallintovirasto), Wellbeing Services Counties (Hyvinvointialue), and Nations (Valtakunta). Each level is available at five map scales: 1:10,000, 1:100,000, 1:250,000, 1:1,000,000, and 1:4,500,000, resulting in 25 total feature collections.
+The 2026 dataset contains five administrative hierarchy levels: Municipalities (Kunta), Regions (Maakunta), Regional State Administrative Agencies (Aluehallintovirasto), Wellbeing Services Counties (Hyvinvointialue), and Nations (Valtakunta). Each level is available at five map scales: 1:10,000, 1:100,000, 1:250,000, 1:1,000,000, and 1:4,500,000, resulting in 25 total feature collections.
 
 The dataset is updated annually in January to reflect municipal boundary changes. For complete technical specifications, see the [official product description](https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/datasets-and-interfaces/product-descriptions/division-administrative-areas-vector).
 
@@ -24,11 +24,11 @@ The GeoPackage files can be downloaded from the National Land Survey of Finland'
 4. Extract each zip file to obtain the GeoPackage files
 
 The extracted GeoPackage files should follow this naming convention:
-- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2025_10k.gpkg`
-- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2025_100k.gpkg`
-- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2025_250k.gpkg`
-- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2025_1000k.gpkg`
-- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2025_4500k.gpkg`
+- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_10k.gpkg`
+- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_100k.gpkg`
+- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_250k.gpkg`
+- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_1000k.gpkg`
+- `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_4500k.gpkg`
 
 Each GeoPackage file contains all five administrative levels as separate tables (Kunta, Maakunta, Aluehallintovirasto, Hyvinvointialue, Valtakunta).
 
