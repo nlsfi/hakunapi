@@ -85,6 +85,13 @@ public class TilesOnlyServiceTest extends JerseyTest {
     }
 
     @Test
+    public void testCollectionsParamBlocked() {
+        assertEquals(400, target("/tiles/WebMercatorQuad/0/0/0").queryParam("collections", "roads")
+                .request().get().getStatus());
+        assertFalse(target("/api").request().get(String.class).contains("collections parameter"));
+    }
+
+    @Test
     public void testHtmlNotOffered() {
         assertEquals(400, target("/").queryParam("f", "html").request().get().getStatus());
     }

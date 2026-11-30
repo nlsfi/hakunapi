@@ -105,7 +105,7 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
                 accelerated.getTilesetIds().size());
         return new TilesApiExtension(
                 new TilesServiceConfig(vectorLayers, mapLayers, tileMatrixSets), collectionless,
-                accelerated);
+                accelerated, context.featuresPublished());
     }
 
     private AcceleratedTilesets readAcceleratedTilesets(List<VectorTileLayer> layers) {

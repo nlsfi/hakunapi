@@ -89,6 +89,9 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
         if (layers.isEmpty()) {
             return ResponseUtil.exception(Status.NOT_FOUND, "Unsupported tileMatrixSetId");
         }
+        if (collectionsParam != null && service.getCollections().isEmpty()) {
+            return ResponseUtil.exception(Status.BAD_REQUEST, "The collections parameter is not supported");
+        }
         Set<String> requested = parseCollections(collectionsParam);
 
         if (requested != null) {
