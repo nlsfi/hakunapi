@@ -82,6 +82,10 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
                     collections, vectorLayers);
         }
 
+        for (VectorTileLayer layer : vectorLayers) {
+            layer.getSource().validate(layer, collections);
+        }
+
         if (vectorLayers.isEmpty() && mapLayers.isEmpty()) {
             LOG.info("No tile layers configured, OGC API - Tiles not published");
             return null;
