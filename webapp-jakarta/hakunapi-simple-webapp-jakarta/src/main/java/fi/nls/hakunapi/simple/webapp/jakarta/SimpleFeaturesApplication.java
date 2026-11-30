@@ -60,11 +60,11 @@ public class SimpleFeaturesApplication extends ResourceConfig {
         List<OperationImpl> opToImpl = new ArrayList<>();
         // Core is REQUIRED
         opToImpl.add(new OperationImpl(new LandingPageOperation(), LandingPageImpl.class));
-        opToImpl.add(new OperationImpl(new ConformanceOperation(), ConformanceImpl.class));
         if (service.getConformanceClasses().contains(ConformanceClass.COMMON_COLLECTIONS)) {
             opToImpl.add(new OperationImpl(new CollectionsMetadataOperation(), CollectionsMetadataImpl.class));
             opToImpl.add(new OperationImpl(new CollectionMetadataOperation(), CollectionMetadataImpl.class));
         }
+        opToImpl.add(new OperationImpl(new ConformanceOperation(), ConformanceImpl.class));
 
         for (ApiExtension extension : service.getApiExtensions()) {
             opToImpl.addAll(extension.getOperations());
