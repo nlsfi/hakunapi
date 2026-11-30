@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.tiles.TileMatrix;
 import fi.nls.hakunapi.tiles.TileMatrixSet;
 import fi.nls.hakunapi.tiles.TileMatrixSetRegistry;
@@ -20,6 +21,34 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
     /** What a tile of one tile matrix is rendered from: the matching dataset entries in dataset order. */
     public record Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets,
             Map<String, int[]> targetIndexesByCollection) {
+
+        /** Picks the passed collections that the tile matrix renders, in dataset entry order. */
+        public Match match(List<FeatureType> collections) {
+            FeatureType[] slots = new FeatureType[targets.size()];
+            for (int j = 0; j < collections.size(); j++) {
+                FeatureType ft = collections.get(j);
+                int[] indexes = targetIndexesByCollection.get(ft.getName());
+                if (indexes != null) {
+                    for (int i : indexes) {
+                        if (slots[i] == null) {
+                            slots[i] = ft;
+                        }
+                    }
+                }
+            }
+            List<FeatureType> cols = new ArrayList<>(slots.length);
+            List<String> names = new ArrayList<>(slots.length);
+            for (int i = 0; i < slots.length; i++) {
+                if (slots[i] != null) {
+                    cols.add(slots[i]);
+                    names.add(targets.get(i).layerName());
+                }
+            }
+            return new Match(cols, names);
+        }
+    }
+
+    public record Match(List<FeatureType> collections, List<String> layerNames) {
     }
 
     public record Target(String collectionId, String layerName) {

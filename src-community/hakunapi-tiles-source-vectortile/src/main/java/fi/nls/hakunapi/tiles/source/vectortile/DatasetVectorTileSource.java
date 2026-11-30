@@ -151,36 +151,15 @@ public class DatasetVectorTileSource implements VectorTileSource {
             return Optional.empty();
         }
 
-        List<DatasetVectorTileLayer.Target> targets = route.targets();
-        // one pass over the passed collections; slots keep the dataset entry order
-        FeatureType[] slots = new FeatureType[targets.size()];
-        for (int j = 0; j < collections.size(); j++) {
-            FeatureType ft = collections.get(j);
-            int[] indexes = route.targetIndexesByCollection().get(ft.getName());
-            if (indexes != null) {
-                for (int i : indexes) {
-                    if (slots[i] == null) {
-                        slots[i] = ft;
-                    }
-                }
-            }
-        }
-        List<FeatureType> cols = new ArrayList<>(slots.length);
-        List<String> names = new ArrayList<>(slots.length);
-        for (int i = 0; i < slots.length; i++) {
-            if (slots[i] != null) {
-                cols.add(slots[i]);
-                names.add(targets.get(i).layerName());
-            }
-        }
+        DatasetVectorTileLayer.Match match = route.match(collections);
 
         String format = l.getMediaTypes().get(0);
-        if (cols.isEmpty()) {
+        if (match.collections().isEmpty()) {
             return Optional.of(new BodyTile(tileMatrixSetId, tileMatrix, tileRow, tileCol, format, out -> {}));
         }
 
         TileContext ctx = VectorTileGeneratorSource.toTileContext(route.tileMatrixSet(), route.tileMatrix(), tileRow, tileCol);
-        Optional<TileBody> body = l.getGenerator().generate(ctx, cols, names, mediaType, requestParams);
+        Optional<TileBody> body = l.getGenerator().generate(ctx, match.collections(), match.layerNames(), mediaType, requestParams);
         return body.map(b -> new BodyTile(tileMatrixSetId, tileMatrix, tileRow, tileCol, format, b));
     }
 }
