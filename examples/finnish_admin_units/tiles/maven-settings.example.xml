@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Maven settings used by the Docker build.
+  Copy to maven-settings.xml (ignored by git) and edit if the build needs a proxy or a mirror.
+  Without edits this behaves like plain Maven Central access.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+
+  <!--
+  <proxies>
+    <proxy>
+      <id>http-proxy</id>
+      <active>true</active>
+      <protocol>http</protocol>
+      <host>proxy.example.com</host>
+      <port>8080</port>
+      <nonProxyHosts>*.example.com</nonProxyHosts>
+    </proxy>
+    <proxy>
+      <id>https-proxy</id>
+      <active>true</active>
+      <protocol>https</protocol>
+      <host>proxy.example.com</host>
+      <port>8080</port>
+      <nonProxyHosts>*.example.com</nonProxyHosts>
+    </proxy>
+  </proxies>
+  -->
+
+  <!--
+  <mirrors>
+    <mirror>
+      <id>internal-mirror</id>
+      <mirrorOf>*</mirrorOf>
+      <url>https://repo.example.com/maven-public/</url>
+    </mirror>
+  </mirrors>
+  -->
+
+</settings>

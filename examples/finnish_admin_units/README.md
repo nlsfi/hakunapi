@@ -135,11 +135,13 @@ The `data/` directory is ignored by git. If you use another year, update the pat
 
 ### Running
 
-Requires Docker, Maven and npm (npm is used once to fetch MapLibre GL for the preview page). Run from `examples/finnish_admin_units/tiles/`:
+Requires Docker (Maven runs inside the image build) and npm (used once to fetch MapLibre GL for the preview page). Run from `examples/finnish_admin_units/tiles/`:
 
 ```
-./build.sh && docker compose -f docker-compose.kunta.yml up --build
+./prepare.sh && docker compose -f docker-compose.kunta.yml up --build
 ```
+
+`prepare.sh` fetches MapLibre and creates `maven-settings.xml` from `maven-settings.example.xml`. The Docker build passes that file to Maven as a build secret (it does not end up in the image and is ignored by git). If the build needs a proxy or a mirror to reach Maven Central, edit it. You can also point to an existing file with `MAVEN_SETTINGS_XML=$HOME/.m2/settings.xml`.
 
 - Map preview: http://localhost:8094/
 - API: http://localhost:8094/features/
