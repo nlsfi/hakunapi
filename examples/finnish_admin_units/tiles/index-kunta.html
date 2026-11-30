@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>hakunapi tile dataset example: municipalities</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <script src="vendor/maplibre-gl.js"></script>
+  <style>
+    html, body, #map { margin: 0; height: 100%; }
+    #info { position: absolute; top: 8px; left: 8px; z-index: 1; background: #fffe; padding: 6px 10px;
+            font: 13px/1.4 sans-serif; border-radius: 4px; }
+  </style>
+</head>
+<body>
+<div id="info"></div>
+<div id="map"></div>
+<script>
+  const map = new maplibregl.Map({
+    container: 'map',
+    center: [25, 64.5],
+    zoom: 4.5,
+    maxZoom: 16,
+    style: {
+      version: 8,
+      sources: {
+        // one source, one layer name: "kunta" comes from the 100k collection below z10 and the 10k collection from z10
+        kunta: { type: 'vector', maxzoom: 24, tiles: [location.origin + '/features/tiles/WebMercatorQuad/{z}/{y}/{x}'],
+                 attribution: 'Contains data from the National Land Survey of Finland (CC BY 4.0)' }
+      },
+      layers: [
+        { id: 'bg', type: 'background', paint: { 'background-color': '#eef3f7' } },
+        { id: 'kunta-fill', type: 'fill', source: 'kunta', 'source-layer': 'kunta',
+          paint: { 'fill-opacity': 0.6, 'fill-color': ['match', ['%', ['to-number', ['get', 'natcode']], 6],
+            0, '#fde68a', 1, '#bbf7d0', 2, '#bfdbfe', 3, '#fbcfe8', 4, '#ddd6fe', '#fed7aa'] } },
+        { id: 'kunta-line', type: 'line', source: 'kunta', 'source-layer': 'kunta',
+          paint: { 'line-color': '#334155', 'line-width': 0.8 } }
+      ]
+    }
+  });
+  map.addControl(new maplibregl.NavigationControl());
+  const info = document.getElementById('info');
+  const update = () => {
+    const z = map.getZoom();
+    info.innerHTML = 'zoom ' + z.toFixed(1) + ' &mdash; municipalities from <b>' + (Math.floor(z) < 10 ? '1:100k' : '1:10k') +
+      '</b>, same layer <code>kunta</code>';
+  };
+  map.on('zoom', update); update();
+</script>
+</body>
+</html>

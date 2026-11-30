@@ -1,0 +1,25 @@
+name: hakunapi-tile-datasets-kunta
+
+# Needs data/SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_{10k,100k}.gpkg (NLS open data, CC 4.0)
+# Run from this directory: ./build.sh && docker compose -f docker-compose.kunta.yml up --build
+# Map: http://localhost:8094/   API: http://localhost:8094/features/
+services:
+  hakunapi:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ./cfg-kunta:/app/config:ro
+      - ./data:/app/data:ro
+    environment:
+      CATALINA_OPTS: -Dfeatures.hakuna.config.path=/app/config/tiles.properties
+  web:
+    image: nginx:alpine
+    ports:
+      - "8094:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./index-kunta.html:/usr/share/nginx/html/index.html:ro
+      - ./vendor:/usr/share/nginx/html/vendor:ro
+    depends_on:
+      - hakunapi
