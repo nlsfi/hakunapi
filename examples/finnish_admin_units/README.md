@@ -124,14 +124,9 @@ getfeatures.limit.max=10000
 
 The `tiles/` directory publishes the municipalities (Kunta) as Mapbox Vector Tiles from the same GeoPackage files. Both scales are served as one MVT layer `kunta`: the 1:100k data is used at low zoom levels and the 1:10k data at high zoom levels (WebMercatorQuad: zoom 0-9 / 10-24, ETRS-TM35FIN: zoom 0-6 / 7-13).
 
-### Getting the data
+### Data
 
-1. Download the Division into Administrative Areas (vector) GeoPackage zip files for scales 1:10,000 and 1:100,000 from [Maanmittauslaitos Open Data](https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/datasets-and-interfaces) (see [Getting the Data](#getting-the-data) above).
-2. Extract the zip files and place the `.gpkg` files in `examples/finnish_admin_units/tiles/data/`:
-   - `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_10k.gpkg`
-   - `SuomenHallinnollisetKuntajakopohjaisetAluejaot_2026_100k.gpkg`
-
-The `data/` directory is ignored by git. If you use another year, update the paths in `tiles/cfg-kunta/tiles.properties`. The data is licensed under the CC 4.0 licence described [above](#license), so keep the attribution.
+The tiles are made from the 1:10,000 and 1:100,000 GeoPackage files, downloaded as described in [Getting the Data](#getting-the-data) above. Place the two 2026 files in `examples/finnish_admin_units/tiles/data/` (ignored by git). For another year, update the paths in `tiles/cfg-kunta/tiles.properties`.
 
 ### Running
 
