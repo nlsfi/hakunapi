@@ -3,6 +3,9 @@ package fi.nls.hakunapi.tiles.source.vectortile;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -13,6 +16,8 @@ import org.slf4j.LoggerFactory;
 
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
+import fi.nls.hakunapi.core.property.HakunaProperty;
+import fi.nls.hakunapi.core.property.HakunaPropertyType;
 import fi.nls.hakunapi.tiles.BodyTile;
 import fi.nls.hakunapi.tiles.Tile;
 import fi.nls.hakunapi.tiles.TileBody;
@@ -81,6 +86,60 @@ public class DatasetVectorTileSource implements VectorTileSource {
             }
         }
         return allowed;
+    }
+
+    @Override
+    public void validate(VectorTileLayer layer, Map<String, FeatureType> collections) {
+        DatasetVectorTileLayer l = (DatasetVectorTileLayer) layer;
+        Map<String, Map.Entry<String, FeatureType>> firstByLayerName = new HashMap<>();
+        for (TileDatasetEntry entry : l.getDataset().entries()) {
+            String where = "tile layer " + l.getId() + ": entry " + entry.id();
+            FeatureType ft = collections.get(entry.collectionId());
+            if (ft == null) {
+                throw new IllegalArgumentException(where + " uses collection " + entry.collectionId()
+                        + " which does not exist");
+            }
+            if (ft.getGeom() == null) {
+                throw new IllegalArgumentException(where + " uses collection " + entry.collectionId()
+                        + " which has no geometry");
+            }
+            Map.Entry<String, FeatureType> first = firstByLayerName.putIfAbsent(entry.layerName(),
+                    Map.entry(entry.collectionId(), ft));
+            if (first != null && !first.getKey().equals(entry.collectionId())) {
+                validateSameSchema(l.getId(), entry.layerName(), first.getKey(), first.getValue(),
+                        entry.collectionId(), ft);
+            }
+        }
+    }
+
+    private static void validateSameSchema(String layerId, String layerName, String nameA, FeatureType a,
+            String nameB, FeatureType b) {
+        Map<String, HakunaPropertyType> propsA = propertyTypes(a);
+        Map<String, HakunaPropertyType> propsB = propertyTypes(b);
+        Set<String> names = new LinkedHashSet<>(propsA.keySet());
+        names.addAll(propsB.keySet());
+        for (String name : names) {
+            HakunaPropertyType typeA = propsA.get(name);
+            HakunaPropertyType typeB = propsB.get(name);
+            if (typeA == null || typeB == null) {
+                throw new IllegalArgumentException("tile layer " + layerId + ": layerName " + layerName
+                        + " collections " + nameA + " and " + nameB + " differ: property " + name
+                        + " is missing in " + (typeA == null ? nameA : nameB));
+            }
+            if (typeA != typeB) {
+                throw new IllegalArgumentException("tile layer " + layerId + ": layerName " + layerName
+                        + " collections " + nameA + " and " + nameB + " differ: property " + name
+                        + " type " + typeA + " vs " + typeB);
+            }
+        }
+    }
+
+    private static Map<String, HakunaPropertyType> propertyTypes(FeatureType ft) {
+        Map<String, HakunaPropertyType> types = new LinkedHashMap<>();
+        for (HakunaProperty p : ft.getProperties()) {
+            types.put(p.getName(), p.getType());
+        }
+        return types;
     }
 
     @Override
