@@ -127,6 +127,8 @@ srid.4258.degrees=true
 
 `formats` lists the enabled formats; the default is `json` only. Keys under `formats.<n>.` are passed to the format; `formats.<n>.type` defaults to `<n>`, so the name normally is the type.
 
+HTML is served only when `formats` includes an `html` format. Without it the service answers JSON/GeoJSON only: `Accept: text/html` is served as JSON, `f=html` is rejected with 400, and HTML is not advertised in the conformance classes, links or the OpenAPI document.
+
 | Type | Module | Keys |
 | --- | --- | --- |
 | `json` | hakunapi-geojson | `forceLonLat` (default `false`), `formatter.degrees`, `formatter.meters` |
