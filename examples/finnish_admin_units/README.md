@@ -145,3 +145,7 @@ The Docker build passes `maven-settings.xml` to Maven as a build secret (it does
 ### Tile URLs
 
 Tile URLs follow the OGC API - Tiles order `/{tileMatrix}/{tileRow}/{tileCol}`, i.e. row (y) before column (x). This differs from the common XYZ `/{z}/{x}/{y}` order, so adapt URL templates accordingly. Find the exact tile endpoints from the `tiles` links of the collection or dataset at http://localhost:8094/features/.
+
+### Tiles only (without the Features API)
+
+To publish only the tiles, uncomment `hakuna.features=false` in `tiles/cfg-kunta/tiles.properties` and restart the example. The Features operations and conformance classes are then left out (`/collections/{id}/items` etc. return 404). The collections stay configured, because the dataset tile layer reads the data from them. Only the dataset tiles `/tiles/...` are served, and the service has no `/collections`. The Features output formats are no longer needed, so `formats=geojson,html` can be reduced to `formats=html`.

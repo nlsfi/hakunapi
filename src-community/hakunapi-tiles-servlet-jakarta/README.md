@@ -23,6 +23,21 @@ the `tiles.*` configuration.
 Resources are registered only for the kinds of layer configured. Each map tile
 layer is published as a collection of its own, with no `items`.
 
+## Tiles without Features
+
+A service can publish only OGC API - Tiles. Set `hakuna.features=false` (or
+configure no collections), so the Features operations, their conformance
+classes and the default GeoJSON format are left out. The dataset tiles at
+`/tiles` are then the only vector tiles, and their `collections` query
+parameter is rejected with 400.
+
+The core declares only the Common classes `core`, `json`, `oas30` and, when HTML
+is enabled, `html`. `/collections`, `/collections/{collectionId}` and the
+landing page `data` link are registered only when an extension declares
+`common-2/conf/collections`: Features does when it is published, and Tiles does
+when it has collection-level tilesets (map layers or collection vector
+tilesets). A dataset-only service therefore has no `/collections`.
+
 ## Status and support
 
 Community module under `src-community/`: built and tested with the core

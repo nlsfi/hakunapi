@@ -37,6 +37,8 @@ public class TilesApiExtension implements ApiExtension {
 
     private final AcceleratedTilesets accelerated;
 
+    private final boolean collectionsParam;
+
     public TilesApiExtension(TilesServiceConfig tiles) {
         this(tiles, Set.of(), AcceleratedTilesets.NONE);
     }
@@ -47,12 +49,18 @@ public class TilesApiExtension implements ApiExtension {
 
     public TilesApiExtension(TilesServiceConfig tiles, Set<String> collectionlessVectorLayers,
             AcceleratedTilesets accelerated) {
+        this(tiles, collectionlessVectorLayers, accelerated, true);
+    }
+
+    public TilesApiExtension(TilesServiceConfig tiles, Set<String> collectionlessVectorLayers,
+            AcceleratedTilesets accelerated, boolean collectionsParam) {
         if (!tiles.hasVectorLayers() && !tiles.hasMapLayers()) {
             throw new IllegalArgumentException("No tile layers, do not publish OGC API - Tiles!");
         }
         this.tiles = tiles;
         this.collectionlessVectorLayers = Set.copyOf(collectionlessVectorLayers);
         this.accelerated = accelerated;
+        this.collectionsParam = collectionsParam;
     }
 
     @Override
@@ -68,6 +76,7 @@ public class TilesApiExtension implements ApiExtension {
         classes.add(ConformanceClass.TILES_TILESETS_LIST);
 
         if (hasGeodataTilesets()) {
+            classes.add(ConformanceClass.COMMON_COLLECTIONS);
             classes.add(ConformanceClass.TILES_GEODATA_TILESETS);
         }
         if (tiles.hasVectorLayers()) {
@@ -88,7 +97,7 @@ public class TilesApiExtension implements ApiExtension {
         operations.add(new OperationImpl(new GetTileMatrixSetsOperation(), TileMatrixSetsImpl.class));
         if (tiles.hasVectorLayers()) {
             operations.add(new OperationImpl(new GetDatasetTilesetsListOperation(), GetDatasetTilesetsImpl.class));
-            operations.add(new OperationImpl(new GetDatasetTileOperation(), GetDatasetTileImpl.class));
+            operations.add(new OperationImpl(new GetDatasetTileOperation(collectionsParam), GetDatasetTileImpl.class));
         }
 
         if (hasCollectionVectorTilesets()) {

@@ -39,7 +39,8 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
     public ApiExtension create(ApiExtensionContext context) throws Exception {
         HakunaConfigParser config = context.config();
         Path configPath = context.configPath();
-        Map<String, FeatureType> collections = context.collections();
+        Map<String, FeatureType> collections = context.dataCollections();
+        Map<String, FeatureType> published = context.collections();
         TilesConfigParser parser = new TilesConfigParser(config);
         if (!parser.hasTileLayers() && !parser.isVectorAutoPublishEnabled()) {
             return null;
@@ -93,7 +94,7 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
 
         Set<String> collectionless = new HashSet<>();
         for (VectorTileLayer layer : vectorLayers) {
-            if (layer.isCollectionTileset() && !collections.containsKey(layer.getId())) {
+            if (layer.isCollectionTileset() && !published.containsKey(layer.getId())) {
                 collectionless.add(layer.getId());
             }
         }
@@ -105,7 +106,7 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
                 accelerated.getTilesetIds().size());
         return new TilesApiExtension(
                 new TilesServiceConfig(vectorLayers, mapLayers, tileMatrixSets), collectionless,
-                accelerated);
+                accelerated, !published.isEmpty());
     }
 
     private AcceleratedTilesets readAcceleratedTilesets(List<VectorTileLayer> layers) {

@@ -54,6 +54,7 @@ import fi.nls.hakunapi.core.util.PropertyUtil;
 import fi.nls.hakunapi.cql2.function.CQL2Functions;
 import fi.nls.hakunapi.cql2.text.CQL2Text;
 import fi.nls.hakunapi.geojson.hakuna.OutputFormatGeoJSON;
+import fi.nls.hakunapi.simple.servlet.jakarta.FeaturesApiExtension;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
@@ -117,14 +118,24 @@ public class HakunaContextListener implements ServletContextListener {
                 collections.put(collectionId, ft);
             }
 
-            List<ApiExtension> extensions = loadApiExtensions(parser, configPath, collections);
+            // The collections still back the tiles when the Features API is turned off, they are just not published
+            boolean featuresEnabled = !collections.isEmpty()
+                    && Boolean.parseBoolean(parser.get("hakuna.features", "true"));
+
+            List<ApiExtension> extensions = loadApiExtensions(parser, configPath, collections, featuresEnabled);
             if (collections.isEmpty() && extensions.isEmpty()) {
                 LOG.warn("No collections configured and no API extension published anything");
             }
 
-            List<OutputFormat> outputFormats = getOutputFormats(parser);
+            List<OutputFormat> outputFormats = getOutputFormats(parser, featuresEnabled);
             List<MetadataFormat> metadataFormats = getMetadataFormats(outputFormats);
             boolean htmlEnabled = metadataFormats.contains(MetadataFormat.HTML);
+
+            if (featuresEnabled) {
+                FeaturesApiExtension features = new FeaturesApiExtension(htmlEnabled);
+                toClose.add(features);
+                extensions.add(0, features);
+            }
 
             List<ConformanceClass> conformsTo = new ArrayList<>();
             conformsTo.add(ConformanceClass.COMMON_CORE);
@@ -133,33 +144,6 @@ public class HakunaContextListener implements ServletContextListener {
                 conformsTo.add(ConformanceClass.COMMON_HTML);
             }
             conformsTo.add(ConformanceClass.COMMON_OAS30);
-            conformsTo.add(ConformanceClass.COMMON_COLLECTIONS);
-
-            if (!collections.isEmpty()) {
-                conformsTo.add(ConformanceClass.Core);
-                conformsTo.add(ConformanceClass.OpenAPI30);
-                conformsTo.add(ConformanceClass.GeoJSON);
-                if (htmlEnabled) {
-                    conformsTo.add(ConformanceClass.HTML);
-                }
-                conformsTo.add(ConformanceClass.CRS);
-                conformsTo.add(ConformanceClass.GPKG);
-
-                conformsTo.add(ConformanceClass.QUERYABLES);
-                conformsTo.add(ConformanceClass.QUERYABLES_QUERY_PARAMETERS);
-                conformsTo.add(ConformanceClass.FILTER);
-                conformsTo.add(ConformanceClass.FEATURES_FILTER);
-
-                conformsTo.add(ConformanceClass.CQL2_TEXT);
-                // conformsTo.add(ConformanceClass.CQL2_JSON_ENCODING);
-                conformsTo.add(ConformanceClass.BASIC_CQL2);
-                conformsTo.add(ConformanceClass.ADVANCED_COMPARISON_OPERATORS);
-                conformsTo.add(ConformanceClass.CASE_INSENSITIVE_COMPARISON);
-                conformsTo.add(ConformanceClass.BASIC_SPATIAL_FUNCTIONS);
-                conformsTo.add(ConformanceClass.BAISC_SPATIAL_FUNCTIONS_PLUS);
-                conformsTo.add(ConformanceClass.SPATIAL_FUNCTIONS);
-                conformsTo.add(ConformanceClass.FUNCTIONS);
-            }
 
             for (ApiExtension extension : extensions) {
                 List<ConformanceClass> extensionClasses = extension.getConformanceClasses();
@@ -171,7 +155,7 @@ public class HakunaContextListener implements ServletContextListener {
             CQL2Functions.INSTANCE.register();
             FunctionsContent functionsMetadata = CQL2Functions.INSTANCE.toFunctionsMetadata();
 
-            SimpleFeatureServiceConfig service = new SimpleFeatureServiceConfig(collections, outputFormats, filterParsers);
+            SimpleFeatureServiceConfig service = new SimpleFeatureServiceConfig(featuresEnabled ? collections : new LinkedHashMap<>(), outputFormats, filterParsers);
             service.setApiExtensions(extensions);
             service.setInfo(info);
             service.setServers(servers);
@@ -264,8 +248,9 @@ public class HakunaContextListener implements ServletContextListener {
     }
 
     private List<ApiExtension> loadApiExtensions(HakunaConfigParser config, Path configPath,
-            Map<String, FeatureType> collections) throws Exception {
-        ApiExtensionContext context = new ApiExtensionContext(config, configPath, collections);
+            Map<String, FeatureType> collections, boolean featuresPublished) throws Exception {
+        ApiExtensionContext context = new ApiExtensionContext(config, configPath,
+                featuresPublished ? collections : new LinkedHashMap<>(), collections);
         List<ApiExtension> extensions = new ArrayList<>();
         for (ApiExtensionFactory factory : ServiceLoader.load(ApiExtensionFactory.class)) {
             // ServiceLoader gives no order; a null result means nothing is configured for the factory
@@ -296,7 +281,7 @@ public class HakunaContextListener implements ServletContextListener {
                 .collect(Collectors.toList());
     }
 
-    private List<OutputFormat> getOutputFormats(HakunaConfigParser config) {
+    private List<OutputFormat> getOutputFormats(HakunaConfigParser config, boolean hasCollections) {
         List<OutputFormat> outputFormats = new ArrayList<>();
         for (String format : config.getMultiple("formats")) {
             Map<String, String> formatConfig = config.getAllStartingWith("formats." + format + ".");
@@ -308,7 +293,7 @@ public class HakunaContextListener implements ServletContextListener {
                 outputFormats.add(f);
             }
         }
-        if (outputFormats.isEmpty()) {
+        if (outputFormats.isEmpty() && hasCollections) {
             return Collections.singletonList(OutputFormatGeoJSON.INSTANCE);
         }
         return outputFormats;

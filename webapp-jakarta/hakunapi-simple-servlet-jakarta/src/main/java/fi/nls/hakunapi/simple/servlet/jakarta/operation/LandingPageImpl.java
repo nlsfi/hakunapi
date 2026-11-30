@@ -22,6 +22,7 @@ import fi.nls.hakunapi.core.extension.ApiExtension;
 import fi.nls.hakunapi.core.i18n.LangNegotiation;
 import fi.nls.hakunapi.core.param.LangParam;
 import fi.nls.hakunapi.core.schemas.Link;
+import fi.nls.hakunapi.core.ConformanceClass;
 import fi.nls.hakunapi.core.schemas.Root;
 import fi.nls.hakunapi.core.util.Links;
 import fi.nls.hakunapi.core.util.U;
@@ -116,12 +117,17 @@ public class LandingPageImpl {
         if (html) {
             builder.alternate(alternateContentType);
         }
-        builder.api("application/vnd.oai.openapi+json;version=3.0")
-                .collections(MediaType.APPLICATION_JSON)
-                .conformance(MediaType.APPLICATION_JSON);
+        boolean collections = service.getConformanceClasses().contains(ConformanceClass.COMMON_COLLECTIONS);
+        builder.api("application/vnd.oai.openapi+json;version=3.0");
+        if (collections) {
+            builder.collections(MediaType.APPLICATION_JSON);
+        }
+        builder.conformance(MediaType.APPLICATION_JSON);
         if (html) {
-            builder.collections(MediaType.TEXT_HTML)
-                    .conformance(MediaType.TEXT_HTML);
+            if (collections) {
+                builder.collections(MediaType.TEXT_HTML);
+            }
+            builder.conformance(MediaType.TEXT_HTML);
         }
         Root root = builder
                 .additionalLinks(additionalLinks)

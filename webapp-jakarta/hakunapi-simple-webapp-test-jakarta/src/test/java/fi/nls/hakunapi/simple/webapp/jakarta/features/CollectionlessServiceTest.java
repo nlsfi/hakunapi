@@ -38,8 +38,8 @@ public class CollectionlessServiceTest extends JerseyTest {
                 .assertThat("$.conformsTo", hasItems(
                         equalTo("http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/core"),
                         equalTo("http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/json"),
-                        equalTo("http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/oas30"),
-                        equalTo("http://www.opengis.net/spec/ogcapi-common-2/1.0/conf/collections")))
+                        equalTo("http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/oas30")))
+                .assertThat("$.conformsTo", not(hasItem(equalTo("http://www.opengis.net/spec/ogcapi-common-2/1.0/conf/collections"))))
                 .assertThat("$.conformsTo", not(hasItem(equalTo("http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/html"))))
                 .assertThat("$.conformsTo", not(hasItem(equalTo("http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/core"))))
                 .assertThat("$.conformsTo", not(hasItem(equalTo("http://www.opengis.net/spec/ogcapi-features-3/1.0/conf/queryables"))))
