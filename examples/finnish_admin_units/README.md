@@ -148,4 +148,4 @@ Tile URLs follow the OGC API - Tiles order `/{tileMatrix}/{tileRow}/{tileCol}`, 
 
 ### Tiles only (without the Features API)
 
-To publish only the tiles, run `docker compose -f docker-compose.kunta-tiles-only.yml up --build` (port 8095, config `tiles/cfg-kunta-tiles-only/tiles.properties`). The setting `hakuna.features=false` leaves out the Features operations and conformance classes (`/collections/{id}/items` etc. return 404). The collections are still configured, because the dataset tile layer reads the data from them. Only the dataset tiles `/tiles/...` are served, and `/collections` does not list the Features collections.
+To publish only the tiles, uncomment `hakuna.features=false` in `tiles/cfg-kunta/tiles.properties` and restart the example. The Features operations and conformance classes are then left out (`/collections/{id}/items` etc. return 404). The collections stay configured, because the dataset tile layer reads the data from them. Only the dataset tiles `/tiles/...` are served, and the service has no `/collections`. The Features output formats are no longer needed, so `formats=geojson,html` can be reduced to `formats=html`.
