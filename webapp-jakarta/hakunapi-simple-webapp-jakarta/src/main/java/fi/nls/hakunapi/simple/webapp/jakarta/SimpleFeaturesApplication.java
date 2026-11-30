@@ -74,20 +74,24 @@ public class SimpleFeaturesApplication extends ResourceConfig {
         opToImpl.add(new OperationImpl(new CollectionsMetadataOperation(), CollectionsMetadataImpl.class));
         opToImpl.add(new OperationImpl(new CollectionMetadataOperation(), CollectionMetadataImpl.class));
         opToImpl.add(new OperationImpl(new ConformanceOperation(), ConformanceImpl.class));
-        opToImpl.add(new OperationImpl(new GetFeatureByIdOperation(), GetCollectionItemByIdOperation.class));
-        opToImpl.add(new OperationImpl(new GetFeaturesOperation(), GetCollectionItemsOperation.class));
-        opToImpl.add(new OperationImpl(new GetSchemaOperation(), GetCollectionSchemaImpl.class));
 
-        if (service.conformsTo(ConformanceClass.FILTER)) {
-            opToImpl.add(new OperationImpl(new GetQueryablesOperation(), GetCollectionQueryablesImpl.class));
-        }
-        
-        if(service.getFunctions()!=null) {
-            opToImpl.add(new OperationImpl(new FunctionsMetadataOperation(), FunctionsMetadataImpl.class));            
-        }
+        // Features (items, schema, queryables, functions) only make sense with feature collections
+        if (!service.getCollections().isEmpty()) {
+            opToImpl.add(new OperationImpl(new GetFeatureByIdOperation(), GetCollectionItemByIdOperation.class));
+            opToImpl.add(new OperationImpl(new GetFeaturesOperation(), GetCollectionItemsOperation.class));
+            opToImpl.add(new OperationImpl(new GetSchemaOperation(), GetCollectionSchemaImpl.class));
 
-        // Experimental
-        opToImpl.add(new OperationImpl(new GetFeaturesOperation(), GetItemsOperation.class));
+            if (service.conformsTo(ConformanceClass.FILTER)) {
+                opToImpl.add(new OperationImpl(new GetQueryablesOperation(), GetCollectionQueryablesImpl.class));
+            }
+
+            if (service.getFunctions() != null) {
+                opToImpl.add(new OperationImpl(new FunctionsMetadataOperation(), FunctionsMetadataImpl.class));
+            }
+
+            // Experimental
+            opToImpl.add(new OperationImpl(new GetFeaturesOperation(), GetItemsOperation.class));
+        }
 
         for (ApiExtension extension : service.getApiExtensions()) {
             opToImpl.addAll(extension.getOperations());

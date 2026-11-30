@@ -122,7 +122,7 @@ public class HakunaContextListener implements ServletContextListener {
                 LOG.warn("No collections configured and no API extension published anything");
             }
 
-            List<OutputFormat> outputFormats = getOutputFormats(parser);
+            List<OutputFormat> outputFormats = getOutputFormats(parser, !collections.isEmpty());
             List<MetadataFormat> metadataFormats = getMetadataFormats(outputFormats);
             boolean htmlEnabled = metadataFormats.contains(MetadataFormat.HTML);
 
@@ -296,7 +296,7 @@ public class HakunaContextListener implements ServletContextListener {
                 .collect(Collectors.toList());
     }
 
-    private List<OutputFormat> getOutputFormats(HakunaConfigParser config) {
+    private List<OutputFormat> getOutputFormats(HakunaConfigParser config, boolean hasCollections) {
         List<OutputFormat> outputFormats = new ArrayList<>();
         for (String format : config.getMultiple("formats")) {
             Map<String, String> formatConfig = config.getAllStartingWith("formats." + format + ".");
@@ -308,7 +308,7 @@ public class HakunaContextListener implements ServletContextListener {
                 outputFormats.add(f);
             }
         }
-        if (outputFormats.isEmpty()) {
+        if (outputFormats.isEmpty() && hasCollections) {
             return Collections.singletonList(OutputFormatGeoJSON.INSTANCE);
         }
         return outputFormats;
