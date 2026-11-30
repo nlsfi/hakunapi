@@ -19,7 +19,6 @@ import fi.nls.hakunapi.tiles.TileMatrixSetRegistry;
 import fi.nls.hakunapi.tiles.VectorTileLayer;
 import fi.nls.hakunapi.tiles.VectorTileSource;
 import fi.nls.hakunapi.tiles.config.TilesConfigParser;
-import fi.nls.hakunapi.tiles.mvt.MvtLayerExtract;
 
 public class ZoomRoutedVectorTileSourceTest {
 
@@ -46,13 +45,8 @@ public class ZoomRoutedVectorTileSourceTest {
 
     private static Optional<Tile> get(ZoomRoutedVectorTileSource source, VectorTileLayer layer, String matrix)
             throws Exception {
-        return get(source, layer, matrix, List.of());
-        }
-
-        private static Optional<Tile> get(ZoomRoutedVectorTileSource source, VectorTileLayer layer,
-            String matrix, List<fi.nls.hakunapi.core.FeatureType> collections) throws Exception {
         return source.getTile(layer, TMS, matrix, 0, 0, List.of(),
-            "application/vnd.mapbox-vector-tile", Map.of());
+                "application/vnd.mapbox-vector-tile", Map.of());
     }
 
     private static String body(Optional<Tile> tile) throws Exception {
@@ -77,75 +71,6 @@ public class ZoomRoutedVectorTileSourceTest {
             assertEquals("COARSE", body(get(source, layer, "1")));
             assertEquals("FINE", body(get(source, layer, "2")));
         }
-    }
-
-    @Test
-    public void resolutionLevelsUseTheTileMatrixSetOrderRatherThanMatrixIds() throws Exception {
-        Properties p = baseProps();
-        p.setProperty("tileMatrixSets." + TMS + ".matrixIds", "low, middle, high");
-        p.setProperty("tiles.layers.mtk.backings", "middle");
-        p.setProperty("tiles.layers.mtk.middle.type", StubVectorTileSource.TYPE);
-        p.setProperty("tiles.layers.mtk.middle.resolutionLevels", "1");
-        p.setProperty("tiles.layers.mtk.middle.stub.body", "MIDDLE");
-
-        try (ZoomRoutedVectorTileSource source = new ZoomRoutedVectorTileSource()) {
-            VectorTileLayer layer = parse(source, p);
-            assertEquals("", body(get(source, layer, "low")));
-            assertEquals("MIDDLE", body(get(source, layer, "middle")));
-            assertEquals("", body(get(source, layer, "high")));
-        }
-    }
-
-    @Test
-    public void publicLayerNamesFanOutAndScaleVariantsAreMutuallyExclusive() throws Exception {
-        Properties p = baseProps();
-        p.setProperty("tileMatrixSets." + TMS + ".matrixIds", "low, middle, high");
-        p.setProperty("tiles.layers.mtk.collections", "roads_100k, roads_10k, regions");
-        p.setProperty("tiles.layers.mtk.backings", "roads_overview, roads_detail, regions");
-        backing(p, "roads_overview", "0", "roads_100k", "roads", "roads_100k");
-        backing(p, "roads_detail", "1-2", "roads_10k", "roads", "roads_10k");
-        backing(p, "regions", "0-2", "regions", "regions", "regions");
-
-        try (ZoomRoutedVectorTileSource source = new ZoomRoutedVectorTileSource()) {
-            VectorTileLayer layer = parse(source, p);
-            byte[] low = get(source, layer, "low").get().getBytes();
-            byte[] middle = get(source, layer, "middle").get().getBytes();
-
-            assertTrue(MvtLayerExtract.extract(low, "roads") != null);
-            assertTrue(MvtLayerExtract.extract(low, "regions") != null);
-            assertTrue(MvtLayerExtract.extract(low, "roads_100k") == null);
-            assertTrue(MvtLayerExtract.extract(low, "roads_10k") == null);
-            assertTrue(MvtLayerExtract.extract(middle, "roads") != null);
-            assertTrue(MvtLayerExtract.extract(middle, "regions") != null);
-            assertTrue(MvtLayerExtract.extract(middle, "roads_100k") == null);
-            assertTrue(MvtLayerExtract.extract(middle, "roads_10k") == null);
-        }
-    }
-
-    @Test
-    public void overlappingPublicLayerRangesAreRejected() throws Exception {
-        Properties p = baseProps();
-        p.setProperty("tiles.layers.mtk.collections", "roads_100k, roads_10k");
-        p.setProperty("tiles.layers.mtk.backings", "roads_a, roads_b");
-        backing(p, "roads_a", "0-1", "roads_100k", "roads", "roads_100k");
-        backing(p, "roads_b", "1-2", "roads_10k", "roads", "roads_10k");
-
-        try (ZoomRoutedVectorTileSource source = new ZoomRoutedVectorTileSource()) {
-            parse(source, p);
-            fail("overlapping resolution ranges for the same public layer should be rejected");
-        } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("overlapping"));
-        }
-    }
-
-    private static void backing(Properties p, String id, String levels, String collection,
-            String layerName, String mvtLayerName) {
-        String prefix = "tiles.layers.mtk." + id + ".";
-        p.setProperty(prefix + "type", StubVectorTileSource.TYPE);
-        p.setProperty(prefix + "resolutionLevels", levels);
-        p.setProperty(prefix + "collections", collection);
-        p.setProperty(prefix + "layerName", layerName);
-        p.setProperty(prefix + "stub.mvt.layer", mvtLayerName);
     }
 
     @Test

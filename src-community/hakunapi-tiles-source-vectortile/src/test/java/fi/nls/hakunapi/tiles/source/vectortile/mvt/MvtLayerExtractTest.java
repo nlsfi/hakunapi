@@ -8,7 +8,6 @@ import java.io.ByteArrayOutputStream;
 import org.junit.Test;
 
 import fi.nls.hakunapi.tiles.mvt.MvtLayerExtract;
-import fi.nls.hakunapi.tiles.mvt.MvtLayerRename;
 
 public class MvtLayerExtractTest {
     private static MvtLayerEncoder layer(String name, int id, int kohdeluokka) {
@@ -42,23 +41,6 @@ public class MvtLayerExtractTest {
     public void anUnknownLayerYieldsNull() throws Exception {
         byte[] multi = tile(layer("tieviiva", 1, 12132), layer("rakennus", 2, 42210));
         assertNull(MvtLayerExtract.extract(multi, "eiolemassa"));
-    }
-
-    @Test
-    public void renamingPreservesTheEncodedLayerContents() throws Exception {
-        byte[] source = tile(layer("municipalities_100k", 1, 12132));
-        byte[] expected = tile(layer("municipalities", 1, 12132));
-
-        assertArrayEquals(expected, MvtLayerRename.rename(
-                source, "municipalities_100k", "municipalities"));
-    }
-
-    @Test
-    public void renamingLeavesOtherLayersUnchanged() throws Exception {
-        byte[] source = tile(layer("municipalities_100k", 1, 12132), layer("regions", 2, 42210));
-        byte[] renamed = MvtLayerRename.rename(source, "municipalities_100k", "municipalities");
-
-        assertArrayEquals(tile(layer("municipalities", 1, 12132), layer("regions", 2, 42210)), renamed);
     }
 
 }

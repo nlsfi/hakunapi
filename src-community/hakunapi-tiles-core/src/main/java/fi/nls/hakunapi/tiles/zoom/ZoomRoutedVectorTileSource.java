@@ -1,6 +1,5 @@
 package fi.nls.hakunapi.tiles.zoom;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -19,14 +18,11 @@ import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.tiles.BytesTile;
 import fi.nls.hakunapi.tiles.Tile;
-import fi.nls.hakunapi.tiles.TileMatrix;
-import fi.nls.hakunapi.tiles.TileMatrixSet;
 import fi.nls.hakunapi.tiles.TileMatrixSetRegistry;
 import fi.nls.hakunapi.tiles.VectorTileLayer;
 import fi.nls.hakunapi.tiles.VectorTileSource;
 import fi.nls.hakunapi.tiles.config.TilesConfigParser;
 import fi.nls.hakunapi.tiles.mvt.MvtLayerExtract;
-import fi.nls.hakunapi.tiles.mvt.MvtLayerRename;
 
 /** Delegates per zoom to the first configured backing covering it; a zoom no backing covers yields an empty tile, not a 404. */
 public class ZoomRoutedVectorTileSource implements VectorTileSource {
@@ -83,7 +79,6 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
                 }
             }
         }
-        validatePublicLayers(layerId, collectionIds, backings);
         backingsByLayer.put(layerId, backings);
 
         LOG.info("zoom-routed vector tile layer {} -> {} backing(s), collections={}",
@@ -112,95 +107,15 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
                     + byType.keySet());
         }
 
-        String resolutionRange = cfg.get(bp + "resolutionLevels");
-        String zoomRange = cfg.get(bp + "zoom");
-        if (resolutionRange != null && zoomRange != null) {
-            throw new IllegalArgumentException("tile layer " + layerId + " backing " + backingId
-                + ": configure either resolutionLevels or zoom, not both");
-        }
-        boolean resolutionLevels = resolutionRange != null;
-        String range = resolutionLevels ? resolutionRange : zoomRange;
-        String extractedLayerName = cfg.get(bp + "layer");
-        String publicLayerName = cfg.get(bp + "layerName");
-        if (extractedLayerName != null && publicLayerName != null) {
-            throw new IllegalArgumentException("tile layer " + layerId + " backing " + backingId
-                + ": configure either layer or layerName, not both");
-        }
+        int[] zoom = parseZoomRange(layerId, backingId, cfg.get(bp + "zoom"));
+        String mvtLayer = cfg.get(bp + "layer");
 
         // The backing's source sees the backing prefix as its layer id.
         VectorTileLayer backingLayer = source.parse(cfg, path, tms, layerId + "." + backingId);
-        int[] levels = parseLevelRange(layerId, backingId, range,
-            resolutionLevels ? "resolutionLevels" : "zoom");
-        Map<String, List<String>> matrixIdsByTms = new LinkedHashMap<>();
-        for (String tmsId : backingLayer.getTileMatrixSetIds()) {
-            TileMatrixSet tileMatrixSet = tms.get(tmsId).orElseThrow(() -> new IllegalArgumentException(
-                "tile layer " + layerId + " backing " + backingId
-                    + ": unknown tile matrix set '" + tmsId + "'"));
-            List<String> matrixIds = new ArrayList<>();
-            for (TileMatrix matrix : tileMatrixSet.getTileMatrices()) {
-            matrixIds.add(matrix.getId());
-            }
-            matrixIdsByTms.put(tmsId, List.copyOf(matrixIds));
-        }
 
-        LOG.info("  backing {} type={} {}={}-{}{}", backingId, type,
-            resolutionLevels ? "resolutionLevels" : "zoom", levels[0], levels[1],
-                publicLayerName != null ? " layerName=" + publicLayerName
-                        : extractedLayerName == null ? "" : " layer=" + extractedLayerName);
-        return new ZoomBacking(backingId, levels[0], levels[1], resolutionLevels,
-                matrixIdsByTms, extractedLayerName, publicLayerName, backingLayer);
-    }
-
-    private static void validatePublicLayers(String layerId, List<String> collectionIds,
-            List<ZoomBacking> backings) {
-        boolean usesPublicLayerNames = backings.stream().anyMatch(b -> b.publicLayerName() != null);
-        if (!usesPublicLayerNames) {
-            return;
-        }
-
-        Map<String, Set<Integer>> occupied = new LinkedHashMap<>();
-        for (ZoomBacking backing : backings) {
-            if (backing.publicLayerName() == null) {
-                throw new IllegalArgumentException("tile layer " + layerId + " backing " + backing.id()
-                        + ": layerName is required when any backing uses layerName");
-            }
-            if (!backing.resolutionLevels()) {
-                throw new IllegalArgumentException("tile layer " + layerId + " backing " + backing.id()
-                        + ": layerName requires resolutionLevels");
-            }
-            List<String> backingCollections = backing.layer().getCollectionIds();
-            if (backingCollections.size() != 1) {
-                throw new IllegalArgumentException("tile layer " + layerId + " backing " + backing.id()
-                        + ": layerName requires exactly one backing collection");
-            }
-            if (!collectionIds.contains(backingCollections.get(0))) {
-                throw new IllegalArgumentException("tile layer " + layerId + " backing " + backing.id()
-                        + ": backing collection '" + backingCollections.get(0)
-                        + "' must be included in tiles.layers." + layerId + ".collections");
-            }
-            if (backing.minLevel() < 0) {
-                throw new IllegalArgumentException("tile layer " + layerId + " backing " + backing.id()
-                        + ": resolutionLevels cannot be negative");
-            }
-
-            for (Map.Entry<String, List<String>> tms : backing.matrixIdsByTileMatrixSet().entrySet()) {
-                List<String> matrixIds = tms.getValue();
-                if (backing.maxLevel() >= matrixIds.size()) {
-                    throw new IllegalArgumentException("tile layer " + layerId + " backing " + backing.id()
-                            + ": resolutionLevels " + backing.minLevel() + "-" + backing.maxLevel()
-                            + " exceed tile matrix set '" + tms.getKey() + "'");
-                }
-                Set<Integer> levels = occupied.computeIfAbsent(
-                        tms.getKey() + "\u0000" + backing.publicLayerName(), key -> new LinkedHashSet<>());
-                for (int level = backing.minLevel(); level <= backing.maxLevel(); level++) {
-                    if (!levels.add(level)) {
-                        throw new IllegalArgumentException("tile layer " + layerId + " has overlapping"
-                                + " resolutionLevels for layerName '" + backing.publicLayerName()
-                                + "' in tile matrix set '" + tms.getKey() + "'");
-                    }
-                }
-            }
-        }
+        LOG.info("  backing {} type={} zoom={}-{}{}", backingId, type, zoom[0], zoom[1],
+                mvtLayer == null ? "" : " layer=" + mvtLayer);
+        return new ZoomBacking(backingId, zoom[0], zoom[1], mvtLayer, backingLayer);
     }
 
     /** Inherits tileMatrixSets from the layer, else a backing falls back to WebMercatorQuad; a copy because the parser is shared. */
@@ -217,10 +132,10 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
     }
 
     /** Parses n or n-m; required, since a backing with no zoom range would be a catch-all. */
-    private static int[] parseLevelRange(String layerId, String backingId, String value, String property) {
+    private static int[] parseZoomRange(String layerId, String backingId, String value) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException("tile layer " + layerId + " backing " + backingId
-                    + ": " + property + " is required");
+                    + ": zoom is required");
         }
         String s = value.trim();
         int dash = s.indexOf('-');
@@ -233,12 +148,12 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
             int max = Integer.parseInt(s.substring(dash + 1).trim());
             if (min > max) {
                 throw new IllegalArgumentException("tile layer " + layerId + " backing " + backingId
-                    + ": " + property + " '" + value + "' is inverted");
+                        + ": zoom '" + value + "' is inverted");
             }
             return new int[] { min, max };
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("tile layer " + layerId + " backing " + backingId
-                    + ": " + property + " '" + value + "' is not a level or an n-m range");
+                    + ": zoom '" + value + "' is not a zoom level or an n-m range");
         }
     }
 
@@ -275,13 +190,8 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
     public Optional<Tile> getTile(VectorTileLayer layer, String tileMatrixSetId, String tileMatrix,
             long tileRow, long tileCol, List<FeatureType> collections,
             String mediaType, Map<String, String> requestParams) throws Exception {
-        List<ZoomBacking> backings = backings(layer);
-        if (backings.get(0).publicLayerName() != null) {
-            return getTileWithPublicLayers(layer, tileMatrixSetId, tileMatrix, tileRow, tileCol,
-                    collections, mediaType, requestParams, backings);
-        }
         for (ZoomBacking backing : backings(layer)) {
-            if (!backing.covers(tileMatrixSetId, tileMatrix)) {
+            if (!backing.covers(tileMatrix)) {
                 continue;
             }
             VectorTileLayer backingLayer = backing.layer();
@@ -291,7 +201,7 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
                 // The backing owns this zoom: an address it holds no tile for is empty, not a fall-through.
                 return empty(layer, tileMatrixSetId, tileMatrix, tileRow, tileCol, mediaType);
             }
-            if (backing.extractedLayerName() == null) {
+            if (backing.layerName() == null) {
                 // Relayed whole so a lazy tile stays lazy.
                 return tile;
             }
@@ -300,11 +210,11 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
                 // Extraction needs uncompressed tiles; a compressed backing is served whole, by a layer configured without layer=.
                 throw new IllegalStateException("Backing " + backing.id() + " of tile layer "
                         + layer.getId() + " serves " + encoding + "-encoded tiles, which layer '"
-                        + backing.extractedLayerName() + "' cannot be extracted from; drop the layer setting"
+                        + backing.layerName() + "' cannot be extracted from; drop the layer setting"
                         + " and serve the backing whole");
             }
             // Extraction needs the bytes, so a lazy tile is materialised.
-            byte[] extracted = MvtLayerExtract.extract(tile.get().getBytes(), backing.extractedLayerName());
+            byte[] extracted = MvtLayerExtract.extract(tile.get().getBytes(), backing.layerName());
             if (extracted == null) {
                 // The tile has no layer of that name: empty.
                 return empty(layer, tileMatrixSetId, tileMatrix, tileRow, tileCol, mediaType);
@@ -313,46 +223,6 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
                     tile.get().getMediaType(), extracted));
         }
         return empty(layer, tileMatrixSetId, tileMatrix, tileRow, tileCol, mediaType);
-    }
-
-    private Optional<Tile> getTileWithPublicLayers(VectorTileLayer layer, String tileMatrixSetId,
-            String tileMatrix, long tileRow, long tileCol, List<FeatureType> collections,
-            String mediaType, Map<String, String> requestParams, List<ZoomBacking> backings) throws Exception {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        for (ZoomBacking backing : backings) {
-            if (!backing.covers(tileMatrixSetId, tileMatrix)) {
-                continue;
-            }
-            VectorTileLayer backingLayer = backing.layer();
-            List<FeatureType> selected = new ArrayList<>();
-            String collectionId = backingLayer.getCollectionIds().get(0);
-            for (FeatureType collection : collections) {
-                if (collectionId.equals(collection.getName())) {
-                    selected.add(collection);
-                    break;
-                }
-            }
-            if (selected.isEmpty() && backingLayer.getSource().needsCollections(backingLayer)) {
-                continue;
-            }
-            Optional<Tile> tile = backingLayer.getSource().getTile(backingLayer, tileMatrixSetId,
-                    tileMatrix, tileRow, tileCol, selected, mediaType, requestParams);
-            if (tile.isEmpty()) {
-                continue;
-            }
-            if (tile.get().getContentEncoding() != null) {
-                throw new IllegalStateException("Backing " + backing.id() + " of tile layer "
-                        + layer.getId() + " serves encoded tiles that cannot be composed");
-            }
-            byte[] renamed = MvtLayerRename.rename(tile.get().getBytes(), collectionId,
-                    backing.publicLayerName());
-            out.writeBytes(renamed);
-        }
-        if (out.size() == 0) {
-            return empty(layer, tileMatrixSetId, tileMatrix, tileRow, tileCol, mediaType);
-        }
-        return Optional.of(new BytesTile(tileMatrixSetId, tileMatrix, tileRow, tileCol,
-                mediaType == null ? DEFAULT_MEDIA_TYPE : mediaType, out.toByteArray()));
     }
 
     private static Optional<Tile> empty(VectorTileLayer layer, String tileMatrixSetId,
