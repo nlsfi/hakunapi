@@ -3,6 +3,7 @@ package fi.nls.hakunapi.tiles.source.vectortile;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -72,6 +73,18 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
     @Override
     public Optional<TileBody> generate(TileContext ctx, List<FeatureType> collections,
             String mediaType, Map<String, String> requestParams) throws Exception {
+        return generate(ctx, collections, Collections.nCopies(collections.size(), null),
+                mediaType, requestParams);
+    }
+
+    @Override
+    public Optional<TileBody> generate(TileContext ctx, List<FeatureType> collections,
+            List<String> layerNames, String mediaType, Map<String, String> requestParams)
+            throws Exception {
+        if (layerNames.size() != collections.size()) {
+            throw new IllegalArgumentException("layerNames size " + layerNames.size()
+                    + " does not match collections size " + collections.size());
+        }
         if (collections.isEmpty()) {
             return Optional.of(out -> {  });
         }
@@ -85,7 +98,8 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
             double[] envelope = envelopes.get();
             try {
                 for (int i = 0; i < collections.size(); i++) {
-                    encodeLayer(ctx, collections.get(i), writers, layer, clipBox, envelope);
+                    encodeLayer(ctx, collections.get(i), layerNames.get(i), writers, layer,
+                            clipBox, envelope);
                     if (layer.getFeatureCount() == 0) {
                         continue;
                     }
@@ -221,10 +235,10 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
         }
     }
 
-    private void encodeLayer(TileContext ctx, FeatureType ft,
+    private void encodeLayer(TileContext ctx, FeatureType ft, String name,
             MvtGeometryWriters writers, MvtLayerEncoder layer,
             double[] clipBox, double[] envelope) throws Exception {
-        layer.reset(ft.getName());
+        layer.reset(name != null ? name : ft.getName());
         layer.setExtent(MVT_EXTENT);
 
         HakunaPropertyGeometry geomProp = ft.getGeom();
