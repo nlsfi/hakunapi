@@ -24,17 +24,15 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
         private final TileMatrix tileMatrix;
         private final List<Target> targets;
         private final Map<String, int[]> targetIndexesByCollection;
-        private final int datasetCollectionCount;
-        // the match for the whole dataset, which is what almost every tile request asks for
-        private volatile Match full;
+        // what the whole dataset renders for this tile matrix; resolved at startup by bindCollections
+        private volatile Match all = new Match(List.of(), List.of());
 
         Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets,
-                Map<String, int[]> targetIndexesByCollection, int datasetCollectionCount) {
+                Map<String, int[]> targetIndexesByCollection) {
             this.tileMatrixSet = tileMatrixSet;
             this.tileMatrix = tileMatrix;
             this.targets = targets;
             this.targetIndexesByCollection = targetIndexesByCollection;
-            this.datasetCollectionCount = datasetCollectionCount;
         }
 
         public TileMatrixSet tileMatrixSet() {
@@ -45,20 +43,18 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
             return tileMatrix;
         }
 
-        /**
-         * Picks the passed collections that the tile matrix renders, in dataset entry order. Callers pass either
-         * all collections of the dataset or a subset of them; the whole-dataset result is computed once and reused.
-         */
+        /** What the whole dataset renders for this tile matrix. */
+        public Match all() {
+            return all;
+        }
+
+        void bindAll(List<FeatureType> datasetCollections) {
+            all = compute(datasetCollections);
+        }
+
+        /** Picks the passed collections that the tile matrix renders, in dataset entry order. */
         public Match match(List<FeatureType> collections) {
-            if (collections.size() != datasetCollectionCount) {
-                return compute(collections);
-            }
-            Match m = full;
-            if (m == null) {
-                m = compute(collections);
-                full = m;
-            }
-            return m;
+            return compute(collections);
         }
 
         private Match compute(List<FeatureType> collections) {
@@ -131,12 +127,27 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
                 }
                 Map<String, int[]> byCollection = new HashMap<>();
                 indexes.forEach((id, list) -> byCollection.put(id, list.stream().mapToInt(Integer::intValue).toArray()));
-                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets), Map.copyOf(byCollection),
-                        collectionIds(dataset).size()));
+                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets), Map.copyOf(byCollection)));
             }
             routes.put(tmsId, Map.copyOf(byMatrix));
         }
         return Map.copyOf(routes);
+    }
+
+    /** Resolves what the whole dataset renders for every tile matrix, once the service collections are known. */
+    public void bindCollections(Map<String, FeatureType> collections) {
+        List<FeatureType> all = new ArrayList<>();
+        for (String id : getCollectionIds()) {
+            FeatureType ft = collections.get(id);
+            if (ft != null) {
+                all.add(ft);
+            }
+        }
+        for (Map<String, Route> byMatrix : routes.values()) {
+            for (Route route : byMatrix.values()) {
+                route.bindAll(all);
+            }
+        }
     }
 
     /** The route of a tile matrix, or null if the tile matrix set or the tile matrix is not supported. */

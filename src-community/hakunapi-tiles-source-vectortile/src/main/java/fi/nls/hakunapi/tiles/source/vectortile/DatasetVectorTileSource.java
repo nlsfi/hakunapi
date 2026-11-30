@@ -83,6 +83,11 @@ public class DatasetVectorTileSource implements VectorTileSource {
     }
 
     @Override
+    public boolean needsCollections(VectorTileLayer layer) {
+        return false;
+    }
+
+    @Override
     public void validate(VectorTileLayer layer, Map<String, FeatureType> collections) {
         DatasetVectorTileLayer l = (DatasetVectorTileLayer) layer;
         Map<String, Map.Entry<String, FeatureType>> firstByLayerName = new HashMap<>();
@@ -104,6 +109,7 @@ public class DatasetVectorTileSource implements VectorTileSource {
                         entry.collectionId(), ft);
             }
         }
+        l.bindCollections(collections);
     }
 
     private static void validateSameSchema(String layerId, String layerName, String nameA, FeatureType a,
@@ -151,7 +157,8 @@ public class DatasetVectorTileSource implements VectorTileSource {
             return Optional.empty();
         }
 
-        DatasetVectorTileLayer.Match match = route.match(collections);
+        // no collections: the whole dataset, resolved at startup
+        DatasetVectorTileLayer.Match match = collections.isEmpty() ? route.all() : route.match(collections);
 
         String format = l.getMediaTypes().get(0);
         if (match.collections().isEmpty()) {

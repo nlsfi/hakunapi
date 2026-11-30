@@ -92,6 +92,24 @@ public class DatasetVectorTileSourceTest {
     }
 
     @Test
+    public void rendersWholeDatasetWithoutPassedCollectionsOnceBound() throws Exception {
+        try (DatasetVectorTileSource source = new DatasetVectorTileSource()) {
+            DatasetVectorTileLayer layer = (DatasetVectorTileLayer) parse(source, baseProps());
+            FeatureType road = feature("road_link");
+            FeatureType place = feature("place");
+            layer.bindCollections(Map.of("road_link", road, "place", place));
+
+            assertFalse(source.needsCollections(layer));
+            tile(source, layer, "0", 0, 0);
+            assertEquals(List.of("road_link", "place_name"), LayerNameRecordingGenerator.lastLayerNames);
+            assertEquals(List.of(road, place), LayerNameRecordingGenerator.lastCollections);
+
+            tile(source, layer, "1", 0, 1);
+            assertEquals(List.of("road_link"), LayerNameRecordingGenerator.lastLayerNames);
+        }
+    }
+
+    @Test
     public void skipsEntriesWhoseCollectionIsNotPassed() throws Exception {
         try (DatasetVectorTileSource source = new DatasetVectorTileSource()) {
             VectorTileLayer layer = parse(source, baseProps());

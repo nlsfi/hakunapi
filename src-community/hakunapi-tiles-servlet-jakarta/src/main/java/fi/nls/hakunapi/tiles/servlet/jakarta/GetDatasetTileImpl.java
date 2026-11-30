@@ -117,8 +117,11 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
                 if (requested != null && !contributes(layer, requested)) {
                     continue;
                 }
-                List<FeatureType> collections = resolveCollections(layer, rendered, requested);
-                if (collections.isEmpty() && layer.getSource().needsCollections(layer)) {
+                // a source that does not need collections renders its whole dataset, unless the request narrows it
+                // or other layers could render the same collections
+                boolean resolve = requested != null || layers.size() > 1 || layer.getSource().needsCollections(layer);
+                List<FeatureType> collections = resolve ? resolveCollections(layer, rendered, requested) : List.of();
+                if (resolve && collections.isEmpty()) {
                     continue;
                 }
                 Map<String, String> requestParams = whitelistedParams(layer, uriInfo);
