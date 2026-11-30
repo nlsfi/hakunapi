@@ -25,6 +25,10 @@ public interface VectorTileSource extends AutoCloseable {
         return Set.of();
     }
 
+    /** Called once at startup after all layers are parsed, with the feature collections of the service; throws IllegalArgumentException on invalid config. */
+    default void validate(VectorTileLayer layer, Map<String, FeatureType> collections) {
+    }
+
     /** collections is never null and unused by a source serving precomputed tiles. */
     Optional<Tile> getTile(VectorTileLayer layer, String tileMatrixSetId, String tileMatrix,
             long tileRow, long tileCol, List<FeatureType> collections,
