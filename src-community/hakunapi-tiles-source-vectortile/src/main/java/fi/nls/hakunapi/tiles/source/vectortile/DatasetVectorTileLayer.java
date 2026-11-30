@@ -23,13 +23,15 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
         private final TileMatrixSet tileMatrixSet;
         private final TileMatrix tileMatrix;
         private final List<Target> targets;
-        // what the whole dataset renders for this tile matrix; resolved at startup by bindCollections
-        private volatile Match all = new Match(List.of(), List.of());
+        // what the whole dataset renders for this tile matrix
+        private final Match all;
 
-        Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets) {
+        Route(TileMatrixSet tileMatrixSet, TileMatrix tileMatrix, List<Target> targets,
+                Map<String, FeatureType> datasetCollections) {
             this.tileMatrixSet = tileMatrixSet;
             this.tileMatrix = tileMatrix;
             this.targets = targets;
+            this.all = select(datasetCollections);
         }
 
         public TileMatrixSet tileMatrixSet() {
@@ -52,10 +54,6 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
                 byName.putIfAbsent(collections.get(i).getName(), collections.get(i));
             }
             return select(byName);
-        }
-
-        void bind(Map<String, FeatureType> datasetCollections) {
-            all = select(datasetCollections);
         }
 
         private Match select(Map<String, FeatureType> byName) {
@@ -88,16 +86,16 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
     public DatasetVectorTileLayer(String id, String title, String description, VectorTileSource source,
             List<String> tileMatrixSetIds, List<String> mediaTypes,
             VectorTileGenerator generator, TileDataset dataset, Set<String> passthroughParams,
-            TileMatrixSetRegistry tms) {
+            TileMatrixSetRegistry tms, Map<String, FeatureType> collections) {
         super(id, title, description, source, collectionIds(dataset), tileMatrixSetIds, mediaTypes, null);
         this.generator = generator;
         this.dataset = dataset;
         this.passthroughParams = Set.copyOf(passthroughParams);
-        this.routes = resolveRoutes(tileMatrixSetIds, dataset, tms);
+        this.routes = resolveRoutes(tileMatrixSetIds, dataset, tms, collections);
     }
 
     private static Map<String, Map<String, Route>> resolveRoutes(List<String> tileMatrixSetIds, TileDataset dataset,
-            TileMatrixSetRegistry tms) {
+            TileMatrixSetRegistry tms, Map<String, FeatureType> collections) {
         Map<String, Map<String, Route>> routes = new HashMap<>();
         for (String tmsId : tileMatrixSetIds) {
             TileMatrixSet tileMatrixSet = tms.get(tmsId).orElse(null);
@@ -112,20 +110,11 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
                         targets.add(new Target(entry.collectionId(), entry.layerName()));
                     }
                 }
-                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets)));
+                byMatrix.put(tm.getId(), new Route(tileMatrixSet, tm, List.copyOf(targets), collections));
             }
             routes.put(tmsId, Map.copyOf(byMatrix));
         }
         return Map.copyOf(routes);
-    }
-
-    /** Resolves what the whole dataset renders for every tile matrix, once the service collections are known. */
-    public void bindCollections(Map<String, FeatureType> collections) {
-        for (Map<String, Route> byMatrix : routes.values()) {
-            for (Route route : byMatrix.values()) {
-                route.bind(collections);
-            }
-        }
     }
 
     /** The route of a tile matrix, or null if the tile matrix set or the tile matrix is not supported. */

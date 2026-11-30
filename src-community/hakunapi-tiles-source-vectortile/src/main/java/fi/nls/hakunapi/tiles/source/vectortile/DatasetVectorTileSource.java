@@ -42,6 +42,12 @@ public class DatasetVectorTileSource implements VectorTileSource {
     @Override
     public VectorTileLayer parse(HakunaConfigParser cfg, Path path, TileMatrixSetRegistry tms, String layerId)
             throws Exception {
+        return parse(cfg, path, tms, Map.of(), layerId);
+    }
+
+    @Override
+    public VectorTileLayer parse(HakunaConfigParser cfg, Path path, TileMatrixSetRegistry tms,
+            Map<String, FeatureType> collections, String layerId) throws Exception {
         TilesConfigParser tiles = new TilesConfigParser(cfg);
         String p = "tiles.layers." + layerId + ".";
         String gp = p + "vectortile.";
@@ -59,7 +65,7 @@ public class DatasetVectorTileSource implements VectorTileSource {
         LOG.info("dataset tile layer {} -> dataset={} generator={} type={} entries={}",
                 layerId, datasetId, generator.getType(), mediaType, dataset.entries().size());
         return new DatasetVectorTileLayer(layerId, title, description, this, tmsIds,
-                List.of(mediaType), generator, dataset, passthrough, tms);
+                List.of(mediaType), generator, dataset, passthrough, tms, collections);
     }
 
     private static List<String> readTileMatrixSetIds(HakunaConfigParser cfg, String p, TileDataset dataset,
@@ -109,7 +115,6 @@ public class DatasetVectorTileSource implements VectorTileSource {
                         entry.collectionId(), ft);
             }
         }
-        l.bindCollections(collections);
     }
 
     private static void validateSameSchema(String layerId, String layerName, String nameA, FeatureType a,

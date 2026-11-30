@@ -16,6 +16,12 @@ public interface VectorTileSource extends AutoCloseable {
 
     VectorTileLayer parse(HakunaConfigParser cfg, Path path, TileMatrixSetRegistry tms, String layerId) throws Exception;
 
+    /** Like {@link #parse} for a source that wants the feature collections of the service while building the layer. */
+    default VectorTileLayer parse(HakunaConfigParser cfg, Path path, TileMatrixSetRegistry tms,
+            Map<String, FeatureType> collections, String layerId) throws Exception {
+        return parse(cfg, path, tms, layerId);
+    }
+
     /** False for a source reading an offline pyramid, where collection ids are metadata and no feature type need exist. */
     default boolean needsCollections(VectorTileLayer layer) {
         return true;

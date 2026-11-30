@@ -13,6 +13,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.core.util.CrsUtil;
 import fi.nls.hakunapi.tiles.VectorTileSource;
@@ -227,10 +228,10 @@ public class TilesConfigParser {
     }
 
     public VectorTileLayer readVectorTileLayer(Path path, Map<String, VectorTileSource> sourcesByType,
-            TileMatrixSetRegistry tms, String layerId) throws Exception {
+            TileMatrixSetRegistry tms, Map<String, FeatureType> collections, String layerId) throws Exception {
         LOG.info("vector tile layer {}", layerId);
         VectorTileSource source = resolveSource(sourcesByType, layerId);
-        return source.parse(cfg, path, tms, layerId);
+        return source.parse(cfg, path, tms, collections, layerId);
     }
 
     private <S> S resolveSource(Map<String, S> sourcesByType, String layerId) {
