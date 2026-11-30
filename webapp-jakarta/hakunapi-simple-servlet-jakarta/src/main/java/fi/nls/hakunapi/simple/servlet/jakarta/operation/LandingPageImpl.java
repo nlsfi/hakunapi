@@ -17,6 +17,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 
 import fi.nls.hakunapi.core.FeatureServiceConfig;
+import fi.nls.hakunapi.core.MetadataFormat;
 import fi.nls.hakunapi.core.extension.ApiExtension;
 import fi.nls.hakunapi.core.i18n.LangNegotiation;
 import fi.nls.hakunapi.core.param.LangParam;
@@ -110,13 +111,19 @@ public class LandingPageImpl {
             additionalLinks.addAll(extension.getLandingPageLinks(url, queryParams));
         }
 
-        Root root = new Root.Builder(title, description, url, query, contentType, lang)
-                .alternate(alternateContentType)
-                .api("application/vnd.oai.openapi+json;version=3.0")
+        boolean html = service.getMetadataFormats().contains(MetadataFormat.HTML);
+        Root.Builder builder = new Root.Builder(title, description, url, query, contentType, lang);
+        if (html) {
+            builder.alternate(alternateContentType);
+        }
+        builder.api("application/vnd.oai.openapi+json;version=3.0")
                 .collections(MediaType.APPLICATION_JSON)
-                .collections(MediaType.TEXT_HTML)
-                .conformance(MediaType.APPLICATION_JSON)
-                .conformance(MediaType.TEXT_HTML)
+                .conformance(MediaType.APPLICATION_JSON);
+        if (html) {
+            builder.collections(MediaType.TEXT_HTML)
+                    .conformance(MediaType.TEXT_HTML);
+        }
+        Root root = builder
                 .additionalLinks(additionalLinks)
                 .additionalLinks(Links.getAlternateLangLinks(url + "/", queryParams, contentType, available, lang))
                 .build();
