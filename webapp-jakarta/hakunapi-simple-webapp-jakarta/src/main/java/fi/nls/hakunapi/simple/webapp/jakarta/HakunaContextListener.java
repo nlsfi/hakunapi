@@ -249,7 +249,8 @@ public class HakunaContextListener implements ServletContextListener {
 
     private List<ApiExtension> loadApiExtensions(HakunaConfigParser config, Path configPath,
             Map<String, FeatureType> collections, boolean featuresPublished) throws Exception {
-        ApiExtensionContext context = new ApiExtensionContext(config, configPath, collections, featuresPublished);
+        ApiExtensionContext context = new ApiExtensionContext(config, configPath,
+                featuresPublished ? collections : new LinkedHashMap<>(), collections);
         List<ApiExtension> extensions = new ArrayList<>();
         for (ApiExtensionFactory factory : ServiceLoader.load(ApiExtensionFactory.class)) {
             // ServiceLoader gives no order; a null result means nothing is configured for the factory
