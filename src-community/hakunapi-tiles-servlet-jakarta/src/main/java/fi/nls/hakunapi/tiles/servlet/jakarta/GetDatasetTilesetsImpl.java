@@ -141,7 +141,7 @@ public class GetDatasetTilesetsImpl {
         List<String> ids = datasetCollectionIds(tileMatrixSetId);
         List<FeatureType> collections = new ArrayList<>(ids.size());
         for (int i = 0; i < ids.size(); i++) {
-            FeatureType ft = service.getCollection(ids.get(i));
+            FeatureType ft = collection(ids.get(i));
             if (ft != null) {
                 collections.add(ft);
             }
@@ -174,8 +174,14 @@ public class GetDatasetTilesetsImpl {
         for (Map.Entry<String, List<String>> e : publicLayers.entrySet()) {
             List<String> collectionIds = e.getValue();
             layers.put(e.getKey(), collectionIds.isEmpty() ? null
-                    : service.getCollection(collectionIds.get(0)));
+                    : collection(collectionIds.get(0)));
         }
         return layers;
+    }
+
+    /** The collections are not published with hakuna.features=false but still back the tiles. */
+    private FeatureType collection(String id) {
+        FeatureType ft = service.getCollection(id);
+        return ft != null ? ft : tiles.getDataCollection(id);
     }
 }

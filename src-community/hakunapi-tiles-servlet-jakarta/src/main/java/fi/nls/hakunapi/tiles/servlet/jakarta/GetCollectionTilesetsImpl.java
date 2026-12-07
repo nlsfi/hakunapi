@@ -144,7 +144,7 @@ public class GetCollectionTilesetsImpl implements DynamicPathOperation, DynamicR
             return ResponseUtil.exception(Status.NOT_FOUND, "No such tileset");
         }
         TileMatrixSet tms = tiles.getTileMatrixSets().get(tileMatrixSetId).orElse(null);
-        FeatureType ft = service.getCollection(collectionId);
+        FeatureType ft = collection(collectionId);
         if (tms == null || ft == null) {
             return ResponseUtil.exception(Status.NOT_FOUND, "No such tileset");
         }
@@ -152,5 +152,11 @@ public class GetCollectionTilesetsImpl implements DynamicPathOperation, DynamicR
         String tilesetPath = base + "/collections/" + collectionId + "/tiles/" + tileMatrixSetId;
         return Response.ok(TileJSONBuilder.build(layer.getTitle(), layer.getDescription(),
                 tilesetPath, tms, List.of(ft))).build();
+    }
+
+    /** The collections are not published with hakuna.features=false but still back the tiles. */
+    private FeatureType collection(String id) {
+        FeatureType ft = service.getCollection(id);
+        return ft != null ? ft : tiles.getDataCollection(id);
     }
 }

@@ -285,7 +285,7 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
             if (!rendered.add(id)) {
                 continue;
             }
-            FeatureType ft = service.getCollection(id);
+            FeatureType ft = collection(id);
             if (ft != null) {
                 collections.add(ft);
             }
@@ -307,5 +307,11 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
             }
         }
         return out;
+    }
+
+    /** The collections are not published with hakuna.features=false but still back the tiles. */
+    private FeatureType collection(String id) {
+        FeatureType ft = service.getCollection(id);
+        return ft != null ? ft : tiles.getDataCollection(id);
     }
 }
