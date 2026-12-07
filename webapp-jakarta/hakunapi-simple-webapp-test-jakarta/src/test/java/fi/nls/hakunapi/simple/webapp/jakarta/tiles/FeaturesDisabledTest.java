@@ -4,6 +4,7 @@ import static com.jayway.jsonassert.JsonAssert.with;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
@@ -52,5 +53,12 @@ public class FeaturesDisabledTest extends JerseyTest {
     public void testItemsNotServedButTilesAre() {
         assertEquals(404, target("/collections/geom_collection/items").request().get().getStatus());
         assertEquals(200, target("/collections/geom_collection/tiles/WebMercatorQuad/0/0/0").request().get().getStatus());
+    }
+
+    @Test
+    public void testTileJsonHasAttributeFields() {
+        String response = target("/tiles/WebMercatorQuad/tilejson.json").request().get(String.class);
+
+        with(response).assertThat("$.vector_layers[?(@.id=='geom_collection')].fields.my_prop", hasItem(notNullValue()));
     }
 }

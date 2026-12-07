@@ -107,7 +107,7 @@ public class GetCollectionTileOperation implements DynamicPathOperation, Dynamic
         List<String> ids = layer.getCollectionIds();
         List<FeatureType> collections = new ArrayList<>(ids.size());
         for (String id : ids) {
-            FeatureType ft = service.getCollection(id);
+            FeatureType ft = collection(id);
             if (ft != null) {
                 collections.add(ft);
             }
@@ -129,5 +129,11 @@ public class GetCollectionTileOperation implements DynamicPathOperation, Dynamic
             }
         }
         return out;
+    }
+
+    /** The collections are not published with hakuna.features=false but still back the tiles. */
+    private FeatureType collection(String id) {
+        FeatureType ft = service.getCollection(id);
+        return ft != null ? ft : tiles.getDataCollection(id);
     }
 }

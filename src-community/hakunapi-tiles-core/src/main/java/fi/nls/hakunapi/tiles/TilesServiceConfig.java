@@ -6,15 +6,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import fi.nls.hakunapi.core.FeatureType;
+
 /** Kept apart from FeatureServiceConfig so hakunapi-core has no dependency on the tiles module. */
 public class TilesServiceConfig {
 
     private final Map<String, VectorTileLayer> vectorLayers;
     private final Map<String, MapTileLayer> mapLayers;
     private final TileMatrixSetRegistry tileMatrixSets;
+    private final Map<String, FeatureType> dataCollections;
 
     public TilesServiceConfig(List<VectorTileLayer> vectorLayers, List<MapTileLayer> mapLayers,
             TileMatrixSetRegistry tileMatrixSets) {
+        this(vectorLayers, mapLayers, tileMatrixSets, Map.of());
+    }
+
+    /** dataCollections are all configured collections, also those the service does not publish. */
+    public TilesServiceConfig(List<VectorTileLayer> vectorLayers, List<MapTileLayer> mapLayers,
+            TileMatrixSetRegistry tileMatrixSets, Map<String, FeatureType> dataCollections) {
         Map<String, VectorTileLayer> vmap = new LinkedHashMap<>();
         for (VectorTileLayer layer : vectorLayers) {
             vmap.put(layer.getId(), layer);
@@ -26,6 +35,11 @@ public class TilesServiceConfig {
         this.vectorLayers = vmap;
         this.mapLayers = mmap;
         this.tileMatrixSets = tileMatrixSets;
+        this.dataCollections = Map.copyOf(dataCollections);
+    }
+
+    public FeatureType getDataCollection(String id) {
+        return dataCollections.get(id);
     }
 
     public Collection<VectorTileLayer> getVectorLayers() {
