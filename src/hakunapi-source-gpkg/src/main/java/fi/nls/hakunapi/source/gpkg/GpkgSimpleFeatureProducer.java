@@ -63,7 +63,7 @@ public class GpkgSimpleFeatureProducer implements FeatureProducer {
             ps = c.prepareStatement(query);
             GpkgQueryUtil.bind(c, ps, filters);
             // guarded because toString renders every bound value
-            if (LOG.isInfoEnabled()) {
+            if (LOG.isDebugEnabled()) {
                 LOG.debug("{}", ps);
             }
             rs = ps.executeQuery();
