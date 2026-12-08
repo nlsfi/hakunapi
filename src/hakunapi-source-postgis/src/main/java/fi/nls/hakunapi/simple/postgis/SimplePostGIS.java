@@ -96,7 +96,7 @@ public class SimplePostGIS implements FeatureProducer {
             c.setAutoCommit(false);
             ps = c.prepareStatement(query);
             PostGISUtil.bind(c, ps, filters);
-            LOG.info("{}", ps.toString());
+            LOG.debug("{}", ps);
             int bufSize = BATCH_SIZE;
             ps.setFetchSize(bufSize);
             rs = ps.executeQuery();
