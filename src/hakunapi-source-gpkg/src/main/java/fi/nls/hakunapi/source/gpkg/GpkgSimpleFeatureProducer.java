@@ -62,10 +62,7 @@ public class GpkgSimpleFeatureProducer implements FeatureProducer {
             c.setAutoCommit(false);
             ps = c.prepareStatement(query);
             GpkgQueryUtil.bind(c, ps, filters);
-            // guarded because toString renders every bound value
-            if (LOG.isDebugEnabled()) {
-                LOG.debug("{}", ps);
-            }
+            LOG.debug("{}", ps);
             rs = ps.executeQuery();
             int numColsRs = rs.getMetaData().getColumnCount();
             return new ResultSetFeatureStream(c, ps, rs, numColsRs, mappers);
