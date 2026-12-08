@@ -4,7 +4,7 @@
 
 ### Changes
 
-- Database queries of the PostGIS and GeoPackage sources are now logged at `DEBUG` instead of `INFO`, using parameterized logging so the statement is only rendered when `DEBUG` is enabled. To see queries, enable `DEBUG` for `fi.nls.hakunapi`. The per-statement zero-copy blob fallback message in `SqliteBlobReader` is also logged at `DEBUG`.
+- Database queries of the PostGIS and GeoPackage sources are now logged at `DEBUG` instead of `INFO`, using parameterized logging so the statement is only rendered when `DEBUG` is enabled. To see queries, enable `DEBUG` for the `fi.nls.hakunapi.simple.postgis` (PostGIS) or `fi.nls.hakunapi.source.gpkg` (GeoPackage) logger. The per-statement zero-copy blob fallback message in `SqliteBlobReader` is also logged at `DEBUG`.
 
 ### Fixes
 
