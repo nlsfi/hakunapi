@@ -62,7 +62,7 @@ public final class SqliteBlobReader {
             }
             return new SqliteBlobReader(pointer);
         } catch (Exception e) {
-            LOG.info("Zero-copy blob reads unavailable for this statement: {}", e.toString());
+            LOG.debug("Zero-copy blob reads unavailable for this statement: {}", e.toString());
             return null;
         }
     }

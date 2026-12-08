@@ -547,7 +547,7 @@ public class GpkgSimpleSource implements SimpleSource {
 
     private Map<String, Boolean> getNullability(DataSource ds, String select) throws SQLException {
         try (Connection c = ds.getConnection(); PreparedStatement ps = c.prepareStatement(select)) {
-            LOG.info(ps.toString());
+            LOG.debug("{}", ps);
             Map<String, Boolean> labelToNullable = new LinkedHashMap<>();
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();

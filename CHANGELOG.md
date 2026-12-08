@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changes
+
+- Database queries of the PostGIS and GeoPackage sources are now logged at `DEBUG` instead of `INFO`, using parameterized logging so the statement is only rendered when `DEBUG` is enabled. To see queries, enable `DEBUG` for the `fi.nls.hakunapi.simple.postgis` (PostGIS) or `fi.nls.hakunapi.source.gpkg` (GeoPackage) logger. The per-statement zero-copy blob fallback message in `SqliteBlobReader` is also logged at `DEBUG`.
+
 ### Fixes
 
 - HTML is only enabled when `formats` registers an `html` output format. Without a `formats` setting the service now serves JSON/GeoJSON only: a browser's `Accept: text/html` no longer causes HTTP 500 (`MessageBodyWriter not found`), and HTML is no longer advertised in conformance classes, links, `f` values or the OpenAPI document. `f=html` returns 400 in that case. Fixes #257.
