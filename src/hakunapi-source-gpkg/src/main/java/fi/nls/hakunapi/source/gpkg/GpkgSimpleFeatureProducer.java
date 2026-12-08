@@ -94,9 +94,7 @@ public class GpkgSimpleFeatureProducer implements FeatureProducer {
         try (Connection c = ft.getDatabase().getConnection();
                 PreparedStatement ps = c.prepareStatement(query)) {
             GpkgQueryUtil.bind(c, ps, filters);
-            if (LOG.isDebugEnabled()) {
-                LOG.debug(ps.toString());
-            }
+            LOG.debug("{}", ps);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
                     return -1;

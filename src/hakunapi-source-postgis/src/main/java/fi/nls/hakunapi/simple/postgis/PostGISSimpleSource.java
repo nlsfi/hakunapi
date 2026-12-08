@@ -398,7 +398,7 @@ public class PostGISSimpleSource implements SimpleSource {
 
     public static Map<String, Boolean> getNullability(DataSource ds, String select) throws SQLException {
         try (Connection c = ds.getConnection(); PreparedStatement ps = c.prepareStatement(select)) {
-            LOG.debug(ps.toString());
+            LOG.debug("{}", ps);
             Map<String, Boolean> labelToNullable = new LinkedHashMap<>();
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
@@ -480,7 +480,7 @@ public class PostGISSimpleSource implements SimpleSource {
 
     public static Map<String, List<HakunaPropertyType>> getPropertyTypes(DataSource ds, String select) throws SQLException {
         try (Connection c = ds.getConnection(); PreparedStatement ps = c.prepareStatement(select)) {
-            LOG.debug(ps.toString());
+            LOG.debug("{}", ps);
             Map<String, List<HakunaPropertyType>> propertyTypes = new LinkedHashMap<>();
             try (ResultSet rs = ps.executeQuery()) {
                 boolean hasRow = rs.next();
@@ -580,7 +580,7 @@ public class PostGISSimpleSource implements SimpleSource {
             ps.setString(idx++, schema);
             ps.setString(idx++, table);
             ps.setString(idx++, unquote(column));
-            LOG.debug(ps.toString());
+            LOG.debug("{}", ps);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
                     throw new IllegalArgumentException(

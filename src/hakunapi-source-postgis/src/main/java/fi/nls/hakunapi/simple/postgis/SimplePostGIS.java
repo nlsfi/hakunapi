@@ -147,7 +147,7 @@ public class SimplePostGIS implements FeatureProducer {
         try (Connection c = ds.getConnection();
                 PreparedStatement ps = c.prepareStatement(query)) {
             PostGISUtil.bind(c, ps, filters);
-            LOG.debug(ps.toString());
+            LOG.debug("{}", ps);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
                     return -1;
