@@ -11,6 +11,7 @@
 
 - The HTML page title of `/collections`, `/collections/{collectionId}`, `/collections/{collectionId}/queryables` and `/conformance` shows the service title in the requested language, as the landing page already did, instead of the default language.
 - A string property longer than 64 kB as UTF-8 is written in JSON output. It used to fail the response with `ArrayIndexOutOfBoundsException`.
+- JSON output escapes every control character (U+0000-U+001F) in string values, as RFC 8259 §7 requires: `\b \t \n \f \r` as before, the rest as `\u00XX`. They used to be written raw, which made the response unparseable.
 - HTML is only enabled when `formats` registers an `html` output format. Without a `formats` setting the service now serves JSON/GeoJSON only: a browser's `Accept: text/html` no longer causes HTTP 500 (`MessageBodyWriter not found`), and HTML is no longer advertised in conformance classes, links, `f` values or the OpenAPI document. `f=html` returns 400 in that case. Fixes #257.
 - Spatial values in a `filter` (geometry and `BBOX` literals) are read in the axis order of `filter-crs`, matching how `bbox` already treats `bbox-crs`. With a lat,lon CRS such as `http://www.opengis.net/def/crs/EPSG/0/4326` the coordinates are lat,lon; previously they were read as lon,lat. Without `filter-crs` (CRS84) nothing changes.
 - The OpenAPI document (`/api`) serializes `$ref`s again. Since the move to Jackson 3, every referenced parameter and schema came out as an empty object `{}`: Jackson 3 no longer treats `get$ref()` as a getter by default.

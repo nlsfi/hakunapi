@@ -25,8 +25,12 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
     private static final int SLACK = 128;
     private static final int FLUSH_AT = BUF_LEN - SLACK;
 
-    // Chars of a string written per buffer space check, at most 3 bytes each
+    // Chars of a string written per buffer space check, at most MAX_CHAR_BYTES each
     private static final int STRING_CHUNK = 8192;
+    // \\u00XX, the longest a char can get; UTF-8 is at most 3 (a surrogate pair 4 for 2 chars)
+    private static final int MAX_CHAR_BYTES = 6;
+
+    private static final byte[] HEX = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
 
     private static final byte QUOTE = '"';
     private static final byte COLON = ':';
@@ -40,10 +44,14 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
     private static final byte[] TRUE = { 't', 'r', 'u', 'e' };
     private static final byte[] FALSE = { 'f', 'a', 'l', 's', 'e' };
 
-    // Every escape is 2 bytes, which writeString's 3 bytes per char reservation relies on
+    // 'u' writes \\u00XX, which writeString's MAX_CHAR_BYTES reservation relies on
     private static final byte[] ESCAPE;
     static {
         ESCAPE = new byte[128];
+        // RFC 8259 7: control characters must be escaped, the ones with no short form as \\u00XX
+        for (int c = 0; c < 0x20; c++) {
+            ESCAPE[c] = 'u';
+        }
         ESCAPE['"'] = '"';
         ESCAPE['\\'] = '\\';
         ESCAPE[0x08] = 'b';
@@ -180,7 +188,7 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
                 flush();
             }
             buf[pos++] = QUOTE;
-            // A char is at most 3 bytes, in UTF-8 or escaped, so each chunk is written in one pass
+            // A char is at most MAX_CHAR_BYTES, in UTF-8 or escaped, so each chunk is written in one pass
             // without counting its exact length and escapes first. Chunks, so that a string longer
             // than the buffer is written too
             int n = s.length();
@@ -190,7 +198,7 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
                     // Keep the pair together
                     end--;
                 }
-                if (pos + 3 * (end - off) + 1 >= BUF_LEN) {
+                if (pos + MAX_CHAR_BYTES * (end - off) + 1 >= BUF_LEN) {
                     flush();
                 }
                 writeUTF8Escape(s, off, end);
@@ -566,6 +574,12 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
                 } else {
                     buf[pos++] = '\\';
                     buf[pos++] = escape;
+                    if (escape == 'u') {
+                        buf[pos++] = '0';
+                        buf[pos++] = '0';
+                        buf[pos++] = HEX[ch >> 4];
+                        buf[pos++] = HEX[ch & 0xF];
+                    }
                 }
             } else if (ch < 0x800) {
                 buf[pos++] = (byte) (0xc0 | (ch >> 6));

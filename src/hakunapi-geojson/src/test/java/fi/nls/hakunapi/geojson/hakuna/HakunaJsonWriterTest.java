@@ -56,6 +56,30 @@ public class HakunaJsonWriterTest {
     }
 
     @Test
+    public void testWriteStringEscapesControlCharacters() throws IOException {
+        // RFC 8259 7: every char below 0x20 escaped, short forms where JSON has them
+        StringBuilder s = new StringBuilder();
+        StringBuilder expected = new StringBuilder();
+        for (char c = 0; c < 0x20; c++) {
+            s.append(c);
+            switch (c) {
+            case '\b': expected.append("\\b"); break;
+            case '\t': expected.append("\\t"); break;
+            case '\n': expected.append("\\n"); break;
+            case '\f': expected.append("\\f"); break;
+            case '\r': expected.append("\\r"); break;
+            default: expected.append(String.format("\\u%04X", (int) c)); break;
+            }
+        }
+        String value = s.toString();
+        assertEquals(quoted(expected.toString()), writeValue(json -> json.writeString(value)));
+
+        // Worst case for the space reserved per chunk: every char 6 bytes, several chunks
+        String controls = "\u0001".repeat(20000);
+        assertEquals(quoted("\\u0001".repeat(20000)), writeValue(json -> json.writeString(controls)));
+    }
+
+    @Test
     public void testWriteLocalDateMatchesToString() throws IOException {
         long min = LocalDate.MIN.toEpochDay();
         long max = LocalDate.MAX.toEpochDay();
