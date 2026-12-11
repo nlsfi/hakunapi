@@ -130,7 +130,7 @@ public class GetFeatureRequest {
     }
 
     public Map<String, String> getResponseHeaders() {
-        return responseHeaders == null ? new HashMap<>() : responseHeaders;
+        return responseHeaders == null ? Collections.emptyMap() : responseHeaders;
     }
 
     public String getResponseHeader(String key) {
@@ -139,7 +139,8 @@ public class GetFeatureRequest {
 
     public void addResponseHeader(String key, String value) {
         if (responseHeaders == null) {
-            responseHeaders = new HashMap<>();
+            // Content-Crs is usually the only one
+            responseHeaders = new HashMap<>(2);
         }
         responseHeaders.put(key, value);
     }

@@ -38,6 +38,8 @@ public abstract class FeatureServiceConfig {
     protected CurrentServerUrlProvider serverUrlProvider;
     protected EnumSet<ConformanceClass> conformanceClasses;
     protected Map<String, SecurityScheme> securitySchemes;
+    // Resolved with the schemes: it is read for every query parameter of every request
+    protected String apiKeyQueryParam;
     protected List<SecurityRequirement> securityRequirements;
     protected Map<String, Map<String, Object>> schemaExtensions;
     protected FunctionsContent functionsContent;
@@ -142,6 +144,8 @@ public abstract class FeatureServiceConfig {
 
     public void setSecuritySchemes(Map<String, SecurityScheme> securitySchemes) {
         this.securitySchemes = securitySchemes;
+        this.apiKeyQueryParam = getSecuritySchemes().values().stream().filter(it -> it.getType() == Type.APIKEY)
+                .filter(it -> it.getIn() == In.QUERY).findAny().map(it -> it.getName()).orElse(null);
     }
 
     public List<SecurityRequirement> getSecurityRequirements() {
@@ -225,8 +229,7 @@ public abstract class FeatureServiceConfig {
     }
 
     public String getApiKeyQueryParam() {
-        return getSecuritySchemes().values().stream().filter(it -> it.getType() == Type.APIKEY)
-                .filter(it -> it.getIn() == In.QUERY).findAny().map(it -> it.getName()).orElse(null);
+        return apiKeyQueryParam;
     }
 
     public ServiceTelemetry getTelemetry() {
