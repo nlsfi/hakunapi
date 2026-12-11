@@ -37,6 +37,8 @@ public abstract class FeatureServiceConfig {
     protected Server server;
     protected CurrentServerUrlProvider serverUrlProvider;
     protected EnumSet<ConformanceClass> conformanceClasses;
+    // The same classes as a list, built once: requests read it, setConformanceClasses is startup
+    protected List<ConformanceClass> conformanceClassList = Collections.emptyList();
     protected Map<String, SecurityScheme> securitySchemes;
     // Resolved with the schemes: it is read for every query parameter of every request
     protected String apiKeyQueryParam;
@@ -122,13 +124,16 @@ public abstract class FeatureServiceConfig {
                 conformance.conformsTo.stream().map(ConformanceClass::valueOf).collect(Collectors.toList()));
     }
 
+    /**
+     * @return unmodifiable, in enum order
+     */
     public List<ConformanceClass> getConformanceClasses() {
-        return conformanceClasses == null ? Collections.emptyList()
-                : conformanceClasses.stream().collect(Collectors.toList());
+        return conformanceClassList;
     }
 
     public void setConformanceClasses(List<ConformanceClass> conformsTo) {
         this.conformanceClasses = EnumSet.copyOf(conformsTo);
+        this.conformanceClassList = List.copyOf(conformanceClasses);
     }
 
     public boolean conformsTo(ConformanceClass c) {

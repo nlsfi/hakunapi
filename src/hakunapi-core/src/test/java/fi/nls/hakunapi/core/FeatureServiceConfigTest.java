@@ -5,6 +5,7 @@ import static org.junit.Assert.assertNull;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.Test;
@@ -32,6 +33,14 @@ public class FeatureServiceConfigTest {
 
         service.setSecuritySchemes(null);
         assertNull(service.getApiKeyQueryParam());
+    }
+
+    @Test
+    public void testConformanceClassesInEnumOrder() {
+        FeatureServiceConfig service = newService();
+        assertEquals(List.of(), service.getConformanceClasses());
+        service.setConformanceClasses(List.of(ConformanceClass.CRS, ConformanceClass.Core, ConformanceClass.CRS));
+        assertEquals(List.of(ConformanceClass.Core, ConformanceClass.CRS), service.getConformanceClasses());
     }
 
     private FeatureServiceConfig newService() {
