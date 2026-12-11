@@ -144,8 +144,9 @@ public abstract class FeatureServiceConfig {
 
     public void setSecuritySchemes(Map<String, SecurityScheme> securitySchemes) {
         this.securitySchemes = securitySchemes;
-        this.apiKeyQueryParam = getSecuritySchemes().values().stream().filter(it -> it.getType() == Type.APIKEY)
-                .filter(it -> it.getIn() == In.QUERY).findAny().map(it -> it.getName()).orElse(null);
+        this.apiKeyQueryParam = securitySchemes == null ? null
+                : securitySchemes.values().stream().filter(it -> it.getType() == Type.APIKEY)
+                        .filter(it -> it.getIn() == In.QUERY).findAny().map(it -> it.getName()).orElse(null);
     }
 
     public List<SecurityRequirement> getSecurityRequirements() {
