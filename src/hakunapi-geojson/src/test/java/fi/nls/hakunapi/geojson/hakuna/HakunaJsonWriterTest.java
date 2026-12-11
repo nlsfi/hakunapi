@@ -42,6 +42,20 @@ public class HakunaJsonWriterTest {
     }
 
     @Test
+    public void testWriteStringShortAndLong() throws IOException {
+        String mixed = "plain \"quoted\" back\\slash\nnewline\ttab äöå κόσμε 🤦🏼‍♂️ ";
+        String escaped = "plain \\\"quoted\\\" back\\\\slash\\nnewline\\ttab äöå κόσμε 🤦🏼‍♂️ ";
+        // One chunk, several chunks, and longer than the 64 kB buffer
+        for (int repeat : new int[] { 1, 10, 400, 1000 }) {
+            String s = mixed.repeat(repeat);
+            assertEquals(quoted(escaped.repeat(repeat)), writeValue(json -> json.writeString(s)));
+        }
+        // A pair where a chunk would end is kept together
+        String pair = "a".repeat(8191) + "🤦b";
+        assertEquals(quoted(pair), writeValue(json -> json.writeString(pair)));
+    }
+
+    @Test
     public void testWriteLocalDateMatchesToString() throws IOException {
         long min = LocalDate.MIN.toEpochDay();
         long max = LocalDate.MAX.toEpochDay();
