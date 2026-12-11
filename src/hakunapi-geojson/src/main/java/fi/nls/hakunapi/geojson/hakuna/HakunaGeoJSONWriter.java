@@ -50,6 +50,7 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
 
     protected boolean propertiesOpen = false;
     protected boolean geometryCached = false;
+    protected boolean geometryWritten = false;
     protected HakunaGeometry cachedGeometry;
     
     public void setFormatterFactory(Function<Boolean, FloatingPointFormatter> formatterFactory) {
@@ -167,6 +168,7 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
 
     @Override
     public void writeGeometry(String name, HakunaGeometry geometry) throws Exception {
+        geometryWritten = true;
         if (propertiesOpen) {
             geometryCached = true;
             cachedGeometry = geometry;
@@ -288,10 +290,24 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     }
 
     protected void closeProperties() throws IOException {
-        if (propertiesOpen) {
-            json.writeEndObject();
-            propertiesOpen = false;
+        // RFC 7946 3.2: a Feature has a "properties" member, {} when nothing was written
+        openProperties();
+        json.writeEndObject();
+        propertiesOpen = false;
+    }
+
+    /** Writes a geometry cached behind the properties, or null if none was written. */
+    protected void endGeometry() throws Exception {
+        if (geometryCached) {
+            writeGeometry(null, cachedGeometry);
+            geometryCached = false;
+            cachedGeometry = null;
+        } else if (!geometryWritten) {
+            // RFC 7946 3.2: a Feature has a "geometry" member, null when it has none
+            json.writeFieldName(GEOMETRY);
+            json.writeNull();
         }
+        geometryWritten = false;
     }
 
     @Override

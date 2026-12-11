@@ -82,11 +82,7 @@ public class HakunaGeoJSONFeatureCollectionWriter extends HakunaGeoJSONWriter im
     @Override
     public void endFeature() throws Exception {
         closeProperties();
-        if (geometryCached) {
-            writeGeometry(null, cachedGeometry);
-            geometryCached = false;
-            cachedGeometry = null;
-        }
+        endGeometry();
         json.writeEndObject();
     }
 

@@ -33,11 +33,7 @@ public class HakunaGeoJSONSingleFeatureWriter extends HakunaGeoJSONWriter implem
     @Override
     public void endFeature() throws Exception {
         closeProperties();
-        if (geometryCached) {
-            writeGeometry(null, cachedGeometry);
-            geometryCached = false;
-            cachedGeometry = null;
-        }
+        endGeometry();
     }
 
     @Override

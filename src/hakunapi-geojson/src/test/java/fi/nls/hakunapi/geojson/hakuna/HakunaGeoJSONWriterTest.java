@@ -75,6 +75,28 @@ public class HakunaGeoJSONWriterTest {
     }
 
     @Test
+    public void testWriteFeatureWithoutGeometryOrProperties() throws Exception {
+        // RFC 7946 3.2: "geometry" and "properties" are required members, null or {} when there are none
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (FeatureCollectionWriter fw = format.getFeatureCollectionWriter()) {
+            fw.init(baos, SRIDCode.CRS84);
+            fw.startFeatureCollection(null, null);
+            fw.startFeature(1L);
+            fw.endFeature();
+            fw.startFeature(2L);
+            fw.writeProperty("foo", "bar");
+            fw.endFeature();
+            fw.endFeatureCollection();
+            fw.end(false, Collections.emptyList(), 2);
+        }
+        String expected = "{'type':'FeatureCollection','features':["
+                + "{'type':'Feature','id':1,'properties':{},'geometry':null},"
+                + "{'type':'Feature','id':2,'properties':{'foo':'bar'},'geometry':null}"
+                + "],'numberReturned':2}";
+        assertEquals(expected.replace('\'', '"'), baos.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
     public void testWriteNDJSONAndTextSeq() throws Exception {
         String expected = "{'type':'Feature','id':1,'geometry':{'type':'Point','coordinates':[130,50]},'properties':{'foo':'bar'}}\n"
                 + "{'type':'Feature','id':2,'geometry':{'type':'Point','coordinates':[130,50]},'properties':{'foo':'baz'}}\n";
