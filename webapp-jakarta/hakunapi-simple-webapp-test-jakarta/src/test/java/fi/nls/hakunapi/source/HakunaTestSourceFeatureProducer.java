@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.source;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -98,7 +99,8 @@ public class HakunaTestSourceFeatureProducer implements FeatureProducer {
 
 			@Override
 			public void close() throws Exception {
-				// NOP
+				// Like a cursor-backed source (FFM SQLite) the ValueProvider is a view that dies with the stream
+				Arrays.fill(container.values, null);
 			}
 
 			@Override

@@ -13,6 +13,7 @@
 - HTML is only enabled when `formats` registers an `html` output format. Without a `formats` setting the service now serves JSON/GeoJSON only: a browser's `Accept: text/html` no longer causes HTTP 500 (`MessageBodyWriter not found`), and HTML is no longer advertised in conformance classes, links, `f` values or the OpenAPI document. `f=html` returns 400 in that case. Fixes #257.
 - Spatial values in a `filter` (geometry and `BBOX` literals) are read in the axis order of `filter-crs`, matching how `bbox` already treats `bbox-crs`. With a lat,lon CRS such as `http://www.opengis.net/def/crs/EPSG/0/4326` the coordinates are lat,lon; previously they were read as lon,lat. Without `filter-crs` (CRS84) nothing changes.
 - The OpenAPI document (`/api`) serializes `$ref`s again. Since the move to Jackson 3, every referenced parameter and schema came out as an empty object `{}`: Jackson 3 no longer treats `get$ref()` as a getter by default.
+- `/collections/{collectionId}/items/{featureId}` writes the feature while the source's stream is still open. It used to read the values after closing the stream, which a source whose values are a view of its cursor does not allow.
 
 ### Breaking changes (migration guide)
 
