@@ -2,6 +2,7 @@ package fi.nls.hakunapi.geojson.hakuna;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -12,19 +13,25 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.Test;
 
 import fi.nls.hakunapi.core.FeatureCollectionWriter;
+import fi.nls.hakunapi.core.FeatureProducer;
+import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.FloatingPointFormatter;
 import fi.nls.hakunapi.core.OutputFormat;
 import fi.nls.hakunapi.core.SRIDCode;
+import fi.nls.hakunapi.core.SimpleFeatureType;
 import fi.nls.hakunapi.core.SingleFeatureWriter;
 import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.geom.HakunaGeometryDimension;
 import fi.nls.hakunapi.core.geom.HakunaGeometryEWKB;
 import fi.nls.hakunapi.core.geom.HakunaPoint2D;
+import fi.nls.hakunapi.core.property.HakunaProperty;
+import fi.nls.hakunapi.core.property.HakunaPropertyStatic;
 import fi.nls.hakunapi.core.schemas.Crs;
 import fi.nls.hakunapi.core.util.DefaultFloatingPointFormatter;
 
@@ -72,6 +79,112 @@ public class HakunaGeoJSONWriterTest {
         byte[] expecteds = loadResource("expect_latlon.json");
         byte[] actuals = baos.toByteArray();
         assertArrayEquals(expecteds, actuals);
+    }
+
+    @Test
+    public void testPreparedStaticsWriteTheSameBytes() throws Exception {
+        List<HakunaProperty> statics = List.of(
+                HakunaPropertyStatic.create("s", "t", "a \"quoted\" ä"),
+                HakunaPropertyStatic.create("i", "t", "42"),
+                HakunaPropertyStatic.create("l", "t", "12345678901"),
+                HakunaPropertyStatic.create("d", "t", "-0.0"),
+                HakunaPropertyStatic.create("b", "t", "true"),
+                HakunaPropertyStatic.create("n", "t", "null$STRING"));
+        SimpleFeatureType ft = new SimpleFeatureType() {
+            @Override
+            public FeatureProducer getFeatureProducer() {
+                return null;
+            }
+        };
+        ft.setName("statics");
+        ft.setProperties(statics);
+
+        // null ft: nothing prepared, every value written the ordinary way
+        String expected = writeStatics(null, statics);
+        String actual = writeStatics(ft, statics);
+        assertEquals(expected, actual);
+        assertTrue(actual.contains("{\"s\":\"a \\\"quoted\\\" ä\",\"i\":42,\"l\":12345678901,\"d\":0,\"b\":true,\"n\":null,"));
+        // Dynamic values under a static's name do not take the prepared bytes
+        assertTrue(actual.contains(",\"d\":1.5,\"s\":\"other\"}"));
+    }
+
+    @Test
+    public void testPreparedStaticsAcrossCollections() throws Exception {
+        // One /items response over two collections: "s" is static in both with different values
+        List<HakunaProperty> a = List.of(HakunaPropertyStatic.create("s", "t", "first"));
+        List<HakunaProperty> b = List.of(HakunaPropertyStatic.create("s", "t", "second"));
+        SimpleFeatureType ftA = statics("a", a);
+        SimpleFeatureType ftB = statics("b", b);
+
+        String expected = writeTwoCollections(null, a, null, b);
+        String actual = writeTwoCollections(ftA, a, ftB, b);
+        assertEquals(expected, actual);
+        assertTrue(actual.contains("\"s\":\"first\"}"));
+        assertTrue(actual.contains("\"s\":\"second\"}"));
+    }
+
+    @Test
+    public void testPreparedPropertiesAreSharedPerCollectionAndFormatter() throws Exception {
+        SimpleFeatureType ft = statics("a", List.of(HakunaPropertyStatic.create("d", "t", "1.5")));
+        PreparedProperties cache = new PreparedProperties();
+        FloatingPointFormatter degrees = DefaultFloatingPointFormatter.DEFAULT_DEGREES;
+        FloatingPointFormatter meters = DefaultFloatingPointFormatter.DEFAULT_METERS;
+        try (HakunaJsonWriter d = new HakunaJsonWriter(new ByteArrayOutputStream(), degrees);
+                HakunaJsonWriter m = new HakunaJsonWriter(new ByteArrayOutputStream(), meters)) {
+            assertSame(cache.get(ft, d), cache.get(ft, d));
+            assertNotSame(cache.get(ft, d), cache.get(ft, m));
+        }
+    }
+
+    private static SimpleFeatureType statics(String name, List<HakunaProperty> properties) {
+        SimpleFeatureType ft = new SimpleFeatureType() {
+            @Override
+            public FeatureProducer getFeatureProducer() {
+                return null;
+            }
+        };
+        ft.setName(name);
+        ft.setProperties(properties);
+        return ft;
+    }
+
+    private String writeTwoCollections(FeatureType ftA, List<HakunaProperty> a, FeatureType ftB, List<HakunaProperty> b) throws Exception {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (FeatureCollectionWriter fw = format.getFeatureCollectionWriter()) {
+            fw.init(baos, SRIDCode.CRS84);
+            fw.startFeatureCollection(ftA, null);
+            fw.startFeature(1L);
+            a.get(0).write(null, 0, fw);
+            fw.endFeature();
+            fw.endFeatureCollection();
+            fw.startFeatureCollection(ftB, null);
+            fw.startFeature(2L);
+            b.get(0).write(null, 0, fw);
+            fw.endFeature();
+            fw.endFeatureCollection();
+            fw.end(false, Collections.emptyList(), 2);
+        }
+        return baos.toString(StandardCharsets.UTF_8);
+    }
+
+    private String writeStatics(FeatureType ft, List<HakunaProperty> statics) throws Exception {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (FeatureCollectionWriter fw = format.getFeatureCollectionWriter()) {
+            fw.init(baos, SRIDCode.CRS84);
+            fw.startFeatureCollection(ft, null);
+            for (long id = 1; id <= 2; id++) {
+                fw.startFeature(id);
+                for (HakunaProperty p : statics) {
+                    p.write(null, 0, fw);
+                }
+                fw.writeProperty("d", 1.5);
+                fw.writeProperty("s", "other");
+                fw.endFeature();
+            }
+            fw.endFeatureCollection();
+            fw.end(false, Collections.emptyList(), 2);
+        }
+        return baos.toString(StandardCharsets.UTF_8);
     }
 
     @Test

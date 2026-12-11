@@ -10,6 +10,7 @@ import fi.nls.hakunapi.core.schemas.Link;
 public class HakunaGeoJSONSingleFeatureWriter extends HakunaGeoJSONWriter implements SingleFeatureWriter {
 
     private void startFeature(FeatureType ft) throws Exception {
+        prepareProperties(ft);
         json.writeStartObject();
         json.writeFieldName(HakunaGeoJSON.TYPE);
         json.writeStringUnsafe(HakunaGeoJSON.FEATURE, 0, HakunaGeoJSON.FEATURE.length);

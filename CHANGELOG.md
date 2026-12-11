@@ -6,6 +6,7 @@
 
 - Database queries of the PostGIS and GeoPackage sources are now logged at `DEBUG` instead of `INFO`, using parameterized logging so the statement is only rendered when `DEBUG` is enabled. To see queries, enable `DEBUG` for the `fi.nls.hakunapi.simple.postgis` (PostGIS) or `fi.nls.hakunapi.source.gpkg` (GeoPackage) logger. The per-statement zero-copy blob fallback message in `SqliteBlobReader` is also logged at `DEBUG`.
 - `ValueProvider` gained `getPrimitiveBoolean`/`getPrimitiveInt`/`getPrimitiveLong`/`getPrimitiveFloat`/`getPrimitiveDouble`, used by the GPKG and PostGIS sources to read BOOLEAN/INT/LONG/FLOAT/DOUBLE feature values without boxing. They are `default` methods that unbox the existing boxed accessors, so custom `ValueProvider` implementations keep working unchanged; overriding them avoids one boxed value per attribute per feature. Callers must check `isNull(int)` first — the return value is unspecified for a null value. The id property writer reads the same primitive accessors and no longer boxes the feature id, and its per-row branch on the id type is resolved when the writer is built.
+- GeoJSON and JSON-FG output write static properties (`mapping='literal'`) from bytes encoded once per collection and number formatter, instead of escaping and formatting the same key and value for every feature. Output is byte-identical.
 
 ### Fixes
 
@@ -23,6 +24,7 @@
 - `HakunaGeoJSONWriter.close()` no longer writes the end of the root object. The subclass that opens the object closes it: `HakunaGeoJSONFeatureCollectionWriter` (overridable `writeFeatureCollectionEnd()`) and `HakunaGeoJSONSingleFeatureWriter`. A custom writer extending `HakunaGeoJSONWriter` directly must close its own object in `close()`. This fixes NDJSON and JSON Text Sequences, which never open one and failed in `close()` without flushing.
 - `FeatureServiceConfig.getConformanceClasses()` returns a shared unmodifiable list instead of a new mutable copy per call.
 - `ProjectionTransformerFactory` has a new required method `String getWKT(int srid)`, the WKT 1 definition of a CRS the factory supports, in x/y axis order. Custom implementations must add it. `hakunapi-gpkg` uses it for `gpkg_spatial_ref_sys` and no longer depends on GeoTools (`gt-epsg-hsql`) itself; the GeoPackage output now needs a projection factory that provides WKT, as `hakunapi-proj-gt` does.
+- The protected `HakunaGeoJSONWriter.propertyNameUTF8Cache` is removed; property names are now encoded once per collection in `PreparedProperties`. A subclass that used the cache must encode its names itself.
 
 ### Internationalization / Localization
 

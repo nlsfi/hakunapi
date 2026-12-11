@@ -38,6 +38,7 @@ public class JSONFGSingleFeatureWriter extends HakunaGeoJSONSingleFeatureWriter 
     }
 
     protected void startJsonFgFeature(FeatureType ft) throws Exception {
+        prepareProperties(ft);
         if (ft.getDatetimeProperties() != null && !ft.getDatetimeProperties().isEmpty()) {
             dateTimeProperty = ft.getDatetimeProperties().get(0);
             dateTimePropertyName = dateTimeProperty.getProperty().getName();

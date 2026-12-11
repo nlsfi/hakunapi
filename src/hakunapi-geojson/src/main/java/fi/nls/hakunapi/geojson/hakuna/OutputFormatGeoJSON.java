@@ -17,6 +17,7 @@ public class OutputFormatGeoJSON implements OutputFormat {
     private final boolean forceLonLat;
     private final FloatingPointFormatter formatterDegrees;
     private final FloatingPointFormatter formatterMeters;
+    private final PreparedProperties preparedProperties = new PreparedProperties();
 
     OutputFormatGeoJSON(boolean forceLonLat, FloatingPointFormatter formatterDegrees, FloatingPointFormatter formatterMeters) {
         this.forceLonLat = forceLonLat;
@@ -39,6 +40,7 @@ public class OutputFormatGeoJSON implements OutputFormat {
         HakunaGeoJSONFeatureCollectionWriter w = new HakunaGeoJSONFeatureCollectionWriter();
         w.setForceLonLat(forceLonLat);
         w.setFormatterFactory(isDegrees -> isDegrees ? formatterDegrees : formatterMeters);
+        w.setPreparedProperties(preparedProperties);
         return w;
     }
 
@@ -47,6 +49,7 @@ public class OutputFormatGeoJSON implements OutputFormat {
         HakunaGeoJSONSingleFeatureWriter w = new HakunaGeoJSONSingleFeatureWriter();
         w.setForceLonLat(forceLonLat);
         w.setFormatterFactory(isDegrees -> isDegrees ? formatterDegrees : formatterMeters);
+        w.setPreparedProperties(preparedProperties);
         return w;
     }
 

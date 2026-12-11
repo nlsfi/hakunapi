@@ -4,11 +4,13 @@ import fi.nls.hakunapi.core.FeatureCollectionWriter;
 import fi.nls.hakunapi.core.FloatingPointFormatter;
 import fi.nls.hakunapi.core.OutputFormat;
 import fi.nls.hakunapi.core.SingleFeatureWriter;
+import fi.nls.hakunapi.geojson.hakuna.PreparedProperties;
 
 public class JSONFGOutputFormat implements OutputFormat {
 
     private final FloatingPointFormatter formatterDegrees;
     private final FloatingPointFormatter formatterMeters;
+    private final PreparedProperties preparedProperties = new PreparedProperties();
 
     JSONFGOutputFormat(FloatingPointFormatter formatterDegrees, FloatingPointFormatter formatterMeters) {
         this.formatterDegrees = formatterDegrees;
@@ -39,6 +41,7 @@ public class JSONFGOutputFormat implements OutputFormat {
     public FeatureCollectionWriter getFeatureCollectionWriter() {
         JSONFGFeatureCollectionWriter w = new JSONFGFeatureCollectionWriter();
         w.setFormatterFactory(isDegrees -> isDegrees ? formatterDegrees : formatterMeters);
+        w.setPreparedProperties(preparedProperties);
         return w;
     }
 
@@ -46,6 +49,7 @@ public class JSONFGOutputFormat implements OutputFormat {
     public SingleFeatureWriter getSingleFeatureWriter() {
         JSONFGSingleFeatureWriter w = new JSONFGSingleFeatureWriter();
         w.setFormatterFactory(isDegrees -> isDegrees ? formatterDegrees : formatterMeters);
+        w.setPreparedProperties(preparedProperties);
         return w;
     }
 
