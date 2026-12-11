@@ -219,9 +219,11 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
             request.addQueryParam(LangParam.PARAM_NAME, lang);
         }
 
-        GetFeaturesUtil.modify(service, request, ParamUtil.getParameters(ft, service), uriInfo.getQueryParameters());
+        // Resolved once for both: the list is rebuilt on every call
+        List<GetFeatureParam> params = ParamUtil.getParameters(ft, service);
+        GetFeaturesUtil.modify(service, request, params, uriInfo.getQueryParameters());
 
-        checkUnknownParameters(service, ParamUtil.getParameters(ft, service), uriInfo.getQueryParameters());
+        checkUnknownParameters(service, params, uriInfo.getQueryParameters());
 
         checkUnknownOutputFormat(request);
 

@@ -207,9 +207,14 @@ public abstract class FeatureServiceConfig {
     }
     
     public Optional<SRIDCode> getSridCode(int srid) {
-        return knownSrids.stream()
-                .filter(it -> it.getSrid() == srid)
-                .findAny();
+        // Every items request asks: a loop, not a stream
+        for (int i = 0; i < knownSrids.size(); i++) {
+            SRIDCode code = knownSrids.get(i);
+            if (code.getSrid() == srid) {
+                return Optional.of(code);
+            }
+        }
+        return Optional.empty();
     }
 
     public boolean isCrsLatLon(int srid) {
