@@ -1,5 +1,6 @@
 package fi.nls.hakunapi.geojson.hakuna;
 
+import java.io.IOException;
 import java.util.List;
 
 import fi.nls.hakunapi.core.FeatureType;
@@ -45,6 +46,15 @@ public class HakunaGeoJSONSingleFeatureWriter extends HakunaGeoJSONWriter implem
             writeTimeStamp();
         }
         writeLinks(links);
+    }
+
+    @Override
+    public void close() throws IOException {
+        if (json != null) {
+            // close Feature, after end() so that writeMetadata() can still add to it
+            json.writeEndObject();
+        }
+        super.close();
     }
 
 }

@@ -17,6 +17,8 @@
 
 ### Breaking changes (migration guide)
 
+- `HakunaGeoJSONWriter.close()` no longer writes the end of the root object. The subclass that opens the object closes it: `HakunaGeoJSONFeatureCollectionWriter` (overridable `writeFeatureCollectionEnd()`) and `HakunaGeoJSONSingleFeatureWriter`. A custom writer extending `HakunaGeoJSONWriter` directly must close its own object in `close()`. This fixes NDJSON and JSON Text Sequences, which never open one and failed in `close()` without flushing.
+- `FeatureServiceConfig.getConformanceClasses()` returns a shared unmodifiable list instead of a new mutable copy per call.
 - `ProjectionTransformerFactory` has a new required method `String getWKT(int srid)`, the WKT 1 definition of a CRS the factory supports, in x/y axis order. Custom implementations must add it. `hakunapi-gpkg` uses it for `gpkg_spatial_ref_sys` and no longer depends on GeoTools (`gt-epsg-hsql`) itself; the GeoPackage output now needs a projection factory that provides WKT, as `hakunapi-proj-gt` does.
 
 ### Internationalization / Localization

@@ -70,9 +70,8 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
 
     @Override
     public void close() throws IOException {
-        // close FeatureCollection or Feature
+        // The FeatureCollection or Feature object is closed by the subclass that opened it
         if (json != null) {
-            json.writeEndObject();
             json.close();
             json = null;
         }

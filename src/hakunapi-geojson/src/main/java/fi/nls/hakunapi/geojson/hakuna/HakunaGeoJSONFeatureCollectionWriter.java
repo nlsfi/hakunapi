@@ -47,6 +47,20 @@ public class HakunaGeoJSONFeatureCollectionWriter extends HakunaGeoJSONWriter im
     }
 
     @Override
+    public void close() throws IOException {
+        // After end(), so that writeMetadata() can still add to the FeatureCollection
+        if (json != null) {
+            writeFeatureCollectionEnd();
+        }
+        super.close();
+    }
+
+    protected void writeFeatureCollectionEnd() throws IOException {
+        // close FeatureCollection
+        json.writeEndObject();
+    }
+
+    @Override
     public void startFeature(String fid) throws IOException {
         startFeature();
         json.writeString(fid);

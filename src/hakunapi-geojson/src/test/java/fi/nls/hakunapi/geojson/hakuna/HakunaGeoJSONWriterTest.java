@@ -74,6 +74,39 @@ public class HakunaGeoJSONWriterTest {
         assertArrayEquals(expecteds, actuals);
     }
 
+    @Test
+    public void testWriteNDJSONAndTextSeq() throws Exception {
+        String expected = "{'type':'Feature','id':1,'geometry':{'type':'Point','coordinates':[130,50]},'properties':{'foo':'bar'}}\n"
+                + "{'type':'Feature','id':2,'geometry':{'type':'Point','coordinates':[130,50]},'properties':{'foo':'baz'}}\n";
+        expected = expected.replace('\'', '"');
+        assertEquals(expected, writeTwoFeatures(new HakunaGeoJSONFeatureCollectionWriterNDJSON()));
+
+        String rs = "\u001e";
+        String[] lines = expected.split("\n");
+        assertEquals(rs + lines[0] + "\n" + rs + lines[1] + "\n", writeTwoFeatures(new HakunaGeoJSONFeatureCollectionWriterTextSeq()));
+    }
+
+    private static String writeTwoFeatures(HakunaGeoJSONFeatureCollectionWriterNDJSON w) throws Exception {
+        // Not through the OutputFormat: OutputFormatNDGeoJSON and OutputFormatGeoJSONTextSeq set no formatter
+        w.setFormatterFactory(__ -> DefaultFloatingPointFormatter.DEFAULT_DEGREES);
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (FeatureCollectionWriter fw = w) {
+            fw.init(baos, SRIDCode.CRS84);
+            fw.startFeatureCollection(null, null);
+            fw.startFeature(1L);
+            fw.writeGeometry("ignored", getPointGeom(130, 50));
+            fw.writeProperty("foo", "bar");
+            fw.endFeature();
+            fw.startFeature(2L);
+            fw.writeGeometry("ignored", getPointGeom(130, 50));
+            fw.writeProperty("foo", "baz");
+            fw.endFeature();
+            fw.endFeatureCollection();
+            fw.end(false, Collections.emptyList(), 2);
+        }
+        return baos.toString(StandardCharsets.UTF_8);
+    }
+
     private static HakunaGeometry getPointGeom(final double x, final double y) {
         return new HakunaPoint2D(x, y, 0);
     }
