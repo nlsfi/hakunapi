@@ -92,6 +92,10 @@ public abstract class HTMLFeatureWriterBase implements FeatureWriter {
 
     @Override
     public void close() throws Exception {
+        if (jsonWriter != null) {
+            // Writes to geojsonBuffer, only returns the buffer to the thread
+            jsonWriter.close();
+        }
         if (environment != null) {
             try {
                 environment.process();

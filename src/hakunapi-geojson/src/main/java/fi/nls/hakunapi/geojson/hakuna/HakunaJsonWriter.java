@@ -33,6 +33,11 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
 
     private static final byte[] HEX = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
 
+    // Most responses are far smaller than BUF_LEN, so a buffer per writer
+    // dominated their allocation. The writer borrows its thread's buffer and
+    // empties the slot, so two writers open on one thread never share one.
+    private static final ThreadLocal<byte[]> BUFFERS = new ThreadLocal<>();
+
     private static final byte QUOTE = '"';
     private static final byte COLON = ':';
     private static final byte COMMA = ',';
@@ -73,7 +78,9 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
     private final OutputStream out;
     private final FloatingPointFormatter numberPropertyFormatter;
 
-    private final byte[] buf;
+    // null once closed: a write after close fails instead of writing into a
+    // buffer another writer may have borrowed
+    private byte[] buf;
     private int pos;
 
     private int state;
@@ -86,7 +93,7 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
     public HakunaJsonWriter(OutputStream out, FloatingPointFormatter formatter) {
         this.out = out;
         this.numberPropertyFormatter = formatter;
-        this.buf = new byte[BUF_LEN];
+        this.buf = borrowBuffer();
         this.pos = 0;
         this.state = STATE_INIT;
         this.stack = state;
@@ -720,7 +727,24 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
     }
 
     public void close() throws IOException {
-        flush();
+        if (buf == null) {
+            return;
+        }
+        try {
+            flush();
+        } finally {
+            BUFFERS.set(buf);
+            buf = null;
+        }
+    }
+
+    private static byte[] borrowBuffer() {
+        byte[] b = BUFFERS.get();
+        if (b == null) {
+            return new byte[BUF_LEN];
+        }
+        BUFFERS.set(null);
+        return b;
     }
 
 }
