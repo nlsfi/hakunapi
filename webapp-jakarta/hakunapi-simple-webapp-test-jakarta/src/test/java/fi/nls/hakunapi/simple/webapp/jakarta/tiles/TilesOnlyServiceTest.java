@@ -9,6 +9,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
 import java.io.File;
+import java.util.Map;
 
 import jakarta.servlet.ServletContextEvent;
 import jakarta.ws.rs.core.Application;
@@ -62,13 +63,15 @@ public class TilesOnlyServiceTest extends JerseyTest {
     @Test
     public void testApiHasNoFeaturesPaths() {
         String response = target("/api").request().get(String.class);
+        // Only the path keys: $refs to #/components/schemas/... contain "/schema" too
+        String paths = com.jayway.jsonpath.JsonPath.<Map<String, Object>>read(response, "$.paths").keySet().toString();
 
-        assertFalse(response.contains("/items"));
-        assertFalse(response.contains("/schema"));
-        assertFalse(response.contains("/queryables"));
-        assertFalse(response.contains("/functions"));
-        assertFalse(response.contains("/collections/{collectionId}/tiles"));
-        org.junit.Assert.assertTrue(response.contains("/tiles/{tileMatrixSetId}/{tileMatrix}/{tileRow}/{tileCol}"));
+        assertFalse(paths, paths.contains("/items"));
+        assertFalse(paths, paths.contains("/schema"));
+        assertFalse(paths, paths.contains("/queryables"));
+        assertFalse(paths, paths.contains("/functions"));
+        assertFalse(paths, paths.contains("/collections/{collectionId}/tiles"));
+        org.junit.Assert.assertTrue(paths, paths.contains("/tiles/{tileMatrixSetId}/{tileMatrix}/{tileRow}/{tileCol}"));
     }
 
     @Test
