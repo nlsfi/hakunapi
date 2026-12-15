@@ -78,10 +78,11 @@ public class CSVWriterTest {
 
     @Test
     public void testWidestValuesAcrossManyFlushes() throws Exception {
-        // 15 decimals on negative values of 2^36..2^37, the widest a double gets
-        // (29 bytes), mixed with shorter ones so they land at every offset
-        // relative to the flush point
-        FloatingPointFormatter f = new DefaultFloatingPointFormatter(0, 5, 0, 15, 0, 15);
+        // 15 decimals, zeros padded (minDecimals 15, above the default 0), on negative
+        // values of 2^60..2^61: the widest a double below 2^63 gets (36 bytes), so a
+        // 4D coordinate is 148 bytes. Mixed with shorter ones so they land at every
+        // offset relative to the flush point
+        FloatingPointFormatter f = new DefaultFloatingPointFormatter(0, 5, 15, 15, 15, 15);
         GeometryFactory gf = new GeometryFactory();
         Random r = new Random(1);
         StringBuilder expected = new StringBuilder("id,geom,d,s\n");
@@ -91,7 +92,7 @@ public class CSVWriterTest {
             for (int i = 0; i < 20_000; i++) {
                 double[] v = new double[5];
                 for (int k = 0; k < v.length; k++) {
-                    v[k] = r.nextInt(4) == 0 ? r.nextDouble() : -Math.scalb(1 + r.nextDouble(), 36);
+                    v[k] = r.nextInt(4) == 0 ? r.nextDouble() : -Math.scalb(1 + r.nextDouble(), 60);
                 }
                 String s = "x".repeat(r.nextInt(300));
 
@@ -114,7 +115,7 @@ public class CSVWriterTest {
 
     private static String format(double v) {
         byte[] b = new byte[64];
-        return new String(b, 0, DToA.dtoa(v, b, 0, 0, 15), StandardCharsets.US_ASCII);
+        return new String(b, 0, DToA.dtoa(v, b, 0, 15, 15), StandardCharsets.US_ASCII);
     }
 
 }

@@ -18,11 +18,10 @@ public class CSVWriter implements AutoCloseable, Flushable {
 
     // Every value except a string fits in SLACK bytes with what follows it, so
     // those write paths check pos against FLUSH_AT once instead of each
-    // computing its own worst case. The widest is a 4D coordinate: with
-    // trailing zeros trimmed (minDecimals 0, as in the defaults) a double is at
-    // most 29 bytes (-125082310268.531524658203125, larger values have fewer
-    // fraction bits), so ',' + 4 x 29 + 3 separators = 120
-    private static final int SLACK = 128;
+    // computing its own worst case. The widest is a 4D coordinate of doubles below
+    // 2^63 in magnitude (DToA's limit) with 15 decimals, zeros padded (minDecimals 15):
+    // sign + 19 digits + '.' + 15 = 36 each, so ',' + 4 x 36 + 3 separators = 148
+    private static final int SLACK = 152;
     private static final int FLUSH_AT = BUF_LEN - SLACK;
 
     // A char is at most 3 bytes as UTF-8 (a '"' is 2, a surrogate pair 4 for 2 chars)
@@ -60,6 +59,8 @@ public class CSVWriter implements AutoCloseable, Flushable {
 
     private int columnCount;
     private int column;
+
+    private final WKT wkt = new WKT(false);
 
     public CSVWriter(OutputStream out, FloatingPointFormatter formatter) {
         this.out = out;
@@ -157,7 +158,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
     }
 
     public void writeGeometry(HakunaGeometry geometry) throws Exception {
-        geometry.write(new WKT(false));
+        geometry.write(wkt);
     }
 
     public void writeString(String s) throws IOException {
@@ -253,6 +254,9 @@ public class CSVWriter implements AutoCloseable, Flushable {
 
         @Override
         public void init(HakunaGeometryType type, int srid, int dimension) throws Exception {
+            // The writer is reused for every geometry, so a geometry starts with no state
+            isPoint = false;
+            comma = false;
             writeASCII(QUOTE);
 
             if (extended) {
