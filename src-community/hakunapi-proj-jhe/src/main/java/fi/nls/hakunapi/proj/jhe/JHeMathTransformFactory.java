@@ -11,7 +11,9 @@ public class JHeMathTransformFactory {
             @Override
             public void transform(double[] src, int srcOff, double[] dst, int dstOff, int n) {
                 for (int i = 0; i < n; i++) {
-                    t.transform(src[srcOff++], src[srcOff++], dst, dstOff);
+                    t.transform(src[srcOff], src[srcOff + 1], dst, dstOff);
+                    srcOff += 2;
+                    dstOff += 2;
                 }
             }
         };
@@ -40,7 +42,11 @@ public class JHeMathTransformFactory {
                 case 3067:
                     return (x, y, out, off) -> EUREFFIN.planeToGeo(x, y, EUREFFIN.k0_TM, EUREFFIN.l0_TM35, EUREFFIN.E0_TM, out, off);
                 case 3857:
-                    return EUREFFIN::webMercToGeoRad;
+                    return (x, y, out, off) -> {
+                        EUREFFIN.webMercToGeoRad(x, y, out, off);
+                        out[off + 0] = Math.toDegrees(out[off + 0]);
+                        out[off + 1] = Math.toDegrees(out[off + 1]);
+                    };
                 default:
                     throw new IllegalArgumentException("Could not find transfrom from " + from + " to " + to);
                 }
@@ -58,8 +64,8 @@ public class JHeMathTransformFactory {
                 out[off + 1] = Math.toRadians(lat);
             };
         } else {
-            if (from >= 3873 && to <= 3885) { // GKnn
-                int nn = to - 3873 + 19;
+            if (from >= 3873 && from <= 3885) { // GKnn
+                int nn = from - 3873 + 19;
                 first = (x, y, out, off) -> EUREFFIN.gkNNtoGeoRad(nn, x, y, out, off);
             } else {
                 switch (from) {

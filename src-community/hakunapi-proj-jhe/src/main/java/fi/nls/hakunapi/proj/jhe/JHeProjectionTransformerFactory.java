@@ -1,7 +1,7 @@
 package fi.nls.hakunapi.proj.jhe;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import fi.nls.hakunapi.core.projection.NOPProjectionTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionTransformer;
@@ -9,16 +9,17 @@ import fi.nls.hakunapi.core.projection.ProjectionTransformerFactory;
 
 public class JHeProjectionTransformerFactory implements ProjectionTransformerFactory {
 
-    private static final Map<String, JHeMathTransform> CACHE = new HashMap<>();
+    private static final Map<Long, ProjectionTransformer> CACHE = new ConcurrentHashMap<>();
 
     @Override
     public ProjectionTransformer getTransformer(int sridFrom, int sridTo) throws Exception {
-        JHeMathTransform t = CACHE.computeIfAbsent(getCacheKey(sridFrom, sridTo),
-                __ -> JHeMathTransformFactory.findMathTransform(sridFrom, sridTo));
-        if (t == null) {
-            return NOPProjectionTransformer.INSTANCE;
-        }
-        return new JHeProjectionTransformer(sridFrom, sridTo, t);
+        return CACHE.computeIfAbsent(getCacheKey(sridFrom, sridTo), __ -> {
+            JHeMathTransform t = JHeMathTransformFactory.findMathTransform(sridFrom, sridTo);
+            if (t == null) {
+                return NOPProjectionTransformer.INSTANCE;
+            }
+            return new JHeProjectionTransformer(sridFrom, sridTo, t);
+        });
     }
 
     @Override
@@ -40,8 +41,8 @@ public class JHeProjectionTransformerFactory implements ProjectionTransformerFac
         return wkt;
     }
 
-    private String getCacheKey(int sridFrom, int sridTo) {
-        return sridFrom + "_" + sridTo;
+    private Long getCacheKey(int sridFrom, int sridTo) {
+        return ((long) sridFrom << 32) | Integer.toUnsignedLong(sridTo);
     }
 
 }
