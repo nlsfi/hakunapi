@@ -13,29 +13,30 @@ public class EUREFFIN {
     public static final double l0_TM36 = toRadians(33.0);
     public static final double E0_TM = 500000.0;
 
-    private static final double a = 6378137.0;
-    private static final double inv_a = 1.0 / 6378137.0;
+    // Package-private: EUREFFINSimd evaluates the same formulae over lanes
+    static final double a = 6378137.0;
+    static final double inv_a = 1.0 / 6378137.0;
     private static final double f = 1.0 / 298.257222101;
-    private static final double e = sqrt(2 * f - (f * f));
+    static final double e = sqrt(2 * f - (f * f));
 
     private static final double n = f / (2.0 - f);
     private static final double n2 = n * n;
     private static final double n3 = n * n * n;
     private static final double n4 = n * n * n * n;
 
-    private static final double A1 = (a / (1.0 + n)) * (1.0 + (n2 / 4.0) + (n4 / 64.0));
+    static final double A1 = (a / (1.0 + n)) * (1.0 + (n2 / 4.0) + (n4 / 64.0));
 
-    private static final double h1 = (n / 2.0) - (2.0 * n2 / 3.0) + (37.0 * n3 / 96.0) - (n4 / 360.0);
-    private static final double h2 = (n2 / 48.0) + (n3 / 15.0) - (437.0 * n4 / 1440.0);
-    private static final double h3 = (17.0 * n3 / 480.0) - (37.0 * n4 / 840.0);
-    private static final double h4 = (4397.0 * n4 / 161280.0);
+    static final double h1 = (n / 2.0) - (2.0 * n2 / 3.0) + (37.0 * n3 / 96.0) - (n4 / 360.0);
+    static final double h2 = (n2 / 48.0) + (n3 / 15.0) - (437.0 * n4 / 1440.0);
+    static final double h3 = (17.0 * n3 / 480.0) - (37.0 * n4 / 840.0);
+    static final double h4 = (4397.0 * n4 / 161280.0);
 
-    private static final double h1_ = (n / 2.0) - (2.0 * n2 / 3.0) + (5.0 * n3 / 16.0) + (41.0 * n4 / 180.0);
-    private static final double h2_ = (13.0 * n2 / 48.0) - (3.0 * n3 / 5.0) + (557.0 * n4 / 1440.0);
-    private static final double h3_ = (61.0 * n3 / 240.0) - (103.0 * n4 / 140.0);
-    private static final double h4_ = (49561.0 * n4 / 161280.0);
+    static final double h1_ = (n / 2.0) - (2.0 * n2 / 3.0) + (5.0 * n3 / 16.0) + (41.0 * n4 / 180.0);
+    static final double h2_ = (13.0 * n2 / 48.0) - (3.0 * n3 / 5.0) + (557.0 * n4 / 1440.0);
+    static final double h3_ = (61.0 * n3 / 240.0) - (103.0 * n4 / 140.0);
+    static final double h4_ = (49561.0 * n4 / 161280.0);
 
-    private static final double epsilon = 1e-10;
+    static final double epsilon = 1e-10;
 
     private static final double asinh(final double x) { return log(x + sqrt(x*x + 1.0)); }
 
