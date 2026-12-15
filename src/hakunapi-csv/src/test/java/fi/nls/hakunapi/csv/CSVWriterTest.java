@@ -30,7 +30,7 @@ public class CSVWriterTest {
     }
 
     @Test
-    public void testWKTSeparatesRingsAndMemberGeometries() throws Exception {
+    public void testWKTRingsAndLongStrings() throws Exception {
         // A point first, so that a writer reused for the next geometry must not carry its state over
         String[] wkt = {
                 "POINT (1 2)",
@@ -57,6 +57,19 @@ public class CSVWriterTest {
             }
         }
         assertEquals(expected, baos.toString(StandardCharsets.UTF_8));
+
+        // Longer than the buffer, with quotes and 1-4 byte characters. Each pad shifts the pattern so that the
+        // first chunk boundary falls after each kind of character in turn, one of them inside a surrogate pair
+        for (int pad = 0; pad < 5; pad++) {
+            String longString = "x".repeat(pad) + "aé\"😀".repeat(3_000);
+            baos = new ByteArrayOutputStream();
+            try (CSVWriter csv = new CSVWriter(baos, DefaultFloatingPointFormatter.DEFAULT_METERS)) {
+                csv.init(new String[] { "s", "n" });
+                csv.writeString(longString);
+                csv.writeNumber(7);
+            }
+            assertEquals("s,n\n\"" + longString.replace("\"", "\"\"") + "\",7\n", baos.toString(StandardCharsets.UTF_8));
+        }
     }
 
 }
