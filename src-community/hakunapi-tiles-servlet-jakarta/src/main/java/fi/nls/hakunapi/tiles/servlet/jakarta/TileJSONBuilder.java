@@ -35,9 +35,6 @@ public final class TileJSONBuilder {
                 min = Math.min(min, zoom);
                 max = Math.max(max, zoom);
             }
-            if (min > max) {
-                min = max = 0;
-            }
             minzoom = Math.min(minzoom, min);
             maxzoom = Math.max(maxzoom, max);
             FeatureType ft = layer.featureType();
