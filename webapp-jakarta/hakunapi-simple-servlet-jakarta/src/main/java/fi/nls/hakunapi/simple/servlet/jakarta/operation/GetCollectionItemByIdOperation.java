@@ -169,30 +169,32 @@ public class GetCollectionItemByIdOperation implements DynamicPathOperation, Dyn
         
         try( TelemetrySpan span = ftt.span()) {
 
-            ValueProvider feature = null;
-            try (FeatureStream features = producer.getFeatures(request, c)) {
-                if (!features.hasNext()) {
-                    return ResponseUtil.exception(Status.NOT_FOUND, "Feature not found");
-                }
-                feature = features.next();
-            }
-
             SRIDCode srid = service.getSridCode(request.getSRID()).orElseThrow();
 
             // Feature response rarely needs 8kb of memory
             // Let's allocate a little less
             ByteArrayOutputStream baos = new ByteArrayOutputStream(2048);
 
-            writer.init(baos, srid);
+            // The ValueProvider (and a geometry the writer caches until endFeature) may be a view
+            // of the stream's cursor, so the feature is written while the stream is still open
+            try (FeatureStream features = producer.getFeatures(request, c)) {
+                if (!features.hasNext()) {
+                    return ResponseUtil.exception(Status.NOT_FOUND, "Feature not found");
+                }
+                ValueProvider feature = features.next();
 
-            int i = 0;
-            for (HakunaProperty prop : c.getProperties()) {
-                prop.write(feature, i++, writer);
+                writer.init(baos, srid);
+
+                int i = 0;
+                for (HakunaProperty prop : c.getProperties()) {
+                    prop.write(feature, i++, writer);
+                }
+
+                writer.endFeature();
             }
 
             List<Link> links = getLinks(request, writer);
 
-            writer.endFeature();
             writer.end(true, links, 1);
             writer.close();
 

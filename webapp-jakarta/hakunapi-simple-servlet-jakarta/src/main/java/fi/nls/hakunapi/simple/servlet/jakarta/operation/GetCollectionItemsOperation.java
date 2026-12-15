@@ -7,9 +7,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
@@ -221,9 +219,11 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
             request.addQueryParam(LangParam.PARAM_NAME, lang);
         }
 
-        GetFeaturesUtil.modify(service, request, ParamUtil.getParameters(ft, service), uriInfo.getQueryParameters());
+        // Resolved once for both: the list is rebuilt on every call
+        List<GetFeatureParam> params = ParamUtil.getParameters(ft, service);
+        GetFeaturesUtil.modify(service, request, params, uriInfo.getQueryParameters());
 
-        checkUnknownParameters(service, ParamUtil.getParameters(ft, service), uriInfo.getQueryParameters());
+        checkUnknownParameters(service, params, uriInfo.getQueryParameters());
 
         checkUnknownOutputFormat(request);
 
@@ -274,11 +274,18 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
         }
     }
 
+    // A scan rather than a Set of the names: a dozen parameters, a few query keys, per request
+    private static boolean isKnown(List<GetFeatureParam> parameters, String key) {
+        for (int i = 0; i < parameters.size(); i++) {
+            if (key.equals(parameters.get(i).getParamName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void checkUnknownParameters(FeatureServiceConfig service, List<GetFeatureParam> parameters,
             MultivaluedMap<String, String> queryParameters) {
-        Set<String> knownParameters = parameters.stream()
-                .map(it -> it.getParamName())
-                .collect(Collectors.toSet());
         for (String key : queryParameters.keySet()) {
             if (key.equals(service.getApiKeyQueryParam())) {
                 continue;
@@ -292,7 +299,7 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
             if (LangParam.PARAM_NAME.equals(key) && !service.getLanguages().isEmpty()) {
                 continue;
             }
-            if (knownParameters.contains(key)) {
+            if (isKnown(parameters, key)) {
                 continue;
             }
             String value = queryParameters.getFirst(key);

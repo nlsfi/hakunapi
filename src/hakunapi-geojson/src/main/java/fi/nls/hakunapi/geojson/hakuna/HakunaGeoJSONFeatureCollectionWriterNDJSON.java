@@ -15,7 +15,12 @@ public class HakunaGeoJSONFeatureCollectionWriterNDJSON extends HakunaGeoJSONFea
     
     @Override
     public void end(boolean timeStamp, List<Link> links, int numberReturned) throws IOException {
-        // Don't close features array or the FeatureCollection object
+        // Don't close features array
+    }
+
+    @Override
+    protected void writeFeatureCollectionEnd() {
+        // No FeatureCollection object to close
     }
     
     @Override

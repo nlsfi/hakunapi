@@ -74,6 +74,61 @@ public class HakunaGeoJSONWriterTest {
         assertArrayEquals(expecteds, actuals);
     }
 
+    @Test
+    public void testWriteFeatureWithoutGeometryOrProperties() throws Exception {
+        // RFC 7946 3.2: "geometry" and "properties" are required members, null or {} when there are none
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (FeatureCollectionWriter fw = format.getFeatureCollectionWriter()) {
+            fw.init(baos, SRIDCode.CRS84);
+            fw.startFeatureCollection(null, null);
+            fw.startFeature(1L);
+            fw.endFeature();
+            fw.startFeature(2L);
+            fw.writeProperty("foo", "bar");
+            fw.endFeature();
+            fw.endFeatureCollection();
+            fw.end(false, Collections.emptyList(), 2);
+        }
+        String expected = "{'type':'FeatureCollection','features':["
+                + "{'type':'Feature','id':1,'properties':{},'geometry':null},"
+                + "{'type':'Feature','id':2,'properties':{'foo':'bar'},'geometry':null}"
+                + "],'numberReturned':2}";
+        assertEquals(expected.replace('\'', '"'), baos.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void testWriteNDJSONAndTextSeq() throws Exception {
+        String expected = "{'type':'Feature','id':1,'geometry':{'type':'Point','coordinates':[130,50]},'properties':{'foo':'bar'}}\n"
+                + "{'type':'Feature','id':2,'geometry':{'type':'Point','coordinates':[130,50]},'properties':{'foo':'baz'}}\n";
+        expected = expected.replace('\'', '"');
+        assertEquals(expected, writeTwoFeatures(new HakunaGeoJSONFeatureCollectionWriterNDJSON()));
+
+        String rs = "\u001e";
+        String[] lines = expected.split("\n");
+        assertEquals(rs + lines[0] + "\n" + rs + lines[1] + "\n", writeTwoFeatures(new HakunaGeoJSONFeatureCollectionWriterTextSeq()));
+    }
+
+    private static String writeTwoFeatures(HakunaGeoJSONFeatureCollectionWriterNDJSON w) throws Exception {
+        // Not through the OutputFormat: OutputFormatNDGeoJSON and OutputFormatGeoJSONTextSeq set no formatter
+        w.setFormatterFactory(__ -> DefaultFloatingPointFormatter.DEFAULT_DEGREES);
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        try (FeatureCollectionWriter fw = w) {
+            fw.init(baos, SRIDCode.CRS84);
+            fw.startFeatureCollection(null, null);
+            fw.startFeature(1L);
+            fw.writeGeometry("ignored", getPointGeom(130, 50));
+            fw.writeProperty("foo", "bar");
+            fw.endFeature();
+            fw.startFeature(2L);
+            fw.writeGeometry("ignored", getPointGeom(130, 50));
+            fw.writeProperty("foo", "baz");
+            fw.endFeature();
+            fw.endFeatureCollection();
+            fw.end(false, Collections.emptyList(), 2);
+        }
+        return baos.toString(StandardCharsets.UTF_8);
+    }
+
     private static HakunaGeometry getPointGeom(final double x, final double y) {
         return new HakunaPoint2D(x, y, 0);
     }

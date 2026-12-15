@@ -37,7 +37,11 @@ public abstract class FeatureServiceConfig {
     protected Server server;
     protected CurrentServerUrlProvider serverUrlProvider;
     protected EnumSet<ConformanceClass> conformanceClasses;
+    // The same classes as a list, built once: requests read it, setConformanceClasses is startup
+    protected List<ConformanceClass> conformanceClassList = Collections.emptyList();
     protected Map<String, SecurityScheme> securitySchemes;
+    // Resolved with the schemes: it is read for every query parameter of every request
+    protected String apiKeyQueryParam;
     protected List<SecurityRequirement> securityRequirements;
     protected Map<String, Map<String, Object>> schemaExtensions;
     protected FunctionsContent functionsContent;
@@ -120,13 +124,16 @@ public abstract class FeatureServiceConfig {
                 conformance.conformsTo.stream().map(ConformanceClass::valueOf).collect(Collectors.toList()));
     }
 
+    /**
+     * @return unmodifiable, in enum order
+     */
     public List<ConformanceClass> getConformanceClasses() {
-        return conformanceClasses == null ? Collections.emptyList()
-                : conformanceClasses.stream().collect(Collectors.toList());
+        return conformanceClassList;
     }
 
     public void setConformanceClasses(List<ConformanceClass> conformsTo) {
         this.conformanceClasses = EnumSet.copyOf(conformsTo);
+        this.conformanceClassList = List.copyOf(conformanceClasses);
     }
 
     public boolean conformsTo(ConformanceClass c) {
@@ -142,6 +149,9 @@ public abstract class FeatureServiceConfig {
 
     public void setSecuritySchemes(Map<String, SecurityScheme> securitySchemes) {
         this.securitySchemes = securitySchemes;
+        this.apiKeyQueryParam = securitySchemes == null ? null
+                : securitySchemes.values().stream().filter(it -> it.getType() == Type.APIKEY)
+                        .filter(it -> it.getIn() == In.QUERY).findAny().map(it -> it.getName()).orElse(null);
     }
 
     public List<SecurityRequirement> getSecurityRequirements() {
@@ -197,9 +207,14 @@ public abstract class FeatureServiceConfig {
     }
     
     public Optional<SRIDCode> getSridCode(int srid) {
-        return knownSrids.stream()
-                .filter(it -> it.getSrid() == srid)
-                .findAny();
+        // Every items request asks: a loop, not a stream
+        for (int i = 0; i < knownSrids.size(); i++) {
+            SRIDCode code = knownSrids.get(i);
+            if (code.getSrid() == srid) {
+                return Optional.of(code);
+            }
+        }
+        return Optional.empty();
     }
 
     public boolean isCrsLatLon(int srid) {
@@ -225,8 +240,7 @@ public abstract class FeatureServiceConfig {
     }
 
     public String getApiKeyQueryParam() {
-        return getSecuritySchemes().values().stream().filter(it -> it.getType() == Type.APIKEY)
-                .filter(it -> it.getIn() == In.QUERY).findAny().map(it -> it.getName()).orElse(null);
+        return apiKeyQueryParam;
     }
 
     public ServiceTelemetry getTelemetry() {
