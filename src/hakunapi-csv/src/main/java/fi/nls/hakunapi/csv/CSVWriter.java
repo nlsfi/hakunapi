@@ -11,6 +11,7 @@ import fi.nls.hakunapi.core.FloatingPointFormatter;
 import fi.nls.hakunapi.core.GeometryWriter;
 import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.geom.HakunaGeometryType;
+import fi.nls.hakunapi.core.util.LocalDateOutput;
 
 public class CSVWriter implements AutoCloseable, Flushable {
 
@@ -157,8 +158,23 @@ public class CSVWriter implements AutoCloseable, Flushable {
         writeCommaOrLineFeed();
     }
 
+    public void writeLocalDateTime(int year, int month, int day, int hour, int minutes, int seconds, int nanos) throws IOException {
+        // quotes, T, Z and last char (5)
+        if (pos + 5 + LocalDateOutput.MAX_BYTE_LEN + LocalDateOutput.MAX_BYTE_LEN_TIME >= BUF_LEN) {
+            flush();
+        }
+
+        buf[pos++] = QUOTE;
+        pos = LocalDateOutput.outputLocalDate(year, month, day, buf, pos);
+        buf[pos++] = 'T';
+        pos = LocalDateOutput.outputLocalTime(hour, minutes, seconds, nanos, buf, pos);
+        buf[pos++] = 'Z';
+        buf[pos++] = QUOTE;
+        writeCommaOrLineFeed();
+    }
+
     public void writeGeometry(HakunaGeometry geometry) throws Exception {
-        geometry.write(new WKT(false));
+        geometry.write(wkt);
     }
 
     public void writeString(String s) throws IOException {
@@ -225,32 +241,6 @@ public class CSVWriter implements AutoCloseable, Flushable {
             }
         }
     }
-    
-    public void writeLocalDateTime(int year, int month, int day, int hour, int minutes, int seconds, int nanos) throws IOException {
-        // quotes, T, Z and last char (5)
-        if (pos + 5 + LocalDateOutput.MAX_BYTE_LEN + LocalDateOutput.MAX_BYTE_LEN_TIME >= BUF_LEN) {
-            flush();
-        }
-
-        buf[pos++] = QUOTE;
-        pos = LocalDateOutput.outputLocalDate(year, month, day, buf, pos);
-        buf[pos++] = 'T';
-        pos = LocalDateOutput.outputLocalTime(hour, minutes, seconds, nanos, buf, pos);
-        buf[pos++] = 'Z';
-        buf[pos++] = QUOTE;
-        writeCommaOrLineFeed();
-    }
-
-    public void writeASCIIString(CharSequence s) throws IOException {
-        int len = s.length();
-        if (pos + len + 3 >= BUF_LEN) {
-            flush();
-        }
-        buf[pos++] = QUOTE;
-        writeASCII(s, len);
-        buf[pos++] = QUOTE;
-        writeCommaOrLineFeed();
-    }
 
     private void writeASCII(byte[] ascii) throws IOException {
         int len = ascii.length;
@@ -283,13 +273,6 @@ public class CSVWriter implements AutoCloseable, Flushable {
             // The writer is reused for every geometry, so a geometry starts with no state
             isPoint = false;
             comma = false;
-            writeASCII(QUOTE);
-
-            if (extended) {
-                String extension = "SRID=" + srid + ";";
-                writeASCII(extension.getBytes(StandardCharsets.US_ASCII));
-            }
-
             writeASCII(QUOTE);
 
             if (extended) {
