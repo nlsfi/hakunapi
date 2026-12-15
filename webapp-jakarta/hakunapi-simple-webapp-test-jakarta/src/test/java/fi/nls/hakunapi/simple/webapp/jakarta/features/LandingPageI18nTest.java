@@ -61,10 +61,10 @@ public class LandingPageI18nTest extends JerseyTest {
                 "en", "Localization Test API", "Base language description");
 
         assertTitle(target("/").queryParam("lang", "fi").request().get(),
-                "fi", "Kotoistustestin rajapinta", "Peruskäännös suomeksi");
+                "fi", "Kielistystestin rajapinta", "Peruskäännös suomeksi");
 
         assertTitle(target("/").request().acceptLanguage("fi").get(),
-                "fi", "Kotoistustestin rajapinta", "Peruskäännös suomeksi");
+                "fi", "Kielistystestin rajapinta", "Peruskäännös suomeksi");
 
         // explicit lang beats Accept-Language
         assertTitle(target("/").queryParam("lang", "sv").request().acceptLanguage("fi").get(),
@@ -140,7 +140,7 @@ public class LandingPageI18nTest extends JerseyTest {
         assertEquals(200, r.getStatus());
         assertEquals("fi", r.getHeaderString("Content-Language"));
         String body = r.readEntity(String.class);
-        assertTrue(body, body.contains("Kotoistustestin rajapinta"));
+        assertTrue(body, body.contains("Kielistystestin rajapinta"));
     }
 
 

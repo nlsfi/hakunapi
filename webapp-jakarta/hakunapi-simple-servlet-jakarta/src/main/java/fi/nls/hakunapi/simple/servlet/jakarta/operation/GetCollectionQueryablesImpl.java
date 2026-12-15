@@ -101,7 +101,7 @@ public class GetCollectionQueryablesImpl implements DynamicPathOperation {
         Queryables queryables = toQueryables(collectionId, lang, headers);
 
         String basePath = service.getCurrentServerURL(headers::getHeaderString);
-        HTMLContext<Queryables> html = new HTMLContext<>(service, basePath, queryables, lang,
+        HTMLContext<Queryables> html = new HTMLContext<>(service.localized(lang), basePath, queryables, lang,
                 service.getLanguages());
 
         // GenericEntity preserves HTMLContext<Queryables> as a ParameterizedType.

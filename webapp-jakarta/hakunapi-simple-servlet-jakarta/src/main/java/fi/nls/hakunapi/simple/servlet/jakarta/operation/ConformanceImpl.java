@@ -27,8 +27,9 @@ public class ConformanceImpl {
     }
 
     /**
-     * This resource has no localized content of its own, but it carries the
-     * language so that its breadcrumbs and its language picker keep it: without
+     * This resource has no localized content of its own beyond the service
+     * title in the page title, but it carries the language so that its
+     * breadcrumbs and its language picker keep it: without
      * that, navigating here from a localized page and back would silently drop
      * the language.
      */
@@ -39,7 +40,7 @@ public class ConformanceImpl {
             @Context HttpHeaders headers) {
         String basePath = service.getCurrentServerURL(headers::getHeaderString);
         String lang = OperationUtil.resolveLang(service, langParam, headers);
-        return new HTMLContext<>(service, basePath,
+        return new HTMLContext<>(service.localized(lang), basePath,
                 new ConformanceClasses(service.getConformanceClasses()), lang, service.getLanguages());
     }
 
