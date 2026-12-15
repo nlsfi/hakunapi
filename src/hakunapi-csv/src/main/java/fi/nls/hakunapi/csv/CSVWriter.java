@@ -4,7 +4,6 @@ import java.io.Flushable;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
 
 import tools.jackson.core.io.NumberOutput;
 
@@ -227,10 +226,6 @@ public class CSVWriter implements AutoCloseable, Flushable {
         }
     }
     
-    public void writeLocalDateTime(LocalDateTime value) throws IOException {
-        writeLocalDateTime(value.getYear(), value.getMonthValue(), value.getDayOfMonth(), value.getHour(), value.getMinute(), value.getSecond(), value.getNano());
-    }
-
     public void writeLocalDateTime(int year, int month, int day, int hour, int minutes, int seconds, int nanos) throws IOException {
         // quotes, T, Z and last char (5)
         if (pos + 5 + LocalDateOutput.MAX_BYTE_LEN + LocalDateOutput.MAX_BYTE_LEN_TIME >= BUF_LEN) {

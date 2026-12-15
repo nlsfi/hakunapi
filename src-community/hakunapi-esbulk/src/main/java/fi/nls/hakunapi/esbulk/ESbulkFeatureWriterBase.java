@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -92,16 +91,6 @@ public abstract class ESbulkFeatureWriterBase implements FeatureWriter {
 
     @Override
     public void writeProperty(String name, LocalDate value) throws Exception {
-        if (value != null) {
-            if (name != null) {
-                w.writeName(getProperty(name));
-            }
-            w.writeString(value.toString());
-        }
-    }
-
-    @Override
-    public void writeProperty(String name, LocalDateTime value) throws Exception {
         if (value != null) {
             if (name != null) {
                 w.writeName(getProperty(name));

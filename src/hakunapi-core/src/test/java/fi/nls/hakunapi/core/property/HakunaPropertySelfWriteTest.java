@@ -260,10 +260,6 @@ public class HakunaPropertySelfWriteTest {
             add(name, value);
         }
         @Override
-        public void writeProperty(String name, LocalDateTime value) {
-            add(name, value);
-        }
-        @Override
         public void writeProperty(String name, Instant value) {
             add(name, value);
         }

@@ -187,15 +187,6 @@ public abstract class FlatgeobufFeatureWriterBase implements FeatureWriter {
     }
 
     @Override
-    public void writeProperty(String name, LocalDateTime value) throws Exception {
-        int i = getColumn(name);
-        if (i >= 0 && value != null) {
-            fgb.writeDateTime(i, value.getYear(), value.getMonthValue(), value.getDayOfMonth(),
-                    value.getHour(), value.getMinute(), value.getSecond(), value.getNano(), false);
-        }
-    }
-
-    @Override
     public void writeProperty(String name, Instant value) throws Exception {
         int i = getColumn(name);
         if (i >= 0 && value != null) {

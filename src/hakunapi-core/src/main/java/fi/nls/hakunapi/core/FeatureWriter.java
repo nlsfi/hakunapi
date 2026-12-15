@@ -4,6 +4,7 @@ import java.io.OutputStream;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -29,7 +30,6 @@ public interface FeatureWriter extends AutoCloseable {
     public void writeProperty(String name, HakunaGeometry geometry) throws Exception;
     public void writeProperty(String name, String value) throws Exception;
     public void writeProperty(String name, LocalDate value) throws Exception;
-    public void writeProperty(String name, LocalDateTime value) throws Exception;
     public void writeProperty(String name, Instant value) throws Exception;
     public void writeProperty(String name, boolean value) throws Exception;
     public void writeProperty(String name, int value) throws Exception;
@@ -46,7 +46,7 @@ public interface FeatureWriter extends AutoCloseable {
         int mm = PackedLocalTime.getMins(time);
         int ss = PackedLocalTime.getSecs(time);
         int nano = PackedLocalTime.getNano(time);
-        writeProperty(name, LocalDateTime.of(y, m, d, hh, mm, ss, nano));
+        writeProperty(name, LocalDateTime.of(y, m, d, hh, mm, ss, nano).toInstant(ZoneOffset.UTC));
     }
 
     public void writeStartObject(String name) throws Exception;

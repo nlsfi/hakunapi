@@ -3,7 +3,6 @@ package fi.nls.hakunapi.csv;
 import java.io.OutputStream;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
 
@@ -101,15 +100,6 @@ public abstract class CSVFeatureWriterBase implements FeatureWriter {
             writeNullProperty(name);
         } else {
             writeProperty(name, value.toString());
-        }
-    }
-
-    @Override
-    public void writeProperty(String name, LocalDateTime value) throws Exception {
-        if (value == null) {
-            writeNullProperty(name);
-        } else {
-            csv.writeLocalDateTime(value);
         }
     }
 
