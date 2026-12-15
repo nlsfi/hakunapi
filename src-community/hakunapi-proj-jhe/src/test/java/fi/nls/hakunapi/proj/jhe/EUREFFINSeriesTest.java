@@ -49,12 +49,8 @@ public class EUREFFINSeriesTest {
         EUREFFINSeries.geoToWebMerc(LON, LAT, xy, 0);
         assertEquals(2671667.7790, xy[0], DELTA_M);
         assertEquals(8399737.8898, xy[1], DELTA_M);
-    }
 
-    @Test
-    public void testInverseFromProjReferenceValues() {
-        double[] xy = new double[2];
-
+        // The inverse, from the same references
         EUREFFINSeries.tm35finToGeo(TM35_E, TM35_N, xy, 0);
         assertEquals(LON, xy[0], 1e-8);
         assertEquals(LAT, xy[1], 1e-8);

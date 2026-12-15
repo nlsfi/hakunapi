@@ -45,59 +45,28 @@ building against Hakunapi as a parent.
 
 ## Factories
 
-The module has three factories. They transform the same coordinate reference systems
-and differ in how the projection formulae are evaluated. The first two need nothing
-beyond the JDK; the third needs a JVM flag.
+The module has three factories with the same coordinate reference systems. They differ
+in how the projection formulae are evaluated, and are selected by class name:
 
-### JHeProjectionTransformerFactory
-
-The default, and the one configured above. It evaluates the JHS-197 formulae term by
-term and inverts the isometric latitude iteratively.
-
-```
-proj=fi.nls.hakunapi.proj.jhe.JHeProjectionTransformerFactory
-```
-
-### JHeSeriesProjectionTransformerFactory
-
-The same projections, evaluated with a direct inverse series and Clenshaw summation
-instead of the iteration. Against PROJ, both factories agree to under a micrometre for
-forward transformations from EUREF-FIN, across Finland and beyond. The inverse
-transformations of the series factory are the less exact of the two, by up to 2.5
-micrometres.
+| Factory | Evaluation | JVM flag |
+| --- | --- | --- |
+| `JHeProjectionTransformerFactory` (default) | JHS-197 formulae, term by term, iterative inverse | none |
+| `JHeSeriesProjectionTransformerFactory` | direct inverse series with Clenshaw summation | none |
+| `JHeVectorProjectionTransformerFactory` | the series over `DoubleVector` lanes, for blocks of 16 points or more | `--add-modules jdk.incubator.vector` |
 
 ```
 proj=fi.nls.hakunapi.proj.jhe.JHeSeriesProjectionTransformerFactory
 ```
 
-### JHeVectorProjectionTransformerFactory
+The tests hold the default factory to 1 mm of PROJ's reference values, and the series and
+vector factories to 0.1 mm. Blocks shorter than 16 points, and the points after the last
+whole lane of a longer block, run the series code, so the vector factory agrees with the
+series factory to nanometres.
 
-The series algorithm evaluated over `DoubleVector` lanes of the incubating Vector API,
-for blocks of 16 points or more. Shorter blocks run the series code: the same formulae either
-way, so splitting a block changes results by nanometres at most.
-
-This factory needs the JVM flag below at run time; the other two factories do not:
-
-```
---add-modules jdk.incubator.vector
-```
-
-Without the flag, creating the factory fails with a `NoClassDefFoundError`, so the
-problem shows when the factory is configured, not on the first large request. Being an
-incubator module, the JVM also prints a warning about it at startup, and the flag's
-spelling may change in a future JDK.
-
-```
-proj=fi.nls.hakunapi.proj.jhe.JHeVectorProjectionTransformerFactory
-```
-
-Against the series factory, results differ by at most 17 nm on the samples measured
-(1024-point blocks over every supported pair). On a laptop (Intel i7-1165G7, AVX-512)
-with 1024-point blocks, it is 5.4-7.1x faster per point than the series factory and
-14-21x faster than the default. The transcendental functions are evaluated with
-`lanewise()`, which the JDK binds to SVML stubs where the platform has them (x86-64 with
-AVX-512 or AVX2). Where it does not, the Vector API falls back to per-lane scalar calls:
-the results stay correct, and the speedup does not appear.
+Without the flag, the vector factory fails with `NoClassDefFoundError` when it is created,
+which is when the configuration is loaded, not on the first large request. The JVM also
+prints an incubator warning at startup. `lanewise()` uses the JDK's SVML stubs where the
+platform provides them; elsewhere the results are the same and the speedup does not appear.
 
 ## Status and support
 

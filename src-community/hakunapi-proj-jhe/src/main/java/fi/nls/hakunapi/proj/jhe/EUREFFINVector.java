@@ -1,7 +1,6 @@
 package fi.nls.hakunapi.proj.jhe;
 
 import jdk.incubator.vector.DoubleVector;
-import jdk.incubator.vector.VectorMask;
 import jdk.incubator.vector.VectorOperators;
 import jdk.incubator.vector.VectorSpecies;
 
@@ -22,31 +21,36 @@ import jdk.incubator.vector.VectorSpecies;
  *
  * SVML is accurate to a few ulp where Math is accurate to half of one, so results may differ
  * from EUREFFINSeries in the last bits. On the ground that is nanometres at most.
+ *
+ * The kernels work in place on the caller's interleaved (x, y) array through JHeVector.STRIDE2,
+ * so a block needs no staging arrays. Each takes a whole number of lanes: the caller runs the
+ * remainder through EUREFFINSeries, which keeps the kernels free of masks.
  */
 public class EUREFFINVector {
 
     // Math.toDegrees and Math.toRadians as plain multiplications, so the lanes need
     // no call at all. Same constants those methods use.
-    private static final double RAD_TO_DEG = 180.0 / Math.PI;
-    private static final double DEG_TO_RAD = Math.PI / 180.0;
+    static final double RAD_TO_DEG = 180.0 / Math.PI;
+    static final double DEG_TO_RAD = Math.PI / 180.0;
 
     private EUREFFINVector() {
         // Block init
     }
 
     /**
-     * n points of (E, N) from bx/by to geodetic radians, in place. The arrays hold
-     * one coordinate per lane, deinterleaved by the caller.
+     * n points of (E, N) from xy to geodetic, in place, each coordinate multiplied by outScale:
+     * 1 for radians, RAD_TO_DEG for degrees. Multiplying by 1 is exact.
      */
-    public static void planeToGeoRad(double[] bx, double[] by, int n, double k0, double l0, double E0) {
+    public static void planeToGeo(double[] xy, int off, int n, double k0, double l0, double E0, double outScale) {
         VectorSpecies<Double> species = JHeVector.SPECIES;
+        int[] stride = JHeVector.STRIDE2;
         double invA1k0 = 1.0 / (EUREFFINSeries.A1 * k0);
         DoubleVector[] sum = new DoubleVector[2];
 
         for (int i = 0; i < n; i += species.length()) {
-            VectorMask<Double> mask = species.indexInRange(i, n);
-            DoubleVector ks = DoubleVector.fromArray(species, by, i, mask).mul(invA1k0);
-            DoubleVector nn = DoubleVector.fromArray(species, bx, i, mask).sub(E0).mul(invA1k0);
+            int o = off + 2 * i;
+            DoubleVector ks = DoubleVector.fromArray(species, xy, o + 1, stride, 0).mul(invA1k0);
+            DoubleVector nn = DoubleVector.fromArray(species, xy, o, stride, 0).sub(E0).mul(invA1k0);
 
             // ks_ + i*nn_ = (ks + i*nn) - sum(h_k * sin(2k * (ks + i*nn)))
             DoubleVector sinKs = ks.lanewise(VectorOperators.SIN);
@@ -68,24 +72,27 @@ public class EUREFFINVector {
             DoubleVector l = nn_.lanewise(VectorOperators.TANH).div(cosB)
                     .lanewise(VectorOperators.ASIN);
 
-            l.add(l0).intoArray(bx, i, mask);
+            l.add(l0).mul(outScale).intoArray(xy, o, stride, 0);
             B.add(clenshawSin(sinB, cosB, EUREFFINSeries.d1, EUREFFINSeries.d2, EUREFFINSeries.d3, EUREFFINSeries.d4))
-                    .intoArray(by, i, mask);
+                    .mul(outScale)
+                    .intoArray(xy, o + 1, stride, 0);
         }
     }
 
     /**
-     * n points of geodetic radians from bx/by to (E, N), in place.
+     * n points of geodetic coordinates in xy to (E, N), in place, each coordinate multiplied by
+     * inScale on the way in: 1 for radians, DEG_TO_RAD for degrees.
      */
-    public static void geoToPlaneRad(double[] bx, double[] by, int n, double k0, double l0, double E0) {
+    public static void geoToPlane(double[] xy, int off, int n, double k0, double l0, double E0, double inScale) {
         VectorSpecies<Double> species = JHeVector.SPECIES;
+        int[] stride = JHeVector.STRIDE2;
         double A1k0 = EUREFFINSeries.A1 * k0;
         DoubleVector[] sum = new DoubleVector[2];
 
         for (int i = 0; i < n; i += species.length()) {
-            VectorMask<Double> mask = species.indexInRange(i, n);
-            DoubleVector lonRad = DoubleVector.fromArray(species, bx, i, mask);
-            DoubleVector latRad = DoubleVector.fromArray(species, by, i, mask);
+            int o = off + 2 * i;
+            DoubleVector lonRad = DoubleVector.fromArray(species, xy, o, stride, 0).mul(inScale);
+            DoubleVector latRad = DoubleVector.fromArray(species, xy, o + 1, stride, 0).mul(inScale);
 
             // Conformal latitude directly, rather than through asinh and atanh
             DoubleVector sinLat = latRad.lanewise(VectorOperators.SIN);
@@ -105,66 +112,53 @@ public class EUREFFINVector {
                     n_.lanewise(VectorOperators.SINH), n_.lanewise(VectorOperators.COSH),
                     EUREFFINSeries.h1_, EUREFFINSeries.h2_, EUREFFINSeries.h3_, EUREFFINSeries.h4_, sum);
 
-            ks_.add(sum[0]).mul(A1k0).intoArray(by, i, mask);
-            n_.add(sum[1]).mul(A1k0).add(E0).intoArray(bx, i, mask);
+            ks_.add(sum[0]).mul(A1k0).intoArray(xy, o + 1, stride, 0);
+            n_.add(sum[1]).mul(A1k0).add(E0).intoArray(xy, o, stride, 0);
         }
     }
 
     /**
-     * n points of geodetic radians from bx/by to Web Mercator, in place.
+     * n points of geodetic coordinates in xy to Web Mercator, in place, reading them multiplied by
+     * inScale (1 for radians, DEG_TO_RAD for degrees).
      */
-    public static void geoToWebMercRad(double[] bx, double[] by, int n) {
+    public static void geoToWebMerc(double[] xy, int off, int n, double inScale) {
         VectorSpecies<Double> species = JHeVector.SPECIES;
+        int[] stride = JHeVector.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
-            VectorMask<Double> mask = species.indexInRange(i, n);
-            DoubleVector lonRad = DoubleVector.fromArray(species, bx, i, mask);
-            DoubleVector latRad = DoubleVector.fromArray(species, by, i, mask);
+            int o = off + 2 * i;
+            DoubleVector lonRad = DoubleVector.fromArray(species, xy, o, stride, 0).mul(inScale);
+            DoubleVector latRad = DoubleVector.fromArray(species, xy, o + 1, stride, 0).mul(inScale);
 
-            lonRad.mul(EUREFFINSeries.a).intoArray(bx, i, mask);
+            lonRad.mul(EUREFFINSeries.a).intoArray(xy, o, stride, 0);
             latRad.mul(0.5).add(Math.PI / 4.0)
                     .lanewise(VectorOperators.TAN)
                     .lanewise(VectorOperators.LOG)
                     .mul(EUREFFINSeries.a)
-                    .intoArray(by, i, mask);
+                    .intoArray(xy, o + 1, stride, 0);
         }
     }
 
     /**
-     * n points of Web Mercator from bx/by to geodetic radians, in place.
+     * n points of Web Mercator in xy to geodetic, in place, each coordinate multiplied by outScale:
+     * 1 for radians, RAD_TO_DEG for degrees.
      */
-    public static void webMercToGeoRad(double[] bx, double[] by, int n) {
+    public static void webMercToGeo(double[] xy, int off, int n, double outScale) {
         VectorSpecies<Double> species = JHeVector.SPECIES;
+        int[] stride = JHeVector.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
-            VectorMask<Double> mask = species.indexInRange(i, n);
-            DoubleVector x = DoubleVector.fromArray(species, bx, i, mask);
-            DoubleVector y = DoubleVector.fromArray(species, by, i, mask);
+            int o = off + 2 * i;
+            DoubleVector x = DoubleVector.fromArray(species, xy, o, stride, 0);
+            DoubleVector y = DoubleVector.fromArray(species, xy, o + 1, stride, 0);
 
-            x.mul(EUREFFINSeries.inv_a).intoArray(bx, i, mask);
+            x.mul(EUREFFINSeries.inv_a).mul(outScale).intoArray(xy, o, stride, 0);
             y.mul(EUREFFINSeries.inv_a)
                     .lanewise(VectorOperators.EXP)
                     .lanewise(VectorOperators.ATAN)
                     .mul(2.0).sub(Math.PI / 2.0)
-                    .intoArray(by, i, mask);
-        }
-    }
-
-    /** Converts n values in place, radians to degrees. */
-    public static void toDegrees(double[] b, int n) {
-        VectorSpecies<Double> species = JHeVector.SPECIES;
-        for (int i = 0; i < n; i += species.length()) {
-            VectorMask<Double> mask = species.indexInRange(i, n);
-            DoubleVector.fromArray(species, b, i, mask).mul(RAD_TO_DEG).intoArray(b, i, mask);
-        }
-    }
-
-    /** Converts n values in place, degrees to radians. */
-    public static void toRadians(double[] b, int n) {
-        VectorSpecies<Double> species = JHeVector.SPECIES;
-        for (int i = 0; i < n; i += species.length()) {
-            VectorMask<Double> mask = species.indexInRange(i, n);
-            DoubleVector.fromArray(species, b, i, mask).mul(DEG_TO_RAD).intoArray(b, i, mask);
+                    .mul(outScale)
+                    .intoArray(xy, o + 1, stride, 0);
         }
     }
 

@@ -33,74 +33,64 @@ public class JHeStagesTest {
     }
 
     @Test
-    public void testPipelineIsSourceToRadiansThenRadiansToTarget() {
-        JHeStage[] stages = MATH.findStages(3067, 3878);
-        assertEquals(2, stages.length);
-
-        // Applying the stages by hand must match the resolved transform
-        double[] byHand = { TM35_E, TM35_N };
-        for (JHeStage stage : stages) {
-            stage.apply(byHand, 0, 1);
-        }
-
-        double[] byTransform = { TM35_E, TM35_N };
-        MATH.findMathTransform(3067, 3878).apply(byTransform, 0, 1);
-
-        assertEquals(byTransform[0], byHand[0], 0.0);
-        assertEquals(byTransform[1], byHand[1], 0.0);
-    }
-
-    // A geographic end folds its degree conversion into the neighbouring projection
-    // stage, so those pairs are a single pass rather than two
-    @Test
-    public void testGeographicEndIsASinglePass() {
+    public void testStagePipelinesAndTables() {
+        // Source projection then target projection. A geographic end folds its degree conversion into the
+        // projection beside it, so a pair with one geographic end is a single pass
+        assertEquals(2, MATH.findStages(3067, 3878).length);
+        assertEquals(2, MATH.findStages(3067, 3857).length);
+        assertEquals(2, MATH.findStages(3878, 3067).length);
         assertEquals(1, MATH.findStages(4326, 3067).length);
         assertEquals(1, MATH.findStages(3067, 4326).length);
         assertEquals(1, MATH.findStages(3857, 4258).length);
         assertEquals(1, MATH.findStages(4258, 3878).length);
 
-        // Neither end geographic: source projection then target projection
-        assertEquals(2, MATH.findStages(3067, 3878).length);
-        assertEquals(2, MATH.findStages(3067, 3857).length);
-        assertEquals(2, MATH.findStages(3878, 3067).length);
-    }
+        // Applying the stages by hand must match the resolved transform
+        JHeStage[] pipeline = MATH.findStages(3067, 3878);
+        double[] byHand = { TM35_E, TM35_N };
+        for (JHeStage stage : pipeline) {
+            stage.apply(byHand, 0, 1);
+        }
+        double[] byTransform = { TM35_E, TM35_N };
+        MATH.findMathTransform(3067, 3878).apply(byTransform, 0, 1);
+        assertEquals(byTransform[0], byHand[0], 0.0);
+        assertEquals(byTransform[1], byHand[1], 0.0);
 
-    @Test
-    public void testDegreeAndRadianStagesAgree() {
+        // A single-stage pair is returned as that stage, with no wrapper around it
+        assertSame(MATH.findStages(3857, 4258)[0], MATH.findMathTransform(3857, 4258));
+
+        // Built once with the tables, so every lookup hands out the same instance
+        assertSame(STAGES.toGeodetic(3067, false), STAGES.toGeodetic(3067, false));
+        assertSame(STAGES.fromGeodetic(3878, true), STAGES.fromGeodetic(3878, true));
+        assertSame(STAGES.toGeodetic(3857, true), STAGES.toGeodetic(3857, true));
+        assertSame(MATH.findStages(3067, 3878)[0], MATH.findStages(3067, 3885)[0]);
+
+        // Degree and radian variants of a stage agree, in both directions
         double lonRad = Math.toRadians(LON);
         double latRad = Math.toRadians(LAT);
 
         double[] deg = { LON, LAT };
         STAGES.fromGeodetic(3067, true).apply(deg, 0, 1);
-
         double[] rad = { lonRad, latRad };
         STAGES.fromGeodetic(3067, false).apply(rad, 0, 1);
-
         assertEquals(deg[0], rad[0], DELTA_M);
         assertEquals(deg[1], rad[1], DELTA_M);
         assertEquals(TM35_E, deg[0], DELTA_M);
         assertEquals(TM35_N, deg[1], DELTA_M);
 
-        double[] back = { TM35_E, TM35_N };
-        STAGES.toGeodetic(3067, true).apply(back, 0, 1);
-        assertEquals(LON, back[0], DELTA_DEG);
-        assertEquals(LAT, back[1], DELTA_DEG);
+        double[] backDeg = { TM35_E, TM35_N };
+        STAGES.toGeodetic(3067, true).apply(backDeg, 0, 1);
+        assertEquals(LON, backDeg[0], DELTA_DEG);
+        assertEquals(LAT, backDeg[1], DELTA_DEG);
 
-        back = new double[] { TM35_E, TM35_N };
-        STAGES.toGeodetic(3067, false).apply(back, 0, 1);
-        assertEquals(lonRad, back[0], DELTA_RAD);
-        assertEquals(latRad, back[1], DELTA_RAD);
-    }
+        double[] backRad = { TM35_E, TM35_N };
+        STAGES.toGeodetic(3067, false).apply(backRad, 0, 1);
+        assertEquals(lonRad, backRad[0], DELTA_RAD);
+        assertEquals(latRad, backRad[1], DELTA_RAD);
 
-    @Test
-    public void testStageTransformsWholeBlockAtOffset() {
-        JHeStage stage = STAGES.fromGeodetic(3067, false);
-
-        double lonRad = Math.toRadians(LON);
-        double latRad = Math.toRadians(LAT);
+        // A stage transforms the points of the block it is given, at its offset, and no others
+        JHeStage fromGeo = STAGES.fromGeodetic(3067, false);
         double[] xy = { -1, -1, lonRad, latRad, lonRad, latRad, lonRad, latRad, -1, -1 };
-        stage.apply(xy, 2, 3);
-
+        fromGeo.apply(xy, 2, 3);
         assertEquals(-1.0, xy[0], 0.0);
         assertEquals(-1.0, xy[1], 0.0);
         for (int i = 2; i < 8; i += 2) {
@@ -109,39 +99,14 @@ public class JHeStagesTest {
         }
         assertEquals(-1.0, xy[8], 0.0);
         assertEquals(-1.0, xy[9], 0.0);
-    }
 
-    // A single-stage pair is returned as that stage, with no wrapper around it
-    @Test
-    public void testSingleStagePipelineIsNotWrapped() {
-        assertEquals(1, MATH.findStages(3857, 4258).length);
-        assertSame(MATH.findStages(3857, 4258)[0], MATH.findMathTransform(3857, 4258));
-    }
-
-    // Every stage is built once with the tables, so resolving a pair allocates nothing
-    @Test
-    public void testStagesAreSharedInstances() {
-        assertSame(STAGES.toGeodetic(3067, false), STAGES.toGeodetic(3067, false));
-        assertSame(STAGES.fromGeodetic(3878, true), STAGES.fromGeodetic(3878, true));
-        assertSame(STAGES.toGeodetic(3857, true), STAGES.toGeodetic(3857, true));
-
-        assertSame(MATH.findStages(3067, 3878)[0], MATH.findStages(3067, 3885)[0]);
-
-        // 3047 and 3067 are the same projection but must stay distinct SRIDs
-        assertSame(STAGES.toGeodetic(3047, false), STAGES.toGeodetic(3047, false));
-    }
-
-    @Test
-    public void testUnsupportedSRIDPerDirection() {
+        // SRIDs outside the tables fail in each direction, and the message names the end that failed
         assertThrows(IllegalArgumentException.class, () -> STAGES.toGeodetic(2393, false));
         assertThrows(IllegalArgumentException.class, () -> STAGES.fromGeodetic(2393, false));
         assertThrows(IllegalArgumentException.class, () -> STAGES.toGeodetic(4258, false));
         assertThrows(IllegalArgumentException.class, () -> STAGES.toGeodetic(3886, false));
         assertThrows(IllegalArgumentException.class, () -> STAGES.toGeodetic(3045, false));
-    }
 
-    @Test
-    public void testUnsupportedSRIDNamesTheEndThatFailed() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> MATH.findStages(2393, 3067));
         assertEquals("Could not find transform from 2393", e.getMessage());

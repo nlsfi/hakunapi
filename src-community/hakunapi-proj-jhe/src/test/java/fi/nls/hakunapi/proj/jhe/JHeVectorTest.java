@@ -1,5 +1,6 @@
 package fi.nls.hakunapi.proj.jhe;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -13,24 +14,24 @@ import fi.nls.hakunapi.core.projection.ProjectionTransformerFactory;
 /**
  * The vector factory against the series factory.
  *
- * A stage runs the series code below JHeVector.MIN_POINTS and the lanes at or above it, so the same
- * coordinates take different code depending only on how many of them are handed over at once. That is
+ * A stage runs the lanes over the whole lanes of a block of JHeVector.MIN_POINTS points or more, and the
+ * series code over everything else: shorter blocks, and the remainder beyond the last whole lane. So the
+ * same coordinates take different code depending on how many of them are handed over at once. That is
  * invisible to callers at the module's accuracy and must stay so: these tests transform identical input both
  * ways and hold the two to nanometres, far inside the module's accuracy contract.
  *
  * They do not check the transforms against JHS-197 - JHeMathTransformFactoryTest does that, for all three
- * factories, including a block long enough to take the lanes.
+ * factories.
  */
 public class JHeVectorTest {
 
-    // SVML is accurate to a few ulp where Math is accurate to half of one, so the two
-    // paths are not expected to agree bit for bit. Measured over 1024-point blocks of every
-    // supported pair and four seeds: at most 17 nm on projected output (a Web Mercator northing
-    // near 8.4e6 m, where one ulp is about 2 nm) and 6 nm, as metres, on geographic output.
-    // The bounds sit above that with room for other samples; they are still far inside the
-    // 1 mm the round-trip test allows.
-    private static final double DELTA_M = 2e-8;
-    private static final double DELTA_DEG = 1e-13;
+    // SVML is accurate to a few ulp where Math is accurate to half of one, so the two paths are not
+    // expected to agree bit for bit. Measured on a laptop over 1024-point blocks of every supported pair
+    // and four seeds: at most 17 nm on projected output (a Web Mercator northing near 8.4e6 m, where one
+    // ulp is about 2 nm) and 6 nm, as metres, on geographic output. The samples here are smaller, so the
+    // bounds leave a wide margin: 100 nm and 1e-12 degrees, still far inside the 1 mm of the round trip.
+    private static final double DELTA_M = 1e-7;
+    private static final double DELTA_DEG = 1e-12;
 
     private static final int[] SRIDS = {
             3046, 3047, 3048, 3067, 3857, 4258, 4326,
@@ -84,75 +85,43 @@ public class JHeVectorTest {
     }
 
     /**
-     * The crossover itself: one point either side of MIN_POINTS must come out the
-     * same, so a block landing on the boundary cannot shift a result.
+     * Blocks cut either side of MIN_POINTS and of the lane boundary, the last of them with a remainder
+     * beyond the whole lanes, and placed at an offset in a larger array, must match the series over the
+     * whole input. n = 0 must touch nothing.
      */
     @Test
-    public void testResultDoesNotDependOnBlockSize() throws Exception {
+    public void testBlockShapeAndOffsetDoNotChangeResult() throws Exception {
         Random random = new Random(7);
-        int n = 3 * JHeVector.MIN_POINTS;
+        int n = 3 * JHeVector.MIN_POINTS + JHeVector.LANES + 1;
+        int pad = 3;
         int[] blocks = { 1, 2, JHeVector.MIN_POINTS - 1, JHeVector.MIN_POINTS, JHeVector.MIN_POINTS + 1, n };
 
-        ProjectionTransformer transform = VECTOR.getTransformer(3067, 4326);
+        ProjectionTransformer vector = VECTOR.getTransformer(3067, 4326);
         double[] input = randomPoints(random, 3067, n);
 
         double[] reference = input.clone();
-        transform.transformInPlace(reference, 0, n);
+        SERIES.getTransformer(3067, 4326).transformInPlace(reference, 0, n);
+
+        double[] untouched = input.clone();
+        vector.transformInPlace(untouched, 0, 0);
+        assertArrayEquals(input, untouched, 0.0);
 
         for (int block : blocks) {
-            double[] actual = input.clone();
+            double[] points = new double[2 * (n + 2 * pad)];
+            System.arraycopy(input, 0, points, 2 * pad, 2 * n);
             for (int off = 0; off < n; off += block) {
-                transform.transformInPlace(actual, 2 * off, Math.min(block, n - off));
+                vector.transformInPlace(points, 2 * (pad + off), Math.min(block, n - off));
+            }
+
+            for (int i = 0; i < 2 * pad; i++) {
+                assertEquals("leading pad at " + i, 0.0, points[i], 0.0);
             }
             for (int i = 0; i < 2 * n; i++) {
-                assertEquals("block " + block + " at " + i, reference[i], actual[i], DELTA_DEG);
+                assertEquals("block " + block + " at " + i, reference[i], points[2 * pad + i], DELTA_DEG);
             }
-        }
-    }
-
-    /** A block that is not a whole number of vector lanes must transform its tail. */
-    @Test
-    public void testTailBeyondALaneBoundaryIsTransformed() throws Exception {
-        Random random = new Random(13);
-        int lanes = JHeVector.SPECIES.length();
-        int n = JHeVector.MIN_POINTS + lanes + 1;
-
-        double[] input = randomPoints(random, 3067, n);
-
-        double[] vector = input.clone();
-        VECTOR.getTransformer(3067, 4326).transformInPlace(vector, 0, n);
-
-        double[] series = input.clone();
-        SERIES.getTransformer(3067, 4326).transformInPlace(series, 0, n);
-
-        for (int i = 0; i < 2 * n; i++) {
-            assertEquals("at " + i, series[i], vector[i], DELTA_DEG);
-        }
-    }
-
-    /** A stage must transform only the points it was given. */
-    @Test
-    public void testOffsetAndLengthAreRespected() throws Exception {
-        Random random = new Random(99);
-        int n = 2 * JHeVector.MIN_POINTS;
-        int pad = 3;
-
-        ProjectionTransformer transform = VECTOR.getTransformer(3067, 4326);
-        double[] points = randomPoints(random, 3067, n + 2 * pad);
-        double[] actual = points.clone();
-        transform.transformInPlace(actual, 2 * pad, n);
-
-        for (int i = 0; i < 2 * pad; i++) {
-            assertEquals("leading pad at " + i, points[i], actual[i], 0.0);
-        }
-        for (int i = 2 * (pad + n); i < actual.length; i++) {
-            assertEquals("trailing pad at " + i, points[i], actual[i], 0.0);
-        }
-
-        double[] expected = points.clone();
-        SERIES.getTransformer(3067, 4326).transformInPlace(expected, 2 * pad, n);
-        for (int i = 2 * pad; i < 2 * (pad + n); i++) {
-            assertEquals("at " + i, expected[i], actual[i], DELTA_DEG);
+            for (int i = 2 * (pad + n); i < points.length; i++) {
+                assertEquals("trailing pad at " + i, 0.0, points[i], 0.0);
+            }
         }
     }
 

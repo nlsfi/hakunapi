@@ -2,8 +2,9 @@ package fi.nls.hakunapi.proj.jhe;
 
 /**
  * The series algorithm over DoubleVector lanes (EUREFFINVector) for blocks of JHeVector.MIN_POINTS
- * points or more. Shorter blocks run the scalar series of JHeSeriesAlgorithm: the same formulae either
- * way, so splitting a block changes results by nanometres at most (JHeVectorTest).
+ * points or more. The lanes take the whole lanes of a block and the scalar series of
+ * JHeSeriesAlgorithm the remainder, as it does for shorter blocks: the same formulae either way, so
+ * splitting a block changes results by nanometres at most (JHeVectorTest).
  */
 final class JHeVectorAlgorithm implements JHeAlgorithm {
 
@@ -18,81 +19,60 @@ final class JHeVectorAlgorithm implements JHeAlgorithm {
     @Override
     public JHeStage planeToGeo(double k0, double l0, double E0, boolean isDegrees) {
         JHeStage scalar = JHeSeriesAlgorithm.INSTANCE.planeToGeo(k0, l0, E0, isDegrees);
+        double outScale = isDegrees ? EUREFFINVector.RAD_TO_DEG : 1.0;
         return (xy, off, n) -> {
             if (n < JHeVector.MIN_POINTS) {
                 scalar.apply(xy, off, n);
                 return;
             }
-            // Staging arrays per block, not per stage: a stage is shared across requests
-            double[] bx = new double[n];
-            double[] by = new double[n];
-            JHeVector.deinterleave(xy, off, n, bx, by);
-            EUREFFINVector.planeToGeoRad(bx, by, n, k0, l0, E0);
-            if (isDegrees) {
-                EUREFFINVector.toDegrees(bx, n);
-                EUREFFINVector.toDegrees(by, n);
-            }
-            JHeVector.interleave(bx, by, n, xy, off);
+            int whole = n - n % JHeVector.LANES;
+            EUREFFINVector.planeToGeo(xy, off, whole, k0, l0, E0, outScale);
+            scalar.apply(xy, off + 2 * whole, n - whole);
         };
     }
 
     @Override
     public JHeStage geoToPlane(double k0, double l0, double E0, boolean isDegrees) {
         JHeStage scalar = JHeSeriesAlgorithm.INSTANCE.geoToPlane(k0, l0, E0, isDegrees);
+        double inScale = isDegrees ? EUREFFINVector.DEG_TO_RAD : 1.0;
         return (xy, off, n) -> {
             if (n < JHeVector.MIN_POINTS) {
                 scalar.apply(xy, off, n);
                 return;
             }
-            double[] bx = new double[n];
-            double[] by = new double[n];
-            JHeVector.deinterleave(xy, off, n, bx, by);
-            if (isDegrees) {
-                EUREFFINVector.toRadians(bx, n);
-                EUREFFINVector.toRadians(by, n);
-            }
-            EUREFFINVector.geoToPlaneRad(bx, by, n, k0, l0, E0);
-            JHeVector.interleave(bx, by, n, xy, off);
+            int whole = n - n % JHeVector.LANES;
+            EUREFFINVector.geoToPlane(xy, off, whole, k0, l0, E0, inScale);
+            scalar.apply(xy, off + 2 * whole, n - whole);
         };
     }
 
     @Override
     public JHeStage webMercToGeo(boolean isDegrees) {
         JHeStage scalar = JHeSeriesAlgorithm.INSTANCE.webMercToGeo(isDegrees);
+        double outScale = isDegrees ? EUREFFINVector.RAD_TO_DEG : 1.0;
         return (xy, off, n) -> {
             if (n < JHeVector.MIN_POINTS) {
                 scalar.apply(xy, off, n);
                 return;
             }
-            double[] bx = new double[n];
-            double[] by = new double[n];
-            JHeVector.deinterleave(xy, off, n, bx, by);
-            EUREFFINVector.webMercToGeoRad(bx, by, n);
-            if (isDegrees) {
-                EUREFFINVector.toDegrees(bx, n);
-                EUREFFINVector.toDegrees(by, n);
-            }
-            JHeVector.interleave(bx, by, n, xy, off);
+            int whole = n - n % JHeVector.LANES;
+            EUREFFINVector.webMercToGeo(xy, off, whole, outScale);
+            scalar.apply(xy, off + 2 * whole, n - whole);
         };
     }
 
     @Override
     public JHeStage geoToWebMerc(boolean isDegrees) {
         JHeStage scalar = JHeSeriesAlgorithm.INSTANCE.geoToWebMerc(isDegrees);
+        double inScale = isDegrees ? EUREFFINVector.DEG_TO_RAD : 1.0;
         return (xy, off, n) -> {
             if (n < JHeVector.MIN_POINTS) {
                 scalar.apply(xy, off, n);
                 return;
             }
-            double[] bx = new double[n];
-            double[] by = new double[n];
-            JHeVector.deinterleave(xy, off, n, bx, by);
-            if (isDegrees) {
-                EUREFFINVector.toRadians(bx, n);
-                EUREFFINVector.toRadians(by, n);
-            }
-            EUREFFINVector.geoToWebMercRad(bx, by, n);
-            JHeVector.interleave(bx, by, n, xy, off);
+            int whole = n - n % JHeVector.LANES;
+            EUREFFINVector.geoToWebMerc(xy, off, whole, inScale);
+            scalar.apply(xy, off + 2 * whole, n - whole);
         };
     }
 
