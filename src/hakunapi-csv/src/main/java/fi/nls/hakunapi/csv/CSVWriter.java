@@ -11,11 +11,15 @@ import fi.nls.hakunapi.core.FloatingPointFormatter;
 import fi.nls.hakunapi.core.GeometryWriter;
 import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.geom.HakunaGeometryType;
-import fi.nls.hakunapi.core.util.UTF8;
 
 public class CSVWriter implements AutoCloseable, Flushable {
 
     private static final int BUF_LEN = 8192;
+
+    // A char is at most 3 bytes as UTF-8 (a '"' is 2, a surrogate pair 4 for 2 chars)
+    private static final int MAX_CHAR_BYTES = 3;
+    // Chars per chunk at MAX_CHAR_BYTES each, with the closing quote and separator still below BUF_LEN
+    private static final int STRING_CHUNK = (BUF_LEN - 3) / MAX_CHAR_BYTES;
 
     private static final byte[] FALSE = "FALSE".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] TRUE = "TRUE".getBytes(StandardCharsets.US_ASCII);
@@ -148,82 +152,34 @@ public class CSVWriter implements AutoCloseable, Flushable {
     }
 
     public void writeString(String s) throws IOException {
-        int len = UTF8.getLength(s);
-        int countEscape = getCountEscape(s);
-        if (pos + len + countEscape + 2 >= BUF_LEN) {
+        // The opening quote, and for an empty string also the closing quote and separator
+        if (pos + 3 >= BUF_LEN) {
             flush();
         }
         buf[pos++] = QUOTE;
-        if (len == s.length()) {
-            if (countEscape == 0) {
-                writeASCII(s, len);
-            } else {
-                writeASCIIEscape(s, len);
+        // Each chunk is checked against pos at MAX_CHAR_BYTES per char, so a string longer than the buffer is written too
+        int n = s.length();
+        for (int off = 0; off < n;) {
+            int end = Math.min(n, off + STRING_CHUNK);
+            if (end < n && Character.isHighSurrogate(s.charAt(end - 1))) {
+                // Keep the pair together
+                end--;
             }
-        } else {
-            if (countEscape == 0) {
-                writeUTF8(s);
-            } else {
-                writeUTF8Escape(s);
+            // +2 is the closing quote and the separator after it
+            if (pos + MAX_CHAR_BYTES * (end - off) + 2 >= BUF_LEN) {
+                flush();
             }
+            writeUTF8Escape(s, off, end);
+            off = end;
         }
         buf[pos++] = QUOTE;
         writeCommaOrLineFeed();
     }
 
-    private static int getCountEscape(String s) {
-        int count = 0;
-        int len = s.length();
-        for (int i = 0; i < len; i++) {
-            char c = s.charAt(i);
-            if (c == '"') {
-                count++;
-            }
-        }
-        return count;
-    }
+    protected void writeUTF8Escape(String s, int off, int end) {
+        int i = off;
 
-    protected void writeUTF8(String s) {
-        int len = s.length();
-        int i = 0;
-
-        for (; i < len; i++) {
-            char ch = s.charAt(i);
-            if (ch >= 0x80) {
-                break;
-            }
-            buf[pos++] = (byte) ch;
-        }
-
-        for (; i < len; i++) {
-            char ch = s.charAt(i);
-            if (ch < 0x80) {
-                buf[pos++] = (byte) ch;
-            } else if (ch < 0x800) {
-                buf[pos++] = (byte) (0xc0 | (ch >> 6));
-                buf[pos++] = (byte) (0x80 | (ch & 0x3f));
-            } else {
-                if (Character.isSurrogate(ch)) {
-                    char low = s.charAt(++i);
-                    int c = Character.toCodePoint(ch, low);
-                    buf[pos++] = (byte) (0xf0 | (c >> 18));
-                    buf[pos++] = (byte) (0x80 | ((c >> 12) & 0x3f));
-                    buf[pos++] = (byte) (0x80 | ((c >> 6) & 0x3f));
-                    buf[pos++] = (byte) (0x80 | (c & 0x3f));
-                } else {
-                    buf[pos++] = (byte) (0xe0 | (ch >> 12));
-                    buf[pos++] = (byte) (0x80 | ((ch >> 6) & 0x3f));
-                    buf[pos++] = (byte) (0x80 | (ch & 0x3f));
-                }
-            }
-        }
-    }
-
-    protected void writeUTF8Escape(String s) {
-        int len = s.length();
-        int i = 0;
-
-        for (; i < len; i++) {
+        for (; i < end; i++) {
             int ch = s.charAt(i);
             if (ch >= 0x80 || ch == '"') {
                 break;
@@ -231,7 +187,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
             buf[pos++] = (byte) ch;
         }
 
-        for (; i < len; i++) {
+        for (; i < end; i++) {
             char ch = s.charAt(i);
             if (ch < 0x80) {
                 if (ch == '"') {
@@ -244,7 +200,8 @@ public class CSVWriter implements AutoCloseable, Flushable {
                 buf[pos++] = (byte) (0xc0 | (ch >> 6));
                 buf[pos++] = (byte) (0x80 | (ch & 0x3f));
             } else {
-                if (Character.isSurrogate(ch)) {
+                // A lone surrogate at the very end of the string has no second half to read
+                if (Character.isSurrogate(ch) && i + 1 < end) {
                     int c = Character.toCodePoint(ch, s.charAt(++i));
                     buf[pos++] = (byte) (0xf0 | (c >> 18));
                     buf[pos++] = (byte) (0x80 | ((c >> 12) & 0x3f));
@@ -255,24 +212,6 @@ public class CSVWriter implements AutoCloseable, Flushable {
                     buf[pos++] = (byte) (0x80 | ((ch >> 6) & 0x3f));
                     buf[pos++] = (byte) (0x80 | (ch & 0x3f));
                 }
-            }
-        }
-    }
-
-    private void writeASCII(String s, int len) {
-        for (int i = 0; i < len; i++) {
-            buf[pos++] = (byte) s.charAt(i);
-        }
-    }
-
-    private void writeASCIIEscape(String s, int len) {
-        for (int i = 0; i < len; i++) {
-            int c = s.charAt(i);
-            if (c == '"') {
-                buf[pos++] = '"';
-                buf[pos++] = '"';
-            } else {
-                buf[pos++] = (byte) c;
             }
         }
     }
@@ -400,13 +339,18 @@ public class CSVWriter implements AutoCloseable, Flushable {
 
         @Override
         public void startRing() throws Exception {
-            comma = false;
+            // A ring after a closed sibling, e.g. a hole after the shell
+            if (comma) {
+                writeASCII(COMMA);
+            }
             writeASCII(L_PAREN);
+            comma = false;
         }
 
         @Override
         public void endRing() throws Exception {
             writeASCII(R_PAREN);
+            comma = true;
         }
 
     }
