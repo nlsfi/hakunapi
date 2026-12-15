@@ -203,6 +203,30 @@ public class HakunaJsonWriterTest {
         return '"' + s + '"';
     }
 
+    @Test
+    public void testWritersOpenAtOnceOnOneThreadDoNotShareBuffer() throws IOException {
+        ByteArrayOutputStream outA = new ByteArrayOutputStream();
+        ByteArrayOutputStream outB = new ByteArrayOutputStream();
+        try (HakunaJsonWriter a = new HakunaJsonWriter(outA, null);
+                HakunaJsonWriter b = new HakunaJsonWriter(outB, null)) {
+            a.writeStartArray();
+            b.writeStartArray();
+            a.writeNumber(1);
+            b.writeNumber(2);
+            a.writeEndArray();
+            b.writeEndArray();
+        }
+        assertEquals("[1]", outA.toString(StandardCharsets.UTF_8));
+        assertEquals("[2]", outB.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void testReusedBufferDoesNotCarryPreviousOutput() throws IOException {
+        String longer = "x".repeat(1000);
+        assertEquals(quoted(longer), writeValue(json -> json.writeString(longer)));
+        assertEquals(quoted("y"), writeValue(json -> json.writeString("y")));
+    }
+
     private String writeValue(ValueWriter w) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream(64);
         try (HakunaJsonWriter json = new HakunaJsonWriter(baos, null)) {
