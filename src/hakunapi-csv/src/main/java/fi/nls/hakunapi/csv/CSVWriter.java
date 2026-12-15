@@ -4,7 +4,6 @@ import java.io.Flushable;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import tools.jackson.core.io.NumberOutput;
@@ -55,7 +54,6 @@ public class CSVWriter implements AutoCloseable, Flushable {
 
     private final OutputStream out;
     private final FloatingPointFormatter formatter;
-    private final WKT wkt;
 
     private final byte[] buf;
     private int pos;
@@ -68,7 +66,6 @@ public class CSVWriter implements AutoCloseable, Flushable {
     public CSVWriter(OutputStream out, FloatingPointFormatter formatter) {
         this.out = out;
         this.formatter = formatter;
-        this.wkt = new WKT(); 
         this.buf = new byte[BUF_LEN];
     }
 
@@ -162,7 +159,7 @@ public class CSVWriter implements AutoCloseable, Flushable {
     }
 
     public void writeGeometry(HakunaGeometry geometry) throws Exception {
-        geometry.write(wkt);
+        geometry.write(new WKT(false));
     }
 
     public void writeString(String s) throws IOException {
@@ -230,20 +227,8 @@ public class CSVWriter implements AutoCloseable, Flushable {
         }
     }
     
-    public void writeLocalDate(LocalDate value) throws IOException {
-        // quotes and last char (3)
-        if (pos + 3 + LocalDateOutput.MAX_BYTE_LEN >= BUF_LEN) {
-            flush();
-        }
-
-        buf[pos++] = QUOTE;
-        pos = LocalDateOutput.outputLocalDate(value, buf, pos);
-        buf[pos++] = QUOTE;
-        writeCommaOrLineFeed();
-    }
-
     public void writeLocalDateTime(LocalDateTime value) throws IOException {
-        writeLocalDateTime(value.getHour(), value.getMonthValue(), value.getDayOfMonth(), value.getHour(), value.getMinute(), value.getSecond(), value.getNano());
+        writeLocalDateTime(value.getYear(), value.getMonthValue(), value.getDayOfMonth(), value.getHour(), value.getMinute(), value.getSecond(), value.getNano());
     }
 
     public void writeLocalDateTime(int year, int month, int day, int hour, int minutes, int seconds, int nanos) throws IOException {
@@ -291,8 +276,12 @@ public class CSVWriter implements AutoCloseable, Flushable {
     private class WKT implements GeometryWriter {
 
         private boolean isPoint;
+        private boolean extended;
         private boolean comma;
-        private int estimatedNumBytesPerCoordinate;
+
+        public WKT(boolean extended) {
+            this.extended = extended;
+        }
 
         @Override
         public void init(HakunaGeometryType type, int srid, int dimension) throws Exception {
@@ -307,10 +296,16 @@ public class CSVWriter implements AutoCloseable, Flushable {
             }
 
             writeASCII(QUOTE);
+
+            if (extended) {
+                String extension = "SRID=" + srid + ";";
+                writeASCII(extension.getBytes(StandardCharsets.US_ASCII));
+            }
+
             switch (type) {
             case POINT:
+                isPoint = true;
                 writeASCII(POINT);
-                this.isPoint = true;
                 break;
             case LINESTRING:
                 writeASCII(LINESTRING);
