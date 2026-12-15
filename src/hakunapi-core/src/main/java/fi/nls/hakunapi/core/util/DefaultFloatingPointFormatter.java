@@ -5,6 +5,9 @@ import java.nio.charset.StandardCharsets;
 import fi.nls.hakunapi.core.FloatingPointFormatter;
 
 public class DefaultFloatingPointFormatter implements FloatingPointFormatter {
+
+    // Per thread, not per instance: DEFAULT_DEGREES and DEFAULT_METERS are shared between requests
+    private static final ThreadLocal<byte[]> BUFFERS = ThreadLocal.withInitial(() -> new byte[32]);
     
     public static final DefaultFloatingPointFormatter DEFAULT_DEGREES = new DefaultFloatingPointFormatter(0, 5, 0, 8, 0, 7);
     public static final DefaultFloatingPointFormatter DEFAULT_METERS = new DefaultFloatingPointFormatter(0, 5, 0, 8, 0, 3);
@@ -21,7 +24,6 @@ public class DefaultFloatingPointFormatter implements FloatingPointFormatter {
     private final int minDecimalsOrdinate;
     private final int maxDecimalsOrdinate;
     private final int ordinates;
-    private final byte[] buf;
     
     public DefaultFloatingPointFormatter(int minDecimalsFloat, int maxDecimalsFloat,
             int minDecimalsDouble, int maxDecimalsDouble,
@@ -36,7 +38,6 @@ public class DefaultFloatingPointFormatter implements FloatingPointFormatter {
                 : maxDecimalsOrdinate == 3 ? ORDINATES_MAX3
                 : maxDecimalsOrdinate == 7 ? ORDINATES_MAX7
                 : ORDINATES_GENERAL;
-        this.buf = new byte[32];
     }
     
     @Override
@@ -101,18 +102,21 @@ public class DefaultFloatingPointFormatter implements FloatingPointFormatter {
 
     @Override
     public String writeFloat(float f) {
+        byte[] buf = BUFFERS.get();
         int len = writeFloat(f, buf, 0);
         return new String(buf, 0, len, StandardCharsets.US_ASCII);
     }
 
     @Override
     public String writeDouble(double d) {
+        byte[] buf = BUFFERS.get();
         int len = writeDouble(d, buf, 0);
         return new String(buf, 0, len, StandardCharsets.US_ASCII);
     }
 
     @Override
     public String writeOrdinate(double x) {
+        byte[] buf = BUFFERS.get();
         int len = writeOrdinate(x, buf, 0);
         return new String(buf, 0, len, StandardCharsets.US_ASCII);
     }
