@@ -43,6 +43,33 @@ Add it explicitly to your own deployment:
 The version is managed by the Hakunapi root POM, so it may be omitted when
 building against Hakunapi as a parent.
 
+## Factories
+
+The module has two factories. Both transform the same coordinate reference systems
+and need nothing beyond the JDK; they differ in how the projection formulae are
+evaluated.
+
+### JHeProjectionTransformerFactory
+
+The default, and the one configured above. It evaluates the JHS-197 formulae term by
+term and inverts the isometric latitude iteratively.
+
+```
+proj=fi.nls.hakunapi.proj.jhe.JHeProjectionTransformerFactory
+```
+
+### JHeSeriesProjectionTransformerFactory
+
+The same projections, evaluated with a direct inverse series and Clenshaw summation
+instead of the iteration. Against PROJ, both factories agree to under a micrometre for
+forward transformations from EUREF-FIN, across Finland and beyond. The inverse
+transformations of the series factory are the less exact of the two, by up to 2.5
+micrometres.
+
+```
+proj=fi.nls.hakunapi.proj.jhe.JHeSeriesProjectionTransformerFactory
+```
+
 ## Status and support
 
 This is a community module under `src-community/`. It is built and (automatically)
