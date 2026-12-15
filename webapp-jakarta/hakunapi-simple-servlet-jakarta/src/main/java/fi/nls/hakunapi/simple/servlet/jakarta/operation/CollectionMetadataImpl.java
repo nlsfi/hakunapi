@@ -66,7 +66,7 @@ public class CollectionMetadataImpl {
         Localized localized = localize(collectionId, langParam, uriInfo, headers, MediaType.TEXT_HTML);
 
         String basePath = service.getCurrentServerURL(headers::getHeaderString);
-        HTMLContext<CollectionInfo> html = new HTMLContext<>(service, basePath, localized.info,
+        HTMLContext<CollectionInfo> html = new HTMLContext<>(service.localized(localized.lang), basePath, localized.info,
                 localized.lang, localized.available);
 
         // GenericEntity preserves HTMLContext<CollectionInfo> as a ParameterizedType.

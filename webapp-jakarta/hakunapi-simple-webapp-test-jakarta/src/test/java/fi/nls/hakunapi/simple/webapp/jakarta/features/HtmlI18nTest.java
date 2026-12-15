@@ -159,7 +159,7 @@ public class HtmlI18nTest extends JerseyTest {
     @Test
     public void testLocalizedTitlesAndDescriptions() {
         String landing = html("/", "fi");
-        assertTrue(landing, landing.contains("Kotoistustestin rajapinta"));
+        assertTrue(landing, landing.contains("Kielistystestin rajapinta"));
         assertTrue(landing, landing.contains("Peruskäännös suomeksi"));
 
         String listing = html("/collections", "fi");
@@ -170,6 +170,28 @@ public class HtmlI18nTest extends JerseyTest {
         assertTrue(info, info.contains("Rakennuksen osa (alue)"));
         assertTrue(info, info.contains("building_part_area"));
         assertTrue(info, info.contains("Rakennusten osat alueina, ääkkösiä"));
+    }
+
+    /**
+     * Pages whose title is prefixed with the service title render it in the
+     * resolved language, like the landing page, rather than the default one.
+     */
+    @Test
+    public void testPageTitlesUseLocalizedServiceTitle() {
+        String collections = html("/collections", "fi");
+        assertTrue(collections, collections.contains("<title>Kielistystestin rajapinta - Collections</title>"));
+
+        String info = html("/collections/fence", "fi");
+        assertTrue(info, info.contains("<title>Kielistystestin rajapinta - Aita</title>"));
+
+        String queryables = html("/collections/fence/queryables", "fi");
+        assertTrue(queryables, queryables.contains("<title>Kielistystestin rajapinta - Aita queryables</title>"));
+
+        String conformance = html("/conformance", "fi");
+        assertTrue(conformance, conformance.contains("<title>Kielistystestin rajapinta - Conformance</title>"));
+
+        String fallback = html("/collections", null);
+        assertTrue(fallback, fallback.contains("<title>Localization Test API - Collections</title>"));
     }
 
     /**

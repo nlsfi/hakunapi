@@ -64,7 +64,7 @@ public class LandingPageImpl {
                 MediaType.APPLICATION_JSON);
 
         String basePath = service.getCurrentServerURL(headers::getHeaderString);
-        HTMLContext<Root> html = new HTMLContext<>(service, basePath, localized.root, localized.lang,
+        HTMLContext<Root> html = new HTMLContext<>(service.localized(localized.lang), basePath, localized.root, localized.lang,
                 localized.available);
 
         // GenericEntity preserves HTMLContext<Root> as a ParameterizedType.
