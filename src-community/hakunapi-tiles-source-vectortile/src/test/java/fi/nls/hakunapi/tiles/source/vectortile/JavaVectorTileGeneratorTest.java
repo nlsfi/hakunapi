@@ -328,6 +328,12 @@ public class JavaVectorTileGeneratorTest {
                 .anyMatch(f -> f.getOp() == fi.nls.hakunapi.core.filter.FilterOp.INTERSECTS_INDEX);
     }
 
+    private static Geometry storageFilter(StubFeatureType ft) {
+        return (Geometry) ft.lastCollection.getFilters().stream()
+                .filter(f -> f.getOp() == fi.nls.hakunapi.core.filter.FilterOp.INTERSECTS_INDEX)
+                .findFirst().get().getValue();
+    }
+
     @Test
     public void faithfulReprojectionKeepsTheSpatialFilter() throws Exception {
         StubFeatureType ft = reprojectedFeatureType(false, Double.POSITIVE_INFINITY);
@@ -344,15 +350,17 @@ public class JavaVectorTileGeneratorTest {
     }
 
     @Test
-    public void partiallyValidReprojectionFiltersByTheTrustedHalfOnly() throws Exception {
+    public void partiallyValidReprojectionFilterCoversTheTrustedPart() throws Exception {
         StubFeatureType ft = reprojectedFeatureType(false, 500);
         generate(ft);
-        Geometry g = (Geometry) ft.lastCollection.getFilters().stream()
-                .filter(f -> f.getOp() == fi.nls.hakunapi.core.filter.FilterOp.INTERSECTS_INDEX)
-                .findFirst().get().getValue();
-        double maxX = g.getEnvelopeInternal().getMaxX();
-        assertTrue(maxX > SHIFT + 500);
-        assertTrue(maxX < SHIFT + 750);
+        assertTrue(storageFilter(ft).getEnvelopeInternal().getMaxX() >= SHIFT + 500);
+    }
+
+    @Test
+    public void validityEdgeBetweenSamplesIsCoveredByTheFilter() throws Exception {
+        StubFeatureType ft = reprojectedFeatureType(false, 200);
+        generate(ft);
+        assertTrue(storageFilter(ft).getEnvelopeInternal().getMaxX() >= SHIFT + 200);
     }
 
     private byte[] generate(FeatureType ft) throws Exception {

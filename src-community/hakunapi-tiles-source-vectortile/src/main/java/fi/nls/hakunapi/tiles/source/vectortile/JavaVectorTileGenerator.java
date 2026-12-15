@@ -405,8 +405,8 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
      * The box is sampled on a grid and a sample is trusted when it survives a round trip. When all do, the box
      * is reprojected as is; otherwise the filter is the envelope of the trusted samples, as nothing is stored
      * beyond the validity area. Returns null when no sample is trusted: nothing is stored under the tile.
-     * Only samples are checked, so validity edges that fall between them are placed to within one grid cell,
-     * and the trusted envelope is padded by one grid step so curved box edges are not clipped.
+     * Only samples are checked, so a validity edge that falls between them is placed to within one grid cell, and
+     * the trusted envelope is padded on each side by its own extent (at least one tile grid cell).
      */
     private static Geometry storageBox(int srid, HakunaPropertyGeometry geomProp, Envelope env) {
         Geometry bbox = Bbox.toGeometry(env);
@@ -457,8 +457,10 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
         if (trusted.isNull()) {
             return null;
         }
-        // The box edges map to curves, so the extremes can lie between the samples: pad by a grid step
-        trusted.expandBy(trusted.getWidth() / (GRID - 1), trusted.getHeight() / (GRID - 1));
+        // The edge can lie a tile grid cell past the last trusted sample, and a cell's storage size is unknown here:
+        // the trusted extent stands in for it (two trusted samples span at least one cell), one tile cell is the floor
+        double cell = Math.max(env.getWidth(), env.getHeight()) / (GRID - 1);
+        trusted.expandBy(Math.max(cell, trusted.getWidth()), Math.max(cell, trusted.getHeight()));
         Geometry g = Bbox.toGeometry(trusted);
         g.setSRID(storageSRID);
         return g;
