@@ -7,7 +7,8 @@ import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 
 /**
  * The series algorithm evaluated over DoubleVector lanes. Needs --add-modules jdk.incubator.vector
- * at run time; the other two factories do not, and load no class that refers to it.
+ * at run time, as JHeSimdProjectionTransformerFactory does; the two scalar factories do not, and load
+ * no class that refers to it.
  */
 public class JHeSeriesSimdProjectionTransformerFactory extends JHeProjectionTransformerFactoryBase {
 

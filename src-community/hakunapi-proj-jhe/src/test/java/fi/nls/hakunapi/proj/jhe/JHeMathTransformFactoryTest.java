@@ -37,15 +37,16 @@ public class JHeMathTransformFactoryTest {
 
     private static final double DELTA_DEG = 1e-8;
 
-    // Every test runs all three factories against the same references, each with its own
+    // Every test runs all four factories against the same references, each with its own
     // projected tolerance. Measured against PROJ over Finland and beyond: exact at most
     // 0.4 um and series at most 0.7 um, so the exact one keeps main's 1 mm bound and the
     // series one gets 0.1 mm, which the 4-decimal references (rounded to 50 um) still resolve.
-    // The vector factory is the series to within 17 nm (JHeSeriesSimdTest), so it gets the series bound.
+    // Each SIMD factory is its scalar counterpart to within nanometres (JHeSimdTest), so it gets its bound.
     private record Subject(ProjectionTransformerFactory factory, double deltaM) {}
 
     private static final Subject[] SUBJECTS = {
             new Subject(new JHeProjectionTransformerFactory(), 1e-3),
+            new Subject(new JHeSimdProjectionTransformerFactory(), 1e-3),
             new Subject(new JHeSeriesProjectionTransformerFactory(), 1e-4),
             new Subject(new JHeSeriesSimdProjectionTransformerFactory(), 1e-4),
     };
@@ -194,7 +195,7 @@ public class JHeMathTransformFactoryTest {
         }
     }
 
-    // Over 16 points, so the vector factory takes its lanes, with a tail that is not a whole lane
+    // Over 16 points, so the SIMD factories take their lanes, with a tail that is not a whole lane
     @Test
     public void testBlockAgreesWithReferenceInBothDirections() throws Exception {
         int n = 33;

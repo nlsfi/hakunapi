@@ -24,9 +24,9 @@
         <plugins>
             <!--
                 jdk.incubator.vector is needed to compile this module, and at run time only by
-                JHeSeriesSimdProjectionTransformerFactory (see README.md). The default execution runs
-                everything with the flag; the second one runs JHeIsolationTest without it, which
-                proves the other two factories never load a class from the incubator module.
+                the two SIMD factories (see README.md). The default execution runs everything with
+                the flag; the second one runs JHeIsolationTest without it, which proves the two
+                scalar factories never load a class from the incubator module.
             -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -58,7 +58,7 @@
                             <goal>test</goal>
                         </goals>
                         <configuration>
-                            <!-- Pinned rather than <includes>: -Dtest overrides includes, and would run the vector tests here without the flag -->
+                            <!-- Pinned rather than <includes>: -Dtest overrides includes, and would run the SIMD tests here without the flag -->
                             <test>JHeIsolationTest</test>
                         </configuration>
                     </execution>

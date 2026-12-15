@@ -25,13 +25,10 @@ import jdk.incubator.vector.VectorSpecies;
  * The kernels work in place on the caller's interleaved (x, y) array through JHeSimd.STRIDE2,
  * so a block needs no staging arrays. Each takes a whole number of lanes: the caller runs the
  * remainder through EUREFFINSeries, which keeps the kernels free of masks.
+ *
+ * Web Mercator does not depend on the algorithm; its kernels are in EUREFFINSimd.
  */
 public class EUREFFINSeriesSimd {
-
-    // Math.toDegrees and Math.toRadians as plain multiplications, so the lanes need
-    // no call at all. Same constants those methods use.
-    static final double RAD_TO_DEG = 180.0 / Math.PI;
-    static final double DEG_TO_RAD = Math.PI / 180.0;
 
     private EUREFFINSeriesSimd() {
         // Block init
@@ -39,7 +36,7 @@ public class EUREFFINSeriesSimd {
 
     /**
      * n points of (E, N) from xy to geodetic, in place, each coordinate multiplied by outScale:
-     * 1 for radians, RAD_TO_DEG for degrees. Multiplying by 1 is exact.
+     * 1 for radians, JHeSimd.RAD_TO_DEG for degrees. Multiplying by 1 is exact.
      */
     public static void planeToGeo(double[] xy, int off, int n, double k0, double l0, double E0, double outScale) {
         VectorSpecies<Double> species = JHeSimd.SPECIES;
@@ -81,7 +78,7 @@ public class EUREFFINSeriesSimd {
 
     /**
      * n points of geodetic coordinates in xy to (E, N), in place, each coordinate multiplied by
-     * inScale on the way in: 1 for radians, DEG_TO_RAD for degrees.
+     * inScale on the way in: 1 for radians, JHeSimd.DEG_TO_RAD for degrees.
      */
     public static void geoToPlane(double[] xy, int off, int n, double k0, double l0, double E0, double inScale) {
         VectorSpecies<Double> species = JHeSimd.SPECIES;
@@ -114,51 +111,6 @@ public class EUREFFINSeriesSimd {
 
             ks_.add(sum[0]).mul(A1k0).intoArray(xy, o + 1, stride, 0);
             n_.add(sum[1]).mul(A1k0).add(E0).intoArray(xy, o, stride, 0);
-        }
-    }
-
-    /**
-     * n points of geodetic coordinates in xy to Web Mercator, in place, reading them multiplied by
-     * inScale (1 for radians, DEG_TO_RAD for degrees).
-     */
-    public static void geoToWebMerc(double[] xy, int off, int n, double inScale) {
-        VectorSpecies<Double> species = JHeSimd.SPECIES;
-        int[] stride = JHeSimd.STRIDE2;
-
-        for (int i = 0; i < n; i += species.length()) {
-            int o = off + 2 * i;
-            DoubleVector lonRad = DoubleVector.fromArray(species, xy, o, stride, 0).mul(inScale);
-            DoubleVector latRad = DoubleVector.fromArray(species, xy, o + 1, stride, 0).mul(inScale);
-
-            lonRad.mul(EUREFFINSeries.a).intoArray(xy, o, stride, 0);
-            latRad.mul(0.5).add(Math.PI / 4.0)
-                    .lanewise(VectorOperators.TAN)
-                    .lanewise(VectorOperators.LOG)
-                    .mul(EUREFFINSeries.a)
-                    .intoArray(xy, o + 1, stride, 0);
-        }
-    }
-
-    /**
-     * n points of Web Mercator in xy to geodetic, in place, each coordinate multiplied by outScale:
-     * 1 for radians, RAD_TO_DEG for degrees.
-     */
-    public static void webMercToGeo(double[] xy, int off, int n, double outScale) {
-        VectorSpecies<Double> species = JHeSimd.SPECIES;
-        int[] stride = JHeSimd.STRIDE2;
-
-        for (int i = 0; i < n; i += species.length()) {
-            int o = off + 2 * i;
-            DoubleVector x = DoubleVector.fromArray(species, xy, o, stride, 0);
-            DoubleVector y = DoubleVector.fromArray(species, xy, o + 1, stride, 0);
-
-            x.mul(EUREFFINSeries.inv_a).mul(outScale).intoArray(xy, o, stride, 0);
-            y.mul(EUREFFINSeries.inv_a)
-                    .lanewise(VectorOperators.EXP)
-                    .lanewise(VectorOperators.ATAN)
-                    .mul(2.0).sub(Math.PI / 2.0)
-                    .mul(outScale)
-                    .intoArray(xy, o + 1, stride, 0);
         }
     }
 
