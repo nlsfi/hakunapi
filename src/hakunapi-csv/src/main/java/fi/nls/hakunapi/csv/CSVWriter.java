@@ -400,13 +400,18 @@ public class CSVWriter implements AutoCloseable, Flushable {
 
         @Override
         public void startRing() throws Exception {
-            comma = false;
+            // A ring after a closed sibling, e.g. a hole after the shell
+            if (comma) {
+                writeASCII(COMMA);
+            }
             writeASCII(L_PAREN);
+            comma = false;
         }
 
         @Override
         public void endRing() throws Exception {
             writeASCII(R_PAREN);
+            comma = true;
         }
 
     }
