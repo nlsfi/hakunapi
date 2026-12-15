@@ -40,7 +40,9 @@ public class LocalDateOutput {
         buf[pos++] = ':';
         pos = outputTwoDigits(seconds, buf, pos);
         if (nanos > 0) {
-            int end = NumberOutput.outputInt(nanos + 1_000_000_000, buf, pos);
+            // As Instant#toString: 3, 6 or 9 digits, the fewest that hold nanos
+            int div = nanos % 1_000_000 == 0 ? 1_000_000 : nanos % 1000 == 0 ? 1000 : 1;
+            int end = NumberOutput.outputInt(nanos / div + 1_000_000_000 / div, buf, pos);
             buf[pos] = '.';
             pos = end;
         }

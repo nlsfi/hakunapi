@@ -203,7 +203,7 @@ public abstract class FlatgeobufFeatureWriterBase implements FeatureWriter {
             fgb.writeDateTime(i,
                     PackedLocalDate.getYear(date), PackedLocalDate.getMonth(date), PackedLocalDate.getDay(date),
                     PackedLocalTime.getHour(time), PackedLocalTime.getMins(time), PackedLocalTime.getSecs(time),
-                    PackedLocalTime.getNano(time), false);
+                    PackedLocalTime.getNano(time), true);
         }
     }
 

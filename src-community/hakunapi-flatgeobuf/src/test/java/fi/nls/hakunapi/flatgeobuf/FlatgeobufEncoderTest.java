@@ -397,7 +397,7 @@ public class FlatgeobufEncoderTest {
         // An unpaired surrogate becomes '?' like with getBytes
         assertArrayEquals(s.getBytes(StandardCharsets.UTF_8), bytes(props));
         assertEquals(6, props.getShort());
-        assertEquals("2024-02-29T23:59:01.500000000Z", new String(bytes(props), StandardCharsets.UTF_8));
+        assertEquals("2024-02-29T23:59:01.500Z",new String(bytes(props), StandardCharsets.UTF_8));
         assertEquals(0, props.remaining());
 
         f = r.feature(1);
