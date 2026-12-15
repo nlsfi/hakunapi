@@ -46,6 +46,7 @@ public class JSONFGFeatureCollectionWriter extends HakunaGeoJSONFeatureCollectio
 
     @Override
     public void startFeatureCollection(FeatureType ft, String layername) throws Exception {
+        prepareProperties(ft);
 
         if (ft.getDatetimeProperties() != null && !ft.getDatetimeProperties().isEmpty()) {
             dateTimeProperty = ft.getDatetimeProperties().get(0);

@@ -27,7 +27,7 @@ public class HakunaGeoJSONFeatureCollectionWriter extends HakunaGeoJSONWriter im
 
     @Override
     public void startFeatureCollection(FeatureType ft, String layername) throws Exception {
-        // NOP
+        prepareProperties(ft);
     }
 
     @Override

@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 
 import tools.jackson.core.io.NumberOutput;
 
@@ -93,6 +94,10 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
         this.instantBuf = new StringBuilder(INSTANT_MAX_LEN);
     }
 
+    public FloatingPointFormatter getFormatter() {
+        return numberPropertyFormatter;
+    }
+
     public boolean insideArray() {
         return state == 0;
     }
@@ -152,6 +157,74 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
     public void writeStringField(byte[] key, String value) throws IOException {
         writeFieldName(key);
         writeString(value);
+    }
+
+    /**
+     * The bytes writeFieldName(key) followed by the write of value would produce, to be written later
+     * with {@link #writeRawField(byte[])}. Encoded with this writer's own code and formatter, so the
+     * bytes are exactly the normal path's. Neither the output nor the writer's state changes.
+     *
+     * @return null when value is too long to be worth keeping, or not a String, Integer, Long,
+     *         Double, Boolean or null
+     */
+    public byte[] encodeField(byte[] key, Object value) throws IOException {
+        // Upper bound, so that nothing below flushes the half-encoded field out: a char takes at most
+        // 6 bytes (a \\u00XX escape), any other value fits in SLACK
+        int maxLen = key.length + 4 + (value instanceof String s ? 2 + 6 * s.length() : SLACK);
+        if (maxLen >= BUF_LEN / 2) {
+            return null;
+        }
+        if (pos + maxLen >= FLUSH_AT) {
+            flush();
+        }
+        int start = pos;
+        int savedState = state;
+        boolean savedComma = comma;
+        state = STATE_OBJ_KEY;
+        comma = false;
+        try {
+            writeFieldName(key);
+            if (value == null) {
+                writeNull();
+            } else if (value instanceof String s) {
+                writeString(s);
+            } else if (value instanceof Integer i) {
+                writeNumber(i.intValue());
+            } else if (value instanceof Long l) {
+                writeNumber(l.longValue());
+            } else if (value instanceof Double d) {
+                writeNumber(d.doubleValue());
+            } else if (value instanceof Boolean b) {
+                writeBoolean(b.booleanValue());
+            } else {
+                return null;
+            }
+            return Arrays.copyOfRange(buf, start, pos);
+        } catch (RuntimeException e) {
+            // e.g. an unpaired surrogate: left to fail where the value is written, as it did before
+            return null;
+        } finally {
+            pos = start;
+            state = savedState;
+            comma = savedComma;
+        }
+    }
+
+    /** Writes a field encoded by {@link #encodeField(byte[], Object)}. */
+    public void writeRawField(byte[] field) throws IOException {
+        if (state != STATE_OBJ_KEY) {
+            throw new IllegalStateException();
+        }
+        int len = field.length;
+        if (pos + len + 1 >= BUF_LEN) {
+            flush();
+        }
+        if (comma) {
+            buf[pos++] = COMMA;
+        }
+        System.arraycopy(field, 0, buf, pos, len);
+        pos += len;
+        comma = true;
     }
 
     public void writeFieldName(byte[] utf8) throws IOException {

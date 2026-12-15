@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -13,12 +14,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.FeatureWriter;
 import fi.nls.hakunapi.core.FloatingPointFormatter;
 import fi.nls.hakunapi.core.GeometryWriter;
 import fi.nls.hakunapi.core.SRIDCode;
 import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.schemas.Link;
+import fi.nls.hakunapi.geojson.hakuna.PreparedProperties.Property;
 
 public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     
@@ -45,7 +48,9 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     protected HakunaJsonWriter json;
     protected GeometryWriter geometryJson;
     
-    protected Map<String, byte[]> propertyNameUTF8Cache = new HashMap<>();
+    protected PreparedProperties preparedProperties;
+    private Map<String, Property> collectionProperties = Collections.emptyMap();
+    private Map<String, Property> otherProperties;
     protected Map<String, GeometryWriter> propertyGeometryJson = new HashMap<>();
 
     protected boolean propertiesOpen = false;
@@ -55,6 +60,10 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     
     public void setFormatterFactory(Function<Boolean, FloatingPointFormatter> formatterFactory) {
         this.formatterFactory = formatterFactory;
+    }
+
+    public void setPreparedProperties(PreparedProperties preparedProperties) {
+        this.preparedProperties = preparedProperties;
     }
 
     public void setForceLonLat(boolean forceLonLat) {
@@ -67,6 +76,8 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
         this.json = new HakunaJsonWriter(out, formatterFactory.apply(srid.isDegrees()));
         geometryJson = createGeometryWriter(HakunaGeoJSON.GEOMETRY, srid);
         propertyGeometryJson.clear();
+        // Prepared for the previous json writer's formatter
+        collectionProperties = Collections.emptyMap();
     }
 
     @Override
@@ -193,7 +204,12 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
         if (value != null) {
             openProperties();
             if (name != null) {
-                json.writeStringField(getProperty(name), value);
+                Property p = getPrepared(name);
+                if (p.kind == Property.STRING && p.string == value) {
+                    json.writeRawField(p.field);
+                } else {
+                    json.writeStringField(p.key, value);
+                }
             } else {
                 json.writeString(value);
             }
@@ -226,7 +242,12 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     public void writeProperty(String name, boolean value) throws IOException {
         openProperties();
         if (name != null) {
-            json.writeFieldName(getProperty(name));
+            Property p = getPrepared(name);
+            if (p.kind == Property.BOOLEAN && p.bits == (value ? 1 : 0)) {
+                json.writeRawField(p.field);
+                return;
+            }
+            json.writeFieldName(p.key);
         }
         json.writeBoolean(value);
     }
@@ -235,7 +256,12 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     public void writeProperty(String name, int value) throws IOException {
         openProperties();
         if (name != null) {
-            json.writeFieldName(getProperty(name));
+            Property p = getPrepared(name);
+            if (p.kind == Property.INT && p.bits == value) {
+                json.writeRawField(p.field);
+                return;
+            }
+            json.writeFieldName(p.key);
         }
         json.writeNumber(value);
     }
@@ -244,7 +270,12 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     public void writeProperty(String name, long value) throws IOException {
         openProperties();
         if (name != null) {
-            json.writeFieldName(getProperty(name));
+            Property p = getPrepared(name);
+            if (p.kind == Property.LONG && p.bits == value) {
+                json.writeRawField(p.field);
+                return;
+            }
+            json.writeFieldName(p.key);
         }
         json.writeNumber(value);
     }
@@ -262,7 +293,12 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     public void writeProperty(String name, double value) throws IOException {
         openProperties();
         if (name != null) {
-            json.writeFieldName(getProperty(name));
+            Property p = getPrepared(name);
+            if (p.kind == Property.DOUBLE && p.bits == Double.doubleToRawLongBits(value)) {
+                json.writeRawField(p.field);
+                return;
+            }
+            json.writeFieldName(p.key);
         }
         json.writeNumber(value);
     }
@@ -275,7 +311,12 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     public void writeNullProperty(String name) throws IOException {
         openProperties();
         if (name != null) {
-            json.writeNullField(getProperty(name));
+            Property p = getPrepared(name);
+            if (p.kind == Property.NULL) {
+                json.writeRawField(p.field);
+            } else {
+                json.writeNullField(p.key);
+            }
         } else {
             json.writeNull();
         }
@@ -360,12 +401,39 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     }
 
     private byte[] getProperty(String name) {
-        byte[] buf = propertyNameUTF8Cache.get(name);
-        if (buf == null) {
-            buf = name.getBytes(StandardCharsets.UTF_8);
-            propertyNameUTF8Cache.put(name, buf);
+        return getPrepared(name).key;
+    }
+
+    private Property getPrepared(String name) {
+        Property p = collectionProperties.get(name);
+        if (p != null) {
+            return p;
         }
-        return buf;
+        // A name not at the top level of the collection, e.g. inside an object property
+        if (otherProperties == null) {
+            otherProperties = new HashMap<>();
+        }
+        p = otherProperties.get(name);
+        if (p == null) {
+            p = Property.of(name.getBytes(StandardCharsets.UTF_8), null, null);
+            otherProperties.put(name, p);
+        }
+        return p;
+    }
+
+    /**
+     * Takes ft's prepared properties, from the format's cache when it has one, so that writing a
+     * static property is a copy. ft has every property of the collection, ?properties= only selects
+     * some of them, so a static that was not selected is just never written.
+     */
+    protected void prepareProperties(FeatureType ft) throws IOException {
+        if (json == null || ft == null) {
+            return;
+        }
+        // A format without a cache writes every property the ordinary way
+        collectionProperties = preparedProperties != null
+                ? preparedProperties.get(ft, json)
+                : Collections.emptyMap();
     }
 
 }
