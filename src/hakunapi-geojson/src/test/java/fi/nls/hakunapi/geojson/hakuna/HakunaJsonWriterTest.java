@@ -42,6 +42,44 @@ public class HakunaJsonWriterTest {
     }
 
     @Test
+    public void testWriteStringShortAndLong() throws IOException {
+        String mixed = "plain \"quoted\" back\\slash\nnewline\ttab äöå κόσμε 🤦🏼‍♂️ ";
+        String escaped = "plain \\\"quoted\\\" back\\\\slash\\nnewline\\ttab äöå κόσμε 🤦🏼‍♂️ ";
+        // One chunk, several chunks, and longer than the 64 kB buffer
+        for (int repeat : new int[] { 1, 10, 400, 1000 }) {
+            String s = mixed.repeat(repeat);
+            assertEquals(quoted(escaped.repeat(repeat)), writeValue(json -> json.writeString(s)));
+        }
+        // A pair where a chunk would end is kept together
+        String pair = "a".repeat(8191) + "🤦b";
+        assertEquals(quoted(pair), writeValue(json -> json.writeString(pair)));
+    }
+
+    @Test
+    public void testWriteStringEscapesControlCharacters() throws IOException {
+        // RFC 8259 7: every char below 0x20 escaped, short forms where JSON has them
+        StringBuilder s = new StringBuilder();
+        StringBuilder expected = new StringBuilder();
+        for (char c = 0; c < 0x20; c++) {
+            s.append(c);
+            switch (c) {
+            case '\b': expected.append("\\b"); break;
+            case '\t': expected.append("\\t"); break;
+            case '\n': expected.append("\\n"); break;
+            case '\f': expected.append("\\f"); break;
+            case '\r': expected.append("\\r"); break;
+            default: expected.append(String.format("\\u%04X", (int) c)); break;
+            }
+        }
+        String value = s.toString();
+        assertEquals(quoted(expected.toString()), writeValue(json -> json.writeString(value)));
+
+        // Worst case for the space reserved per chunk: every char 6 bytes, several chunks
+        String controls = "\u0001".repeat(20000);
+        assertEquals(quoted("\\u0001".repeat(20000)), writeValue(json -> json.writeString(controls)));
+    }
+
+    @Test
     public void testWriteLocalDateMatchesToString() throws IOException {
         long min = LocalDate.MIN.toEpochDay();
         long max = LocalDate.MAX.toEpochDay();

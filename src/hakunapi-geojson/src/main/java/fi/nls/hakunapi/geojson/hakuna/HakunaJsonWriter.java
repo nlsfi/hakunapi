@@ -25,6 +25,13 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
     private static final int SLACK = 128;
     private static final int FLUSH_AT = BUF_LEN - SLACK;
 
+    // Chars of a string written per buffer space check, at most MAX_CHAR_BYTES each
+    private static final int STRING_CHUNK = 8192;
+    // \\u00XX, the longest a char can get; UTF-8 is at most 3 (a surrogate pair 4 for 2 chars)
+    private static final int MAX_CHAR_BYTES = 6;
+
+    private static final byte[] HEX = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
+
     private static final byte QUOTE = '"';
     private static final byte COLON = ':';
     private static final byte COMMA = ',';
@@ -37,9 +44,14 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
     private static final byte[] TRUE = { 't', 'r', 'u', 'e' };
     private static final byte[] FALSE = { 'f', 'a', 'l', 's', 'e' };
 
+    // 'u' writes \\u00XX, which writeString's MAX_CHAR_BYTES reservation relies on
     private static final byte[] ESCAPE;
     static {
         ESCAPE = new byte[128];
+        // RFC 8259 7: control characters must be escaped, the ones with no short form as \\u00XX
+        for (int c = 0; c < 0x20; c++) {
+            ESCAPE[c] = 'u';
+        }
         ESCAPE['"'] = '"';
         ESCAPE['\\'] = '\\';
         ESCAPE[0x08] = 'b';
@@ -172,24 +184,25 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
                 buf[pos++] = COMMA;
             }
         case STATE_OBJ_VALUE:
-            int len = UTF8.getLength(s);
-            int countEscape = getCountEscape(s);
-            if (pos + len + countEscape + 2 >= BUF_LEN) {
+            if (pos + 2 >= BUF_LEN) {
                 flush();
             }
             buf[pos++] = QUOTE;
-            if (len == s.length()) {
-                if (countEscape == 0) {
-                    writeASCII(s, len);
-                } else {
-                    writeASCIIEscape(s, len);
+            // A char is at most MAX_CHAR_BYTES, in UTF-8 or escaped, so each chunk is written in one pass
+            // without counting its exact length and escapes first. Chunks, so that a string longer
+            // than the buffer is written too
+            int n = s.length();
+            for (int off = 0; off < n;) {
+                int end = Math.min(n, off + STRING_CHUNK);
+                if (end < n && Character.isHighSurrogate(s.charAt(end - 1))) {
+                    // Keep the pair together
+                    end--;
                 }
-            } else {
-                if (countEscape == 0) {
-                    writeUTF8(s);
-                } else {
-                    writeUTF8Escape(s);
+                if (pos + MAX_CHAR_BYTES * (end - off) + 1 >= BUF_LEN) {
+                    flush();
                 }
+                writeUTF8Escape(s, off, end);
+                off = end;
             }
             buf[pos++] = QUOTE;
             comma = true;
@@ -198,18 +211,6 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
         default:
             throw new IllegalStateException();
         }
-    }
-
-    private static int getCountEscape(String s) {
-        int count = 0;
-        int len = s.length();
-        for (int i = 0; i < len; i++) {
-            char c = s.charAt(i);
-            if (c < 0x80 && ESCAPE[c] != 0) {
-                count++;
-            }
-        }
-        return count;
     }
 
     public void writeStringUnsafe(String s) throws IOException {
@@ -553,11 +554,10 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
         }
     }
 
-    protected void writeUTF8Escape(String s) {
-        int len = s.length();
-        int i = 0;
+    protected void writeUTF8Escape(String s, int from, int to) {
+        int i = from;
 
-        for (; i < len; i++) {
+        for (; i < to; i++) {
             int ch = s.charAt(i);
             if (ch >= 0x80 || ESCAPE[ch] != 0) {
                 break;
@@ -565,7 +565,7 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
             buf[pos++] = (byte) ch;
         }
 
-        for (; i < len; i++) {
+        for (; i < to; i++) {
             char ch = s.charAt(i);
             if (ch < 0x80) {
                 byte escape = ESCAPE[ch];
@@ -574,12 +574,20 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
                 } else {
                     buf[pos++] = '\\';
                     buf[pos++] = escape;
+                    if (escape == 'u') {
+                        buf[pos++] = '0';
+                        buf[pos++] = '0';
+                        buf[pos++] = HEX[ch >> 4];
+                        buf[pos++] = HEX[ch & 0xF];
+                    }
                 }
             } else if (ch < 0x800) {
                 buf[pos++] = (byte) (0xc0 | (ch >> 6));
                 buf[pos++] = (byte) (0x80 | (ch & 0x3f));
             } else {
-                if (Character.isSurrogate(ch)) {
+                // A pair never straddles the range (see writeString), so a surrogate at its end is
+                // unpaired and written alone rather than taking the next range's first char
+                if (Character.isSurrogate(ch) && i + 1 < to) {
                     int c = Character.toCodePoint(ch, s.charAt(++i));
                     buf[pos++] = (byte) (0xf0 | (c >> 18));
                     buf[pos++] = (byte) (0x80 | ((c >> 12) & 0x3f));
@@ -597,19 +605,6 @@ public class HakunaJsonWriter implements AutoCloseable, Flushable {
     protected void writeASCII(CharSequence s, int len) {
         for (int i = 0; i < len; i++) {
             buf[pos++] = (byte) s.charAt(i);
-        }
-    }
-
-    protected void writeASCIIEscape(String s, int len) {
-        for (int i = 0; i < len; i++) {
-            char c = s.charAt(i);
-            byte escape = ESCAPE[c];
-            if (escape == 0) {
-                buf[pos++] = (byte) c;
-            } else {
-                buf[pos++] = '\\';
-                buf[pos++] = escape;
-            }
         }
     }
 
