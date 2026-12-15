@@ -19,6 +19,7 @@ import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.projection.ProjectionHelper;
 import fi.nls.hakunapi.core.projection.ProjectionTransformer;
+import fi.nls.hakunapi.core.projection.ProjectionTransformerFactory;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.HakunaPropertyType;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyGeometry;
@@ -30,6 +31,9 @@ import fi.nls.hakunapi.tiles.source.vectortile.mvt.MvtTileWriter;
 
 /** Encodes Mapbox Vector Tiles in-JVM from hakunapi feature producers, one layer per collection. */
 public class JavaVectorTileGenerator implements VectorTileGenerator {
+    private static final double ROUND_TRIP_TOLERANCE = 1e-3;
+    private static final int GRID = 9;
+
     public static final String TYPE = "hakunapi";
 
     private static final int MVT_EXTENT = 4096;
@@ -191,7 +195,9 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
         request.setLimit(fi.nls.hakunapi.core.param.LimitParam.UNLIMITED);
 
         GetFeatureCollection col = new GetFeatureCollection(ft);
-        addBboxFilter(ctxs.get(0).srid(), geomProp, col, queryBox);
+        if (!addBboxFilter(ctxs.get(0).srid(), geomProp, col, queryBox)) {
+            return;
+        }
         request.addCollection(col);
 
         List<HakunaProperty> props = col.getProperties();
@@ -255,7 +261,9 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
         request.setLimit(fi.nls.hakunapi.core.param.LimitParam.UNLIMITED);
 
         GetFeatureCollection col = new GetFeatureCollection(ft);
-        addBboxFilter(ctx, geomProp, col);
+        if (!addBboxFilter(ctx, geomProp, col)) {
+            return;
+        }
         request.addCollection(col);
 
         List<HakunaProperty> props = col.getProperties();
@@ -373,20 +381,88 @@ public class JavaVectorTileGenerator implements VectorTileGenerator {
         return DEFAULT_BUFFER * ctx.tileWidth() * ctx.resolution() / MVT_EXTENT;
     }
 
-    private static void addBboxFilter(TileContext ctx, HakunaPropertyGeometry geomProp,
+    private static boolean addBboxFilter(TileContext ctx, HakunaPropertyGeometry geomProp,
             GetFeatureCollection col) {
         double margin = clipMargin(ctx);
-        addBboxFilter(ctx.srid(), geomProp, col,
+        return addBboxFilter(ctx.srid(), geomProp, col,
                 new double[] { ctx.minX() - margin, ctx.minY() - margin,
                         ctx.maxX() + margin, ctx.maxY() + margin });
     }
 
-    private static void addBboxFilter(int srid, HakunaPropertyGeometry geomProp,
+    private static boolean addBboxFilter(int srid, HakunaPropertyGeometry geomProp,
             GetFeatureCollection col, double[] box) {
-        Envelope env = new Envelope(box[0], box[2], box[1], box[3]);
+        Geometry storage = storageBox(srid, geomProp, new Envelope(box[0], box[2], box[1], box[3]));
+        if (storage == null) {
+            return false;
+        }
+        col.addFilter(Filter.intersectsIndex(geomProp, storage));
+        return true;
+    }
+
+    /**
+     * A tile box that reaches outside the storage CRS's area of validity (a world-sized tile into a UTM zone)
+     * is not rejected by the projection: it comes back as a finite, degenerate polygon that selects nothing.
+     * The box is sampled on a grid and a sample is trusted when it survives a round trip. When all do, the box
+     * is reprojected as is; otherwise the filter is the envelope of the trusted samples, as nothing is stored
+     * beyond the validity area. Returns null when no sample is trusted: nothing is stored under the tile.
+     * Only samples are checked, so a validity edge that falls between them is placed to within one grid cell, and
+     * the trusted envelope is padded on each side by its own extent (at least one tile grid cell).
+     */
+    private static Geometry storageBox(int srid, HakunaPropertyGeometry geomProp, Envelope env) {
         Geometry bbox = Bbox.toGeometry(env);
         bbox.setSRID(srid);
-        Geometry storage = ProjectionHelper.reprojectToStorageCRS(geomProp, bbox);
-        col.addFilter(Filter.intersectsIndex(geomProp, storage));
+        int storageSRID = geomProp.getStorageSRID();
+        if (storageSRID == srid) {
+            return bbox;
+        }
+        ProjectionTransformer toStorage;
+        ProjectionTransformer fromStorage;
+        try {
+            ProjectionTransformerFactory f = geomProp.getFeatureType().getProjectionTransformerFactory();
+            toStorage = f.getTransformer(srid, storageSRID);
+            fromStorage = f.getTransformer(storageSRID, srid);
+        } catch (Exception e) {
+            // No sampling without transformers: the plain reprojection reports the failure
+            return ProjectionHelper.reprojectToStorageCRS(geomProp, bbox);
+        }
+        double tolerance = ROUND_TRIP_TOLERANCE * Math.max(env.getWidth(), env.getHeight());
+        Envelope trusted = new Envelope();
+        boolean all = true;
+        double[] xy = new double[2];
+        for (int i = 0; i < GRID; i++) {
+            for (int j = 0; j < GRID; j++) {
+                double x = env.getMinX() + env.getWidth() * i / (GRID - 1);
+                double y = env.getMinY() + env.getHeight() * j / (GRID - 1);
+                xy[0] = x;
+                xy[1] = y;
+                boolean ok = false;
+                try {
+                    toStorage.transformInPlace(xy, 0, 1);
+                    double sx = xy[0];
+                    double sy = xy[1];
+                    fromStorage.transformInPlace(xy, 0, 1);
+                    ok = Math.abs(xy[0] - x) <= tolerance && Math.abs(xy[1] - y) <= tolerance;
+                    if (ok) {
+                        trusted.expandToInclude(sx, sy);
+                    }
+                } catch (Exception e) {
+                    // not representable in the storage CRS
+                }
+                all &= ok;
+            }
+        }
+        if (all) {
+            return ProjectionHelper.reprojectToStorageCRS(geomProp, bbox);
+        }
+        if (trusted.isNull()) {
+            return null;
+        }
+        // The edge can lie a tile grid cell past the last trusted sample, and a cell's storage size is unknown here:
+        // the trusted extent stands in for it (two trusted samples span at least one cell), one tile cell is the floor
+        double cell = Math.max(env.getWidth(), env.getHeight()) / (GRID - 1);
+        trusted.expandBy(Math.max(cell, trusted.getWidth()), Math.max(cell, trusted.getHeight()));
+        Geometry g = Bbox.toGeometry(trusted);
+        g.setSRID(storageSRID);
+        return g;
     }
 }

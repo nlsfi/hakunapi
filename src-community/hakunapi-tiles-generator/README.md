@@ -21,7 +21,7 @@ hakunapi-tiles-generator [options] <config.properties> <control.properties> <out
   --max-zoom <n>    finest zoom to write (default: the control file's maximum)
   --bbox <minx,miny,maxx,maxy>
                     limit to this extent, in the tiling scheme's CRS
-                    (default: the whole tiling scheme, which at a fine zoom is a very large number of tiles)
+                    (default: the whole tiling scheme, which at a fine zoom is a very large number of tiles, and at a coarse zoom over a large source still reads the whole source per tile: minutes)
   --threads <n>     parallel render workers (default: available processors)
   --generator <id>  vector tile generator type (default: hakunapi)
 ```
@@ -177,8 +177,10 @@ A GeoPackage may hold several pyramids, so the rules are per *table*:
 | present | absent | create the table in it |
 | present | present | error: refuses to overwrite |
 
-A run that is interrupted or fails leaves whatever it had committed and exits
-non-zero, logging which tables are incomplete. That is a partial pyramid with
+A run that fails leaves whatever it had committed and exits non-zero, logging
+which tables are incomplete. A run killed by a signal (`docker stop`, Ctrl-C)
+exits 143 or 130 without that log line, and loses the batch being written (up to
+1024 tiles per table), so the file may hold no rows at all. That is a partial pyramid with
 holes in it, not a prefix of the traversal, so it cannot be continued — delete
 it and rerun. The file is written without a rollback journal and without
 `fsync` for speed, so a run that crashed outright may leave a file SQLite
@@ -187,6 +189,10 @@ cannot open at all; discard it the same way.
 Each table gets a `gpkg_extensions` row, `hakunapi_mvt` on `tile_data`, because
 the GeoPackage tiles model otherwise reads as raster images; a reader that does
 not know the extension should leave the table alone.
+
+Rows are stored in the XYZ scheme (`tile_row` counts from the top), which is what the
+`gpkg-vector` and `pmtiles-vector` sources of `hakunapi-tiles-servlet-jakarta` read; the tile URL
+is `/tiles/<tileMatrixSet>/{z}/{row}/{col}`, row first.
 
 ## Converting to PMTiles
 
