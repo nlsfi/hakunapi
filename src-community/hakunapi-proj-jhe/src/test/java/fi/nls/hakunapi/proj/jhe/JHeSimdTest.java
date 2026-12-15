@@ -29,10 +29,10 @@ public class JHeSimdTest {
     // expected to agree bit for bit. Measured on a laptop over 1024-point blocks of every supported pair
     // and several seeds, series: at most 17 nm on projected output (a Web Mercator northing near 8.4e6 m,
     // where one ulp is about 2 nm) and 6 nm, as metres, on geographic output; JHS-197: 24 nm and 8 nm.
-    // The samples here are smaller, so the bounds leave a wide margin: 100 nm and 1e-12 degrees, still
-    // far inside the 1 mm of the round trip.
-    private static final double DELTA_M = 1e-7;
-    private static final double DELTA_DEG = 1e-12;
+    // The samples here are smaller, so the series bounds leave a wide margin: 100 nm and 1e-12 degrees,
+    // still far inside the 1 mm of the round trip. JHS-197 gets 1 um and 1e-11 degrees: a point whose last
+    // iteration delta lands next to epsilon may take one round more or less on the lanes, which moves its
+    // latitude by up to e^2 * cos(lat) * 1e-10 rad, about 0.5 um. Never seen in the samples, but not ruled out.
 
     private static final int[] SRIDS = {
             3046, 3047, 3048, 3067, 3857, 4258, 4326,
@@ -40,11 +40,12 @@ public class JHeSimdTest {
     };
 
     // Each SIMD factory with the scalar factory of its algorithm, which runs its short blocks and remainders
-    private record Pair(ProjectionTransformerFactory simd, ProjectionTransformerFactory scalar) {}
+    private record Pair(ProjectionTransformerFactory simd, ProjectionTransformerFactory scalar,
+            double deltaM, double deltaDeg) {}
 
     private static final Pair[] PAIRS = {
-            new Pair(new JHeSimdProjectionTransformerFactory(), new JHeProjectionTransformerFactory()),
-            new Pair(new JHeSeriesSimdProjectionTransformerFactory(), new JHeSeriesProjectionTransformerFactory()),
+            new Pair(new JHeSimdProjectionTransformerFactory(), new JHeProjectionTransformerFactory(), 1e-6, 1e-11),
+            new Pair(new JHeSeriesSimdProjectionTransformerFactory(), new JHeSeriesProjectionTransformerFactory(), 1e-7, 1e-12),
     };
 
     private static final ProjectionTransformerFactory SERIES = new JHeSeriesProjectionTransformerFactory();
@@ -78,7 +79,7 @@ public class JHeSimdTest {
 
                     // Pairs end in different units, so the worst case is tracked as a
                     // fraction of the tolerance that applies to it
-                    double delta = isGeographic(to) ? DELTA_DEG : DELTA_M;
+                    double delta = isGeographic(to) ? p.deltaDeg() : p.deltaM();
                     String name = p.simd().getClass().getSimpleName() + " " + from + " -> " + to;
                     for (int i = 0; i < 2 * n; i++) {
                         double diff = Math.abs(lanes[i] - scalar[i]) / delta;
@@ -128,7 +129,7 @@ public class JHeSimdTest {
                     assertEquals("leading pad at " + i, 0.0, points[i], 0.0);
                 }
                 for (int i = 0; i < 2 * n; i++) {
-                    assertEquals("block " + block + " at " + i, reference[i], points[2 * pad + i], DELTA_DEG);
+                    assertEquals("block " + block + " at " + i, reference[i], points[2 * pad + i], p.deltaDeg());
                 }
                 for (int i = 2 * (pad + n); i < points.length; i++) {
                     assertEquals("trailing pad at " + i, 0.0, points[i], 0.0);

@@ -63,8 +63,14 @@ proj=fi.nls.hakunapi.proj.jhe.JHeSeriesProjectionTransformerFactory
 The tests hold the JHS-197 factories to 1 mm of PROJ's reference values, and the series
 factories to 0.1 mm. A SIMD factory evaluates blocks of 16 points or more over
 `DoubleVector` lanes. Shorter blocks, and the points after the last whole lane of a longer
-block, run the scalar factory of the same algorithm, so each SIMD factory agrees with its
-scalar counterpart to nanometres.
+block, run the scalar factory of the same algorithm. The series SIMD factory agrees with the
+series factory to nanometres; the JHS-197 one does too in practice, but may differ by up to
+half a micrometre where the iteration takes one round more or less on the lanes.
+
+Measured against PROJ over Finland and beyond, the JHS-197 factories are within 0.4 µm and
+the series ones within 0.7 µm. On a laptop (AVX-512), 3067 to 4258 over 1024-point blocks
+took 481, 51, 136 and 20 ns per point for the four factories in the order of the table; the
+SIMD factories gain less on AVX2.
 
 Without the flag, a SIMD factory fails with `NoClassDefFoundError` when it is created,
 which is when the configuration is loaded, not on the first large request. The JVM also
