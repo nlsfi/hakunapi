@@ -10,6 +10,7 @@ import java.util.zip.Inflater;
 
 import fi.nls.hakunapi.bytes.ByteReader;
 import fi.nls.hakunapi.bytes.ByteSource;
+import fi.nls.hakunapi.bytes.SegmentViews;
 
 /**
  * A Deflate entry of a SOZip archive, read in its uncompressed address space.
@@ -94,7 +95,8 @@ public class SOZipEntry implements ByteSource {
          * Takes the one byte a corrupt chunk would still produce past its end
          */
         private final byte[] overrun = new byte[1];
-        private MemorySegment lastSegment;
+        private final SegmentViews views = new SegmentViews();
+        // The view of the segment being read into
         private ByteBuffer segmentBuffer;
         private boolean closed;
 
@@ -112,14 +114,10 @@ public class SOZipEntry implements ByteSource {
             }
             // A segment over 2 GB has no ByteBuffer view, so only the part read is viewed
             if (dst.byteSize() > Integer.MAX_VALUE) {
-                lastSegment = null;
                 segmentBuffer = dst.asSlice(dstOff, Math.min(len, size - off)).asByteBuffer();
                 return read(off, len, null, dstOff, dst, 0);
             }
-            if (dst != lastSegment) {
-                lastSegment = dst;
-                segmentBuffer = dst.asByteBuffer();
-            }
+            segmentBuffer = views.view(dst);
             return read(off, len, null, dstOff, dst, (int) dstOff);
         }
 

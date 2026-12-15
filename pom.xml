@@ -132,6 +132,16 @@
 			</dependency>
 			<dependency>
 				<groupId>fi.nls.hakunapi</groupId>
+				<artifactId>hakunapi-source-flatgeobuf</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>fi.nls.hakunapi</groupId>
+				<artifactId>hakunapi-flatgeobuf</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>fi.nls.hakunapi</groupId>
 				<artifactId>hakunapi-html</artifactId>
 				<version>${project.version}</version>
 			</dependency>

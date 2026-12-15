@@ -13,6 +13,10 @@ public interface ByteReader extends Closeable {
 
     public int read(long off, byte[] dst, int dstOff, int len) throws IOException;
 
+    /**
+     * The whole file as one segment, so positions in it are file offsets, when this
+     * reader maps the file and [off, off + len) is inside it; otherwise null
+     */
     public MemorySegment fetch(long off, int len);
 
     @Override

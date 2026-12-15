@@ -14,6 +14,7 @@
 		<module>hakunapi-proj-jhe</module>
 		<module>hakunapi-smile</module>
 		<module>hakunapi-esbulk</module>
+		<module>hakunapi-flatgeobuf</module>
 		<module>hakunapi-tiles-core</module>
 		<module>hakunapi-tiles-servlet-jakarta</module>
 		<module>hakunapi-tiles-source-vectortile</module>
@@ -35,6 +36,7 @@
 			</activation>
 			<modules>
 				<module>hakunapi-bytes</module>
+				<module>hakunapi-source-flatgeobuf</module>
 			</modules>
 		</profile>
 	</profiles>

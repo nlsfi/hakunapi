@@ -58,6 +58,13 @@
 			<scope>test</scope>
 		</dependency>
 
+		<!-- Community output format, not bundled in the reference webapp -->
+		<dependency>
+			<groupId>fi.nls.hakunapi</groupId>
+			<artifactId>hakunapi-flatgeobuf</artifactId>
+			<scope>test</scope>
+		</dependency>
+
 		<!--
 		https://mvnrepository.com/artifact/com.jayway.jsonpath/json-path-assert -->
 		<dependency>

@@ -52,4 +52,7 @@ public interface ValueProvider {
         return getDouble(i);
     }
 
+    public default int getPrimitiveLocalDateTimeDate(int i) { throw new UnsupportedOperationException(); }
+    public default long getPrimitiveLocalDateTimeTime(int i) { throw new UnsupportedOperationException(); }
+
 }

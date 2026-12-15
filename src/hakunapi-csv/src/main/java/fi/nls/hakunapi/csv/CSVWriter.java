@@ -11,6 +11,7 @@ import fi.nls.hakunapi.core.FloatingPointFormatter;
 import fi.nls.hakunapi.core.GeometryWriter;
 import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.geom.HakunaGeometryType;
+import fi.nls.hakunapi.core.util.LocalDateOutput;
 
 public class CSVWriter implements AutoCloseable, Flushable {
 
@@ -154,6 +155,21 @@ public class CSVWriter implements AutoCloseable, Flushable {
             flush();
         }
         pos = formatter.writeDouble(v, buf, pos);
+        writeCommaOrLineFeed();
+    }
+
+    public void writeLocalDateTime(int year, int month, int day, int hour, int minutes, int seconds, int nanos) throws IOException {
+        // quotes, T, Z and last char (5)
+        if (pos + 5 + LocalDateOutput.MAX_BYTE_LEN + LocalDateOutput.MAX_BYTE_LEN_TIME >= BUF_LEN) {
+            flush();
+        }
+
+        buf[pos++] = QUOTE;
+        pos = LocalDateOutput.outputLocalDate(year, month, day, buf, pos);
+        buf[pos++] = 'T';
+        pos = LocalDateOutput.outputLocalTime(hour, minutes, seconds, nanos, buf, pos);
+        buf[pos++] = 'Z';
+        buf[pos++] = QUOTE;
         writeCommaOrLineFeed();
     }
 

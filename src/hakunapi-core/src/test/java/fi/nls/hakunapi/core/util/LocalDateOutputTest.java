@@ -5,6 +5,8 @@ import static org.junit.Assert.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Random;
 
 import org.junit.Test;
@@ -65,10 +67,32 @@ public class LocalDateOutputTest {
         assertEquals("\"1987-12-31\"", new String(buf, 0, end + 1, StandardCharsets.US_ASCII));
     }
 
+    @Test
+    public void testDateTimeMatchesInstantToString() {
+        int[] years = { 1, 999, 2024, 10000, -1 };
+        int[] nanos = { 0, 1, 123_000_000, 123_456_000, 123_456_789, 999_999_999 };
+        for (int year : years) {
+            for (int nano : nanos) {
+                LocalDateTime dateTime = LocalDateTime.of(year, 1, 2, 3, 4, 5, nano);
+                assertEquals(dateTime.toInstant(ZoneOffset.UTC).toString(), format(dateTime));
+            }
+        }
+    }
+
     private String format(LocalDate date) {
         byte[] buf = new byte[LocalDateOutput.MAX_BYTE_LEN];
         int len = LocalDateOutput.outputLocalDate(date, buf, 0);
         return new String(buf, 0, len, StandardCharsets.US_ASCII);
+    }
+
+    // The Instant form, ending in Z
+    private String format(LocalDateTime dateTime) {
+        byte[] buf = new byte[LocalDateOutput.MAX_BYTE_LEN + 1 + LocalDateOutput.MAX_BYTE_LEN_TIME + 1];
+        int pos = LocalDateOutput.outputLocalDate(dateTime.toLocalDate(), buf, 0);
+        buf[pos++] = 'T';
+        pos = LocalDateOutput.outputLocalTime(dateTime.toLocalTime(), buf, pos);
+        buf[pos++] = 'Z';
+        return new String(buf, 0, pos, StandardCharsets.US_ASCII);
     }
 
 }
