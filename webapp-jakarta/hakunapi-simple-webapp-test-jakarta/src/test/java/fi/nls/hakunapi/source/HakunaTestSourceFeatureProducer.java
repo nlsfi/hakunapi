@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.PrimitiveIterator;
 import java.util.stream.IntStream;
 
+import org.locationtech.jts.geom.Geometry;
+
 import fi.nls.hakunapi.core.FeatureProducer;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.FeatureType;
@@ -15,6 +17,7 @@ import fi.nls.hakunapi.core.QueryContext;
 import fi.nls.hakunapi.core.ValueMapper;
 import fi.nls.hakunapi.core.ValueProvider;
 import fi.nls.hakunapi.core.filter.Filter;
+import fi.nls.hakunapi.core.geom.HakunaGeometry;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyGeometry;
 import fi.nls.hakunapi.core.request.GetFeatureCollection;
@@ -142,6 +145,10 @@ public class HakunaTestSourceFeatureProducer implements FeatureProducer {
 					throw new Exception("NYI - test source");
 
 				}
+			case INTERSECTS:
+				Geometry g = (Geometry) filter.getValue();
+				return IntStream.range(0, objs.size())
+						.filter(o -> ((HakunaGeometry) objs.get(o)[1]).toJTSGeometry().intersects(g));
 			case INTERSECTS_INDEX:
 				throw new Exception("NYI - test source");
 			// break;

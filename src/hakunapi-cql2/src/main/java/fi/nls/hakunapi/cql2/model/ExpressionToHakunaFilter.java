@@ -13,6 +13,7 @@ import fi.nls.hakunapi.core.geom.Bbox;
 import fi.nls.hakunapi.core.projection.ProjectionHelper;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyGeometry;
+import fi.nls.hakunapi.core.util.AxisOrderSwapFilter;
 import fi.nls.hakunapi.cql2.function.CQL2Functions;
 import fi.nls.hakunapi.cql2.function.Function;
 import fi.nls.hakunapi.cql2.model.function.FunctionCall;
@@ -145,6 +146,11 @@ public class ExpressionToHakunaFilter implements ExpressionVisitor {
             throw new IllegalArgumentException("Expected geometry");
         }
         Geometry geom = (Geometry) geometry;
+
+        // Internally geometry is always XY, swap lat,lon input before anything else looks at it
+        if (filterSrid.isLatLon()) {
+            geom.apply(new AxisOrderSwapFilter());
+        }
 
         // Check if this is a bbox that crosses the wrap-x boundary (antimeridian)
         if (Bbox.isWrapXCrossingBbox(geom)) {

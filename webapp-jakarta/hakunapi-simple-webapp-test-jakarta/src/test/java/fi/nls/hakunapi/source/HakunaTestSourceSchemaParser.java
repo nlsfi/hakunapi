@@ -84,6 +84,10 @@ public class HakunaTestSourceSchemaParser {
 			if (propertyTypes.containsKey(prop)) {
 				continue;
 			}
+			if (cfg.get(p + "parameters." + prop + ".prop", prop).startsWith("$")) {
+				// $id, $geometry reference built-in properties
+				continue;
+			}
 			LOG.info("- parameter " + prop);
 			String type = cfg.get(p + "parameters." + prop + ".type");
 			propertyTypes.put(prop, determinePropertyType(type));
