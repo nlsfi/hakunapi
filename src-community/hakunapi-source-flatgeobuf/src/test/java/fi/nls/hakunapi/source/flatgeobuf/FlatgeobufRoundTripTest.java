@@ -156,6 +156,11 @@ public class FlatgeobufRoundTripTest {
                 return NOPProjectionTransformer.INSTANCE;
             }
 
+            @Override
+            public String getWKT(int srid) {
+                throw new UnsupportedOperationException();
+            }
+
         });
         return ft;
     }

@@ -69,6 +69,11 @@ public class FlatgeobufFeatureProducerTest {
                 return NOPProjectionTransformer.INSTANCE;
             }
 
+            @Override
+            public String getWKT(int srid) {
+                throw new UnsupportedOperationException();
+            }
+
         });
 
         ft.setProperties(new ArrayList<>());

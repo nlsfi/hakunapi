@@ -1,5 +1,7 @@
 package fi.nls.hakunapi.core.property;
 
+import java.time.ZoneOffset;
+
 import fi.nls.hakunapi.core.FeatureCollectionWriter;
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.FeatureWriter;
@@ -129,8 +131,7 @@ public final class HakunaPropertyWriters {
                 if (vp.isNull(i)) {
                     writer.writeNullProperty(name);
                 } else {
-                    // writer.writeProperty(name, vp.getLocalDateTime(i).toInstant(ZoneOffset.UTC));
-                    writer.writeProperty(name, vp.getLocalDateTime(i));
+                    writer.writeProperty(name, vp.getLocalDateTime(i).toInstant(ZoneOffset.UTC));
                 }
             };
         case TIMESTAMPTZ:

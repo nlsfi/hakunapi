@@ -90,6 +90,11 @@ public class FlatgeobufSpatialFilterTest {
                 return NOPProjectionTransformer.INSTANCE;
             }
 
+            @Override
+            public String getWKT(int srid) {
+                throw new UnsupportedOperationException();
+            }
+
         });
         ft.setProperties(new ArrayList<>());
         ft.setStaticFilters(Collections.emptyList());
