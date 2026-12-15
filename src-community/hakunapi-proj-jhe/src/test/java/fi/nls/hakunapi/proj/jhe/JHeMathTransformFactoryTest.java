@@ -37,15 +37,17 @@ public class JHeMathTransformFactoryTest {
 
     private static final double DELTA_DEG = 1e-8;
 
-    // Every test runs both factories against the same references, each with its own
+    // Every test runs all three factories against the same references, each with its own
     // projected tolerance. Measured against PROJ over Finland and beyond: exact at most
     // 0.4 um and series at most 0.7 um, so the exact one keeps main's 1 mm bound and the
-    // series one gets 0.1 mm, which the 4-decimal references (rounded to 50 um) still resolve
+    // series one gets 0.1 mm, which the 4-decimal references (rounded to 50 um) still resolve.
+    // The vector factory is the series to within 17 nm (JHeVectorTest), so it gets the series bound.
     private record Subject(ProjectionTransformerFactory factory, double deltaM) {}
 
     private static final Subject[] SUBJECTS = {
             new Subject(new JHeProjectionTransformerFactory(), 1e-3),
             new Subject(new JHeSeriesProjectionTransformerFactory(), 1e-4),
+            new Subject(new JHeVectorProjectionTransformerFactory(), 1e-4),
     };
 
     @Test
@@ -192,10 +194,40 @@ public class JHeMathTransformFactoryTest {
         }
     }
 
+    // Over 16 points, so the vector factory takes its lanes, with a tail that is not a whole lane
+    @Test
+    public void testBlockAgreesWithReferenceInBothDirections() throws Exception {
+        int n = 33;
+        for (Subject s : SUBJECTS) {
+            double[] xy = new double[2 * n];
+            for (int i = 0; i < n; i++) {
+                xy[2 * i] = LON;
+                xy[2 * i + 1] = LAT;
+            }
+            s.factory().getTransformer(4258, 3878).transformInPlace(xy, 0, n);
+            for (int i = 0; i < n; i++) {
+                assertEquals("x at " + i, GK24_E, xy[2 * i], s.deltaM());
+                assertEquals("y at " + i, GK24_N, xy[2 * i + 1], s.deltaM());
+            }
+
+            s.factory().getTransformer(3878, 4258).transformInPlace(xy, 0, n);
+            for (int i = 0; i < n; i++) {
+                assertEquals("lon at " + i, LON, xy[2 * i], DELTA_DEG);
+                assertEquals("lat at " + i, LAT, xy[2 * i + 1], DELTA_DEG);
+            }
+        }
+    }
+
+    // The cache is static per factory class: a second instance hands out the same transformer
     @Test
     public void testTransformerIsCachedPerFactory() throws Exception {
         for (Subject s : SUBJECTS) {
-            assertSame(s.factory().getTransformer(3067, 4258), s.factory().getTransformer(3067, 4258));
+            ProjectionTransformer first = s.factory().getTransformer(3067, 4258);
+            assertSame(first, s.factory().getTransformer(3067, 4258));
+
+            ProjectionTransformerFactory other = (ProjectionTransformerFactory) s.factory().getClass()
+                    .getConstructor().newInstance();
+            assertSame(first, other.getTransformer(3067, 4258));
         }
     }
 

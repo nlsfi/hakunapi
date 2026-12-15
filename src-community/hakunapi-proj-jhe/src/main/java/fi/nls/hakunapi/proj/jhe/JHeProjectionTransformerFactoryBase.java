@@ -8,16 +8,18 @@ import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 import fi.nls.hakunapi.core.projection.ProjectionTransformerFactory;
 
 /**
- * What the factories share, apart from the algorithm they are built on. The cache is per
- * instance: each subclass has its own stages, so one static cache would mix algorithms.
+ * What the factories share, apart from the algorithm they are built on. Each subclass passes its
+ * own static cache: core may create several instances of a factory, and a transformer is only
+ * valid for the algorithm whose stages built it.
  */
 abstract class JHeProjectionTransformerFactoryBase implements ProjectionTransformerFactory {
 
     private final JHeMathTransformFactory math;
-    private final Map<Long, ProjectionTransformer> cache = new ConcurrentHashMap<>();
+    private final Map<Long, ProjectionTransformer> cache;
 
-    JHeProjectionTransformerFactoryBase(JHeStages stages) {
+    JHeProjectionTransformerFactoryBase(JHeStages stages, Map<Long, ProjectionTransformer> cache) {
         this.math = new JHeMathTransformFactory(stages);
+        this.cache = cache;
     }
 
     @Override

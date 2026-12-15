@@ -13,8 +13,9 @@ public class EUREFFINSeries {
     public static final double l0_TM36 = toRadians(33.0);
     public static final double E0_TM = 500000.0;
 
-    private static final double a = 6378137.0;
-    private static final double inv_a = 1.0 / 6378137.0;
+    // Package-private: EUREFFINVector evaluates the same series over lanes
+    static final double a = 6378137.0;
+    static final double inv_a = 1.0 / 6378137.0;
     private static final double f = 1.0 / 298.257222101;
 
     private static final double n = f / (2.0 - f);
@@ -22,17 +23,17 @@ public class EUREFFINSeries {
     private static final double n3 = n * n * n;
     private static final double n4 = n * n * n * n;
 
-    private static final double A1 = (a / (1.0 + n)) * (1.0 + (n2 / 4.0) + (n4 / 64.0));
+    static final double A1 = (a / (1.0 + n)) * (1.0 + (n2 / 4.0) + (n4 / 64.0));
 
-    private static final double h1 = (n / 2.0) - (2.0 * n2 / 3.0) + (37.0 * n3 / 96.0) - (n4 / 360.0);
-    private static final double h2 = (n2 / 48.0) + (n3 / 15.0) - (437.0 * n4 / 1440.0);
-    private static final double h3 = (17.0 * n3 / 480.0) - (37.0 * n4 / 840.0);
-    private static final double h4 = (4397.0 * n4 / 161280.0);
+    static final double h1 = (n / 2.0) - (2.0 * n2 / 3.0) + (37.0 * n3 / 96.0) - (n4 / 360.0);
+    static final double h2 = (n2 / 48.0) + (n3 / 15.0) - (437.0 * n4 / 1440.0);
+    static final double h3 = (17.0 * n3 / 480.0) - (37.0 * n4 / 840.0);
+    static final double h4 = (4397.0 * n4 / 161280.0);
 
-    private static final double h1_ = (n / 2.0) - (2.0 * n2 / 3.0) + (5.0 * n3 / 16.0) + (41.0 * n4 / 180.0);
-    private static final double h2_ = (13.0 * n2 / 48.0) - (3.0 * n3 / 5.0) + (557.0 * n4 / 1440.0);
-    private static final double h3_ = (61.0 * n3 / 240.0) - (103.0 * n4 / 140.0);
-    private static final double h4_ = (49561.0 * n4 / 161280.0);
+    static final double h1_ = (n / 2.0) - (2.0 * n2 / 3.0) + (5.0 * n3 / 16.0) + (41.0 * n4 / 180.0);
+    static final double h2_ = (13.0 * n2 / 48.0) - (3.0 * n3 / 5.0) + (557.0 * n4 / 1440.0);
+    static final double h3_ = (61.0 * n3 / 240.0) - (103.0 * n4 / 140.0);
+    static final double h4_ = (49561.0 * n4 / 161280.0);
 
     // Geodetic latitude to conformal latitude, chi = phi + sum(c_k * sin(2k * phi)),
     // and back, phi = chi + sum(d_k * sin(2k * chi)). Karney 2011, "Transverse
@@ -40,15 +41,15 @@ public class EUREFFINSeries {
     // 2.2 / 2.3 isometric latitude and its inverse, as a series rather than as
     // logarithms and an iteration. Worst case against those, globally: chi 0.6 nm,
     // phi 4 um -- the inverse direction is the weaker of the two.
-    private static final double c1 = -(2.0 * n) + (2.0 * n2 / 3.0) + (4.0 * n3 / 3.0) - (82.0 * n4 / 45.0);
-    private static final double c2 = (5.0 * n2 / 3.0) - (16.0 * n3 / 15.0) - (13.0 * n4 / 9.0);
-    private static final double c3 = -(26.0 * n3 / 15.0) + (34.0 * n4 / 21.0);
-    private static final double c4 = (1237.0 * n4 / 630.0);
+    static final double c1 = -(2.0 * n) + (2.0 * n2 / 3.0) + (4.0 * n3 / 3.0) - (82.0 * n4 / 45.0);
+    static final double c2 = (5.0 * n2 / 3.0) - (16.0 * n3 / 15.0) - (13.0 * n4 / 9.0);
+    static final double c3 = -(26.0 * n3 / 15.0) + (34.0 * n4 / 21.0);
+    static final double c4 = (1237.0 * n4 / 630.0);
 
-    private static final double d1 = (2.0 * n) - (2.0 * n2 / 3.0) - (2.0 * n3) + (116.0 * n4 / 45.0);
-    private static final double d2 = (7.0 * n2 / 3.0) - (8.0 * n3 / 5.0) - (227.0 * n4 / 45.0);
-    private static final double d3 = (56.0 * n3 / 15.0) - (136.0 * n4 / 35.0);
-    private static final double d4 = (4279.0 * n4 / 630.0);
+    static final double d1 = (2.0 * n) - (2.0 * n2 / 3.0) - (2.0 * n3) + (116.0 * n4 / 45.0);
+    static final double d2 = (7.0 * n2 / 3.0) - (8.0 * n3 / 5.0) - (227.0 * n4 / 45.0);
+    static final double d3 = (56.0 * n3 / 15.0) - (136.0 * n4 / 35.0);
+    static final double d4 = (4279.0 * n4 / 630.0);
 
     private static final double atanh(final double x) { return 0.5 * log((1.0 + x) / (1.0 - x)); }
 
