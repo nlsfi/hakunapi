@@ -1,6 +1,8 @@
 package fi.nls.hakunapi.tiles.servlet.jakarta;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -96,7 +98,7 @@ public class GetDatasetTilesetsImpl {
                 MediaType.APPLICATION_JSON, "TileJSON description of this tileset"));
 
         TileSet tileSet = new TileSet(service.getTitle(), "vector", tms.getCrs(),
-                TMS_URI_PREFIX + tileMatrixSetId, links, layers(tileMatrixSetId));
+                TMS_URI_PREFIX + tileMatrixSetId, links, layers(tms));
         return Response.ok(tileSet).build();
     }
 
@@ -114,7 +116,7 @@ public class GetDatasetTilesetsImpl {
         String base = service.getCurrentServerURL(headers::getHeaderString);
         String tilesetPath = base + "/tiles/" + tileMatrixSetId;
         return Response.ok(TileJSONBuilder.build(service.getTitle(), service.getDescription(),
-                tilesetPath, tms, publicLayers(tileMatrixSetId),
+                tilesetPath, tms, publicLayers(tms),
                 datasetCollections(tileMatrixSetId))).build();
     }
 
@@ -149,32 +151,35 @@ public class GetDatasetTilesetsImpl {
         return collections;
     }
 
-    private List<GeospatialData> layers(String tileMatrixSetId) {
-        Map<String, FeatureType> layers = publicLayers(tileMatrixSetId);
+    private List<GeospatialData> layers(TileMatrixSet tms) {
+        List<PublicLayer> layers = publicLayers(tms);
         List<GeospatialData> data = new ArrayList<>(layers.size());
-        for (Map.Entry<String, FeatureType> e : layers.entrySet()) {
-            FeatureType ft = e.getValue();
-            data.add(new GeospatialData(e.getKey(), ft == null ? null : ft.getTitle(), "vector"));
+        for (PublicLayer layer : layers) {
+            FeatureType ft = layer.featureType();
+            data.add(new GeospatialData(layer.name(), ft == null ? null : ft.getTitle(), "vector"));
         }
         return data;
     }
 
-    /** Public layer name to its representative feature type; the first collection of a name wins. */
-    private Map<String, FeatureType> publicLayers(String tileMatrixSetId) {
-        Map<String, List<String>> publicLayers = new LinkedHashMap<>();
+    /** The first collection of a name represents it; its tile matrices are those of every tile layer carrying the name. */
+    private List<PublicLayer> publicLayers(TileMatrixSet tms) {
+        Map<String, List<String>> collectionIds = new LinkedHashMap<>();
+        Map<String, Set<String>> tileMatrixIds = new HashMap<>();
         for (VectorTileLayer layer : tiles.getVectorLayers()) {
-            if (!layer.supportsTileMatrixSet(tileMatrixSetId)) {
+            if (!layer.supportsTileMatrixSet(tms.getId())) {
                 continue;
             }
-            for (Map.Entry<String, List<String>> e : layer.getPublicLayers(tileMatrixSetId).entrySet()) {
-                publicLayers.putIfAbsent(e.getKey(), e.getValue());
+            for (Map.Entry<String, List<String>> e : layer.getPublicLayers(tms.getId()).entrySet()) {
+                collectionIds.putIfAbsent(e.getKey(), e.getValue());
+                tileMatrixIds.computeIfAbsent(e.getKey(), __ -> new HashSet<>())
+                        .addAll(layer.getTileMatrixIds(tms, e.getKey()));
             }
         }
-        Map<String, FeatureType> layers = new LinkedHashMap<>();
-        for (Map.Entry<String, List<String>> e : publicLayers.entrySet()) {
-            List<String> collectionIds = e.getValue();
-            layers.put(e.getKey(), collectionIds.isEmpty() ? null
-                    : collection(collectionIds.get(0)));
+        List<PublicLayer> layers = new ArrayList<>(collectionIds.size());
+        for (Map.Entry<String, List<String>> e : collectionIds.entrySet()) {
+            List<String> ids = e.getValue();
+            FeatureType ft = ids.isEmpty() ? null : collection(ids.get(0));
+            layers.add(new PublicLayer(e.getKey(), ft, tileMatrixIds.get(e.getKey())));
         }
         return layers;
     }

@@ -17,6 +17,7 @@ import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.tiles.DefaultTileMatrixSetRegistry;
 import fi.nls.hakunapi.tiles.Tile;
+import fi.nls.hakunapi.tiles.TileMatrixSet;
 import fi.nls.hakunapi.tiles.VectorTileLayer;
 
 public class DatasetVectorTileSourceTest {
@@ -173,6 +174,18 @@ public class DatasetVectorTileSourceTest {
 
             assertEquals(Map.of("road_link", List.of("road_link_a", "road_link_b")),
                     layer.getPublicLayers(TMS));
+        }
+    }
+
+    @Test
+    public void tileMatrixIdsAreThoseOfTheEntriesOfPublicLayer() throws Exception {
+        try (DatasetVectorTileSource source = new DatasetVectorTileSource()) {
+            VectorTileLayer layer = parse(source, baseProps());
+            TileMatrixSet wmq = new DefaultTileMatrixSetRegistry().get(TMS).orElseThrow();
+
+            assertEquals(List.of("0", "1"), layer.getTileMatrixIds(wmq, "road_link"));
+            assertEquals(List.of("0"), layer.getTileMatrixIds(wmq, "place_name"));
+            assertEquals(List.of(), layer.getTileMatrixIds(wmq, "road_link_a"));
         }
     }
 

@@ -20,47 +20,34 @@ public final class TileJSONBuilder {
 
     private TileJSONBuilder() {}
 
+    /** The top level zoom range spans the public layers; without any, the whole tile matrix set. */
     public static TileJSON build(String name, String description, String tilesetPath,
-            TileMatrixSet tms, List<FeatureType> collections) {
-        List<String> layerIds = new ArrayList<>(collections.size());
-        for (int i = 0; i < collections.size(); i++) {
-            layerIds.add(collections.get(i).getName());
+            TileMatrixSet tms, List<PublicLayer> publicLayers, List<FeatureType> boundsCollections) {
+        int minzoom = Integer.MAX_VALUE;
+        int maxzoom = Integer.MIN_VALUE;
+        List<VectorLayerJSON> layers = new ArrayList<>(publicLayers.size());
+        for (int i = 0; i < publicLayers.size(); i++) {
+            PublicLayer layer = publicLayers.get(i);
+            int min = Integer.MAX_VALUE;
+            int max = Integer.MIN_VALUE;
+            for (String tileMatrixId : layer.tileMatrixIds()) {
+                int zoom = zoomOf(tileMatrixId);
+                min = Math.min(min, zoom);
+                max = Math.max(max, zoom);
+            }
+            if (min > max) {
+                min = max = 0;
+            }
+            minzoom = Math.min(minzoom, min);
+            maxzoom = Math.max(maxzoom, max);
+            FeatureType ft = layer.featureType();
+            layers.add(ft == null ? new VectorLayerJSON(layer.name(), null, min, max, Map.of())
+                    : new VectorLayerJSON(layer.name(), ft.getDescription(), min, max, fields(ft)));
         }
-        return build(name, description, tilesetPath, tms, layerIds, collections);
-    }
-
-    public static TileJSON build(String name, String description, String tilesetPath,
-            TileMatrixSet tms, List<String> layerIds, List<FeatureType> collections) {
-        List<VectorLayerJSON> layers = new ArrayList<>(layerIds.size());
-        for (int i = 0; i < layerIds.size(); i++) {
-            String layerId = layerIds.get(i);
-            FeatureType ft = named(collections, layerId);
-            layers.add(ft == null ? new VectorLayerJSON(layerId, null, Map.of())
-                    : new VectorLayerJSON(ft.getName(), ft.getDescription(), fields(ft)));
-        }
-        return tileJSON(name, description, tilesetPath, tms, layers, collections);
-    }
-
-    /** Each public layer name is described by its representative feature type, which may be null. */
-    public static TileJSON build(String name, String description, String tilesetPath,
-            TileMatrixSet tms, Map<String, FeatureType> layersByPublicName, List<FeatureType> boundsCollections) {
-        List<VectorLayerJSON> layers = new ArrayList<>(layersByPublicName.size());
-        for (Map.Entry<String, FeatureType> e : layersByPublicName.entrySet()) {
-            FeatureType ft = e.getValue();
-            layers.add(ft == null ? new VectorLayerJSON(e.getKey(), null, Map.of())
-                    : new VectorLayerJSON(e.getKey(), ft.getDescription(), fields(ft)));
-        }
-        return tileJSON(name, description, tilesetPath, tms, layers, boundsCollections);
-    }
-
-    private static TileJSON tileJSON(String name, String description, String tilesetPath,
-            TileMatrixSet tms, List<VectorLayerJSON> layers, List<FeatureType> boundsCollections) {
-        List<TileMatrix> matrices = tms.getTileMatrices();
-        int minzoom = 0;
-        int maxzoom = 0;
-        if (!matrices.isEmpty()) {
-            minzoom = zoomOf(matrices.get(0));
-            maxzoom = zoomOf(matrices.get(matrices.size() - 1));
+        if (layers.isEmpty()) {
+            List<TileMatrix> matrices = tms.getTileMatrices();
+            minzoom = matrices.isEmpty() ? 0 : zoomOf(matrices.get(0).getId());
+            maxzoom = matrices.isEmpty() ? 0 : zoomOf(matrices.get(matrices.size() - 1).getId());
         }
 
         List<String> tiles = List.of(tilesetPath + "/{z}/{y}/{x}");
@@ -68,19 +55,10 @@ public final class TileJSONBuilder {
                 bounds(boundsCollections), layers);
     }
 
-    private static FeatureType named(List<FeatureType> collections, String name) {
-        for (int i = 0; i < collections.size(); i++) {
-            FeatureType ft = collections.get(i);
-            if (name.equals(ft.getName())) {
-                return ft;
-            }
-        }
-        return null;
-    }
-
-    private static int zoomOf(TileMatrix matrix) {
+    // TileJSON {z} is the tile matrix id, so only a TMS with integer ids is usable from TileJSON at all
+    private static int zoomOf(String tileMatrixId) {
         try {
-            return Integer.parseInt(matrix.getId());
+            return Integer.parseInt(tileMatrixId);
         } catch (NumberFormatException ignore) {
             return 0;
         }

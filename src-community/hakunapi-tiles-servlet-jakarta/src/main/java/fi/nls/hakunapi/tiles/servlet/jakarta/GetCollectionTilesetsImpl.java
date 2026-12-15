@@ -150,8 +150,9 @@ public class GetCollectionTilesetsImpl implements DynamicPathOperation, DynamicR
         }
         String base = service.getCurrentServerURL(headers::getHeaderString);
         String tilesetPath = base + "/collections/" + collectionId + "/tiles/" + tileMatrixSetId;
+        PublicLayer publicLayer = new PublicLayer(ft.getName(), ft, layer.getTileMatrixIds(tms, ft.getName()));
         return Response.ok(TileJSONBuilder.build(layer.getTitle(), layer.getDescription(),
-                tilesetPath, tms, List.of(ft))).build();
+                tilesetPath, tms, List.of(publicLayer), List.of(ft))).build();
     }
 
     /** The collections are not published with hakuna.features=false but still back the tiles. */

@@ -148,6 +148,17 @@ public class DatasetVectorTileLayer extends VectorTileLayer {
     }
 
     @Override
+    public List<String> getTileMatrixIds(TileMatrixSet tms, String publicLayer) {
+        List<String> ids = new ArrayList<>();
+        for (TileDatasetEntry entry : dataset.entries()) {
+            if (entry.tileMatrixSetId().equals(tms.getId()) && entry.layerName().equals(publicLayer)) {
+                ids.addAll(entry.tileMatrixIds());
+            }
+        }
+        return ids;
+    }
+
+    @Override
     public boolean isCollectionTileset() {
         return false;
     }
