@@ -20,15 +20,13 @@ import jdk.incubator.vector.VectorSpecies;
  * EUREFFIN in the last bits, and a point whose final delta lands next to epsilon may take one
  * iteration more or less than in EUREFFIN (JHeSimdTest).
  *
- * Like EUREFFINSeriesSimd, the kernels work in place on interleaved (x, y) through
- * JHeSimd.STRIDE2 and take a whole number of lanes.
- *
- * Each projection runs as three passes over the block, following the steps of JHS-197 - plane,
- * conformal sphere, isometric latitude, geodetic - with the intermediate coordinates parked in xy
- * between passes. In fewer passes a loop body outgrows C2's inlining node budget
- * (NodeCountInliningCutoff), the helpers below stop being inlined, and every vector passed to
- * one is boxed: in one pass with 16 calls per series, measured 4x slower and 528-600 bytes
- * allocated per point.
+ * Each projection is three passes over the block (see JHeSimd.split), following the steps of
+ * JHS-197 - plane, conformal sphere, isometric latitude, geodetic - with the intermediate
+ * coordinates parked in xy between them. Each pass works in place on interleaved (x, y) and
+ * takes a whole number of lanes. As one loop with 16 calls per series, this measured 4x slower
+ * and allocated 528-600 bytes per point. It still does not reach zero: the last call of the
+ * series passes and the iteration loop, whose vectors cross the loop back-edge, box a few
+ * vectors per lane iteration.
  */
 public class EUREFFINSimd {
 
@@ -36,36 +34,15 @@ public class EUREFFINSimd {
         // Block init
     }
 
-    /**
-     * n points of (E, N) from xy to geodetic, in place, each coordinate multiplied by outScale:
-     * 1 for radians, JHeSimd.RAD_TO_DEG for degrees.
-     */
-    public static void planeToGeo(double[] xy, int off, int n, double k0, double l0, double E0, double outScale) {
-        planeToSphere(xy, off, n, k0, E0);
-        sphereToIsometric(xy, off, n);
-        isometricToGeo(xy, off, n, l0, outScale);
-    }
-
-    /**
-     * n points of geodetic coordinates in xy to (E, N), in place, each coordinate multiplied by
-     * inScale on the way in: 1 for radians, JHeSimd.DEG_TO_RAD for degrees.
-     */
-    public static void geoToPlane(double[] xy, int off, int n, double k0, double l0, double E0, double inScale) {
-        geoToIsometric(xy, off, n, l0, inScale);
-        isometricToSphere(xy, off, n);
-        sphereToPlane(xy, off, n, k0, E0);
-    }
-
     // (E, N) to the coordinates on the conformal sphere, written as (nn_, ks_)
-    private static void planeToSphere(double[] xy, int off, int n, double k0, double E0) {
+    static void planeToSphere(double[] xy, int off, int n, double k0, double E0) {
         VectorSpecies<Double> species = JHeSimd.SPECIES;
-        int[] stride = JHeSimd.STRIDE2;
         double A1k0 = EUREFFIN.A1 * k0;
 
         for (int i = 0; i < n; i += species.length()) {
             int o = off + 2 * i;
-            DoubleVector ks = DoubleVector.fromArray(species, xy, o + 1, stride, 0).div(A1k0);
-            DoubleVector nn = DoubleVector.fromArray(species, xy, o, stride, 0).sub(E0).div(A1k0);
+            DoubleVector ks = JHeSimd.y(xy, o).div(A1k0);
+            DoubleVector nn = JHeSimd.x(xy, o).sub(E0).div(A1k0);
 
             DoubleVector s2 = ks.mul(2.0).lanewise(VectorOperators.SIN);
             DoubleVector c2 = ks.mul(2.0).lanewise(VectorOperators.COS);
@@ -85,47 +62,44 @@ public class EUREFFINSimd {
             DoubleVector sh8 = sh4.mul(ch4).mul(2.0);
             DoubleVector ch8 = sh4.mul(sh4).mul(2.0).add(1.0);
 
-            nn.sub(c2.mul(EUREFFIN.h1).mul(sh2))
+            DoubleVector nn_ = nn.sub(c2.mul(EUREFFIN.h1).mul(sh2))
                     .sub(c4.mul(EUREFFIN.h2).mul(sh4))
                     .sub(c6.mul(EUREFFIN.h3).mul(sh6))
-                    .sub(c8.mul(EUREFFIN.h4).mul(sh8))
-                    .intoArray(xy, o, stride, 0);
-            ks.sub(s2.mul(EUREFFIN.h1).mul(ch2))
+                    .sub(c8.mul(EUREFFIN.h4).mul(sh8));
+            DoubleVector ks_ = ks.sub(s2.mul(EUREFFIN.h1).mul(ch2))
                     .sub(s4.mul(EUREFFIN.h2).mul(ch4))
                     .sub(s6.mul(EUREFFIN.h3).mul(ch6))
-                    .sub(s8.mul(EUREFFIN.h4).mul(ch8))
-                    .intoArray(xy, o + 1, stride, 0);
+                    .sub(s8.mul(EUREFFIN.h4).mul(ch8));
+            JHeSimd.store(nn_, ks_, xy, o);
         }
     }
 
     // (nn_, ks_) on the conformal sphere to the longitude from l0 and the isometric latitude, (l, Q)
-    private static void sphereToIsometric(double[] xy, int off, int n) {
+    static void sphereToIsometric(double[] xy, int off, int n) {
         VectorSpecies<Double> species = JHeSimd.SPECIES;
-        int[] stride = JHeSimd.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
             int o = off + 2 * i;
-            DoubleVector nn_ = DoubleVector.fromArray(species, xy, o, stride, 0);
-            DoubleVector ks_ = DoubleVector.fromArray(species, xy, o + 1, stride, 0);
+            DoubleVector nn_ = JHeSimd.x(xy, o);
+            DoubleVector ks_ = JHeSimd.y(xy, o);
 
             DoubleVector B = sech(nn_).mul(ks_.lanewise(VectorOperators.SIN))
                     .lanewise(VectorOperators.ASIN);
-            nn_.lanewise(VectorOperators.TANH).div(B.lanewise(VectorOperators.COS))
-                    .lanewise(VectorOperators.ASIN)
-                    .intoArray(xy, o, stride, 0);
-            asinh(B.lanewise(VectorOperators.TAN)).intoArray(xy, o + 1, stride, 0);
+            DoubleVector l = nn_.lanewise(VectorOperators.TANH).div(B.lanewise(VectorOperators.COS))
+                    .lanewise(VectorOperators.ASIN);
+            DoubleVector Q = asinh(B.lanewise(VectorOperators.TAN));
+            JHeSimd.store(l, Q, xy, o);
         }
     }
 
     // (l, Q) to geodetic, through the iterative inverse of the isometric latitude
-    private static void isometricToGeo(double[] xy, int off, int n, double l0, double outScale) {
+    static void isometricToGeo(double[] xy, int off, int n, double l0, double outScale) {
         VectorSpecies<Double> species = JHeSimd.SPECIES;
-        int[] stride = JHeSimd.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
             int o = off + 2 * i;
-            DoubleVector l = DoubleVector.fromArray(species, xy, o, stride, 0);
-            DoubleVector Q = DoubleVector.fromArray(species, xy, o + 1, stride, 0);
+            DoubleVector l = JHeSimd.x(xy, o);
+            DoubleVector Q = JHeSimd.y(xy, o);
 
             DoubleVector Q1 = Q.add(atanh(Q.lanewise(VectorOperators.TANH).mul(EUREFFIN.e)).mul(EUREFFIN.e));
 
@@ -139,60 +113,57 @@ public class EUREFFINSimd {
                 active = active.and(delta.lanewise(VectorOperators.ABS).compare(VectorOperators.GT, EUREFFIN.epsilon));
             } while (active.anyTrue());
 
-            l.add(l0).mul(outScale).intoArray(xy, o, stride, 0);
-            Q1.lanewise(VectorOperators.SINH).lanewise(VectorOperators.ATAN)
-                    .mul(outScale)
-                    .intoArray(xy, o + 1, stride, 0);
+            DoubleVector lon = l.add(l0).mul(outScale);
+            DoubleVector lat = Q1.lanewise(VectorOperators.SINH).lanewise(VectorOperators.ATAN)
+                    .mul(outScale);
+            JHeSimd.store(lon, lat, xy, o);
         }
     }
 
     // Geodetic to the longitude from l0 and the isometric latitude, (l, Q)
-    private static void geoToIsometric(double[] xy, int off, int n, double l0, double inScale) {
+    static void geoToIsometric(double[] xy, int off, int n, double l0, double inScale) {
         VectorSpecies<Double> species = JHeSimd.SPECIES;
-        int[] stride = JHeSimd.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
             int o = off + 2 * i;
-            DoubleVector lonRad = DoubleVector.fromArray(species, xy, o, stride, 0).mul(inScale);
-            DoubleVector latRad = DoubleVector.fromArray(species, xy, o + 1, stride, 0).mul(inScale);
+            DoubleVector lonRad = JHeSimd.x(xy, o).mul(inScale);
+            DoubleVector latRad = JHeSimd.y(xy, o).mul(inScale);
 
             DoubleVector Q1 = asinh(latRad.lanewise(VectorOperators.TAN));
             DoubleVector Q2 = atanh(latRad.lanewise(VectorOperators.SIN).mul(EUREFFIN.e));
 
-            lonRad.sub(l0).intoArray(xy, o, stride, 0);
-            Q1.sub(Q2.mul(EUREFFIN.e)).intoArray(xy, o + 1, stride, 0);
+            DoubleVector l = lonRad.sub(l0);
+            DoubleVector Q = Q1.sub(Q2.mul(EUREFFIN.e));
+            JHeSimd.store(l, Q, xy, o);
         }
     }
 
     // (l, Q) to the coordinates on the conformal sphere, written as (n_, ks_)
-    private static void isometricToSphere(double[] xy, int off, int n) {
+    static void isometricToSphere(double[] xy, int off, int n) {
         VectorSpecies<Double> species = JHeSimd.SPECIES;
-        int[] stride = JHeSimd.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
             int o = off + 2 * i;
-            DoubleVector l = DoubleVector.fromArray(species, xy, o, stride, 0);
-            DoubleVector Q = DoubleVector.fromArray(species, xy, o + 1, stride, 0);
+            DoubleVector l = JHeSimd.x(xy, o);
+            DoubleVector Q = JHeSimd.y(xy, o);
 
             DoubleVector B = Q.lanewise(VectorOperators.SINH).lanewise(VectorOperators.ATAN);
             DoubleVector n_ = atanh(B.lanewise(VectorOperators.COS).mul(l.lanewise(VectorOperators.SIN)));
 
-            n_.intoArray(xy, o, stride, 0);
-            B.lanewise(VectorOperators.SIN).div(sech(n_))
-                    .lanewise(VectorOperators.ASIN)
-                    .intoArray(xy, o + 1, stride, 0);
+            DoubleVector ks_ = B.lanewise(VectorOperators.SIN).div(sech(n_))
+                    .lanewise(VectorOperators.ASIN);
+            JHeSimd.store(n_, ks_, xy, o);
         }
     }
 
     // (n_, ks_) on the conformal sphere to (E, N)
-    private static void sphereToPlane(double[] xy, int off, int n, double k0, double E0) {
+    static void sphereToPlane(double[] xy, int off, int n, double k0, double E0) {
         VectorSpecies<Double> species = JHeSimd.SPECIES;
-        int[] stride = JHeSimd.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
             int o = off + 2 * i;
-            DoubleVector n_ = DoubleVector.fromArray(species, xy, o, stride, 0);
-            DoubleVector ks_ = DoubleVector.fromArray(species, xy, o + 1, stride, 0);
+            DoubleVector n_ = JHeSimd.x(xy, o);
+            DoubleVector ks_ = JHeSimd.y(xy, o);
 
             DoubleVector s2 = ks_.mul(2.0).lanewise(VectorOperators.SIN);
             DoubleVector c2 = ks_.mul(2.0).lanewise(VectorOperators.COS);
@@ -224,8 +195,9 @@ public class EUREFFINSimd {
                     .add(c8.mul(EUREFFIN.h4_).mul(sh8));
 
             // A1 * ks * k0 rather than ks * (A1 * k0), which would round differently
-            ks.mul(EUREFFIN.A1).mul(k0).intoArray(xy, o + 1, stride, 0);
-            nn.mul(EUREFFIN.A1).mul(k0).add(E0).intoArray(xy, o, stride, 0);
+            DoubleVector N = ks.mul(EUREFFIN.A1).mul(k0);
+            DoubleVector E = nn.mul(EUREFFIN.A1).mul(k0).add(E0);
+            JHeSimd.store(E, N, xy, o);
         }
     }
 
@@ -235,19 +207,18 @@ public class EUREFFINSimd {
      */
     public static void geoToWebMerc(double[] xy, int off, int n, double inScale) {
         VectorSpecies<Double> species = JHeSimd.SPECIES;
-        int[] stride = JHeSimd.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
             int o = off + 2 * i;
-            DoubleVector lonRad = DoubleVector.fromArray(species, xy, o, stride, 0).mul(inScale);
-            DoubleVector latRad = DoubleVector.fromArray(species, xy, o + 1, stride, 0).mul(inScale);
+            DoubleVector lonRad = JHeSimd.x(xy, o).mul(inScale);
+            DoubleVector latRad = JHeSimd.y(xy, o).mul(inScale);
 
-            lonRad.mul(EUREFFIN.a).intoArray(xy, o, stride, 0);
-            latRad.mul(0.5).add(Math.PI / 4.0)
+            DoubleVector x = lonRad.mul(EUREFFIN.a);
+            DoubleVector y = latRad.mul(0.5).add(Math.PI / 4.0)
                     .lanewise(VectorOperators.TAN)
                     .lanewise(VectorOperators.LOG)
-                    .mul(EUREFFIN.a)
-                    .intoArray(xy, o + 1, stride, 0);
+                    .mul(EUREFFIN.a);
+            JHeSimd.store(x, y, xy, o);
         }
     }
 
@@ -257,20 +228,19 @@ public class EUREFFINSimd {
      */
     public static void webMercToGeo(double[] xy, int off, int n, double outScale) {
         VectorSpecies<Double> species = JHeSimd.SPECIES;
-        int[] stride = JHeSimd.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
             int o = off + 2 * i;
-            DoubleVector x = DoubleVector.fromArray(species, xy, o, stride, 0);
-            DoubleVector y = DoubleVector.fromArray(species, xy, o + 1, stride, 0);
+            DoubleVector x = JHeSimd.x(xy, o);
+            DoubleVector y = JHeSimd.y(xy, o);
 
-            x.mul(EUREFFIN.inv_a).mul(outScale).intoArray(xy, o, stride, 0);
-            y.mul(EUREFFIN.inv_a)
+            DoubleVector lon = x.mul(EUREFFIN.inv_a).mul(outScale);
+            DoubleVector lat = y.mul(EUREFFIN.inv_a)
                     .lanewise(VectorOperators.EXP)
                     .lanewise(VectorOperators.ATAN)
                     .mul(2.0).sub(Math.PI / 2.0)
-                    .mul(outScale)
-                    .intoArray(xy, o + 1, stride, 0);
+                    .mul(outScale);
+            JHeSimd.store(lon, lat, xy, o);
         }
     }
 

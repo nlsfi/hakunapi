@@ -18,29 +18,33 @@ final class JHeSeriesSimdAlgorithm implements JHeAlgorithm {
     @Override
     public JHeStage planeToGeo(double k0, double l0, double E0, boolean isDegrees) {
         double outScale = isDegrees ? JHeSimd.RAD_TO_DEG : 1.0;
-        return JHeSimd.split((xy, off, n) -> EUREFFINSeriesSimd.planeToGeo(xy, off, n, k0, l0, E0, outScale),
-                JHeSeriesAlgorithm.INSTANCE.planeToGeo(k0, l0, E0, isDegrees));
+        return JHeSimd.split(JHeSeriesAlgorithm.INSTANCE.planeToGeo(k0, l0, E0, isDegrees),
+                (xy, off, n) -> EUREFFINSeriesSimd.planeToSphere(xy, off, n, k0, E0),
+                (xy, off, n) -> EUREFFINSeriesSimd.sphereToConformal(xy, off, n, l0, outScale),
+                (xy, off, n) -> EUREFFINSeriesSimd.conformalToGeo(xy, off, n, outScale));
     }
 
     @Override
     public JHeStage geoToPlane(double k0, double l0, double E0, boolean isDegrees) {
         double inScale = isDegrees ? JHeSimd.DEG_TO_RAD : 1.0;
-        return JHeSimd.split((xy, off, n) -> EUREFFINSeriesSimd.geoToPlane(xy, off, n, k0, l0, E0, inScale),
-                JHeSeriesAlgorithm.INSTANCE.geoToPlane(k0, l0, E0, isDegrees));
+        return JHeSimd.split(JHeSeriesAlgorithm.INSTANCE.geoToPlane(k0, l0, E0, isDegrees),
+                (xy, off, n) -> EUREFFINSeriesSimd.geoToConformal(xy, off, n, l0, inScale),
+                (xy, off, n) -> EUREFFINSeriesSimd.conformalToSphere(xy, off, n),
+                (xy, off, n) -> EUREFFINSeriesSimd.sphereToPlane(xy, off, n, k0, E0));
     }
 
     @Override
     public JHeStage webMercToGeo(boolean isDegrees) {
         double outScale = isDegrees ? JHeSimd.RAD_TO_DEG : 1.0;
-        return JHeSimd.split((xy, off, n) -> EUREFFINSimd.webMercToGeo(xy, off, n, outScale),
-                JHeSeriesAlgorithm.INSTANCE.webMercToGeo(isDegrees));
+        return JHeSimd.split(JHeSeriesAlgorithm.INSTANCE.webMercToGeo(isDegrees),
+                (xy, off, n) -> EUREFFINSimd.webMercToGeo(xy, off, n, outScale));
     }
 
     @Override
     public JHeStage geoToWebMerc(boolean isDegrees) {
         double inScale = isDegrees ? JHeSimd.DEG_TO_RAD : 1.0;
-        return JHeSimd.split((xy, off, n) -> EUREFFINSimd.geoToWebMerc(xy, off, n, inScale),
-                JHeSeriesAlgorithm.INSTANCE.geoToWebMerc(isDegrees));
+        return JHeSimd.split(JHeSeriesAlgorithm.INSTANCE.geoToWebMerc(isDegrees),
+                (xy, off, n) -> EUREFFINSimd.geoToWebMerc(xy, off, n, inScale));
     }
 
 }
