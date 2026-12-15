@@ -17,23 +17,23 @@ import jdk.incubator.vector.VectorSpecies;
  * The formulae are EUREFFINSeries', term for term, including the Clenshaw recurrences: those
  * are straight-line arithmetic with no branches and no data-dependent trip count, which is what
  * makes them expressible over lanes at all. EUREFFINSeries stays the scalar reference this is
- * checked against (JHeVectorTest).
+ * checked against (JHeSeriesSimdTest).
  *
  * SVML is accurate to a few ulp where Math is accurate to half of one, so results may differ
  * from EUREFFINSeries in the last bits. On the ground that is nanometres at most.
  *
- * The kernels work in place on the caller's interleaved (x, y) array through JHeVector.STRIDE2,
+ * The kernels work in place on the caller's interleaved (x, y) array through JHeSimd.STRIDE2,
  * so a block needs no staging arrays. Each takes a whole number of lanes: the caller runs the
  * remainder through EUREFFINSeries, which keeps the kernels free of masks.
  */
-public class EUREFFINVector {
+public class EUREFFINSeriesSimd {
 
     // Math.toDegrees and Math.toRadians as plain multiplications, so the lanes need
     // no call at all. Same constants those methods use.
     static final double RAD_TO_DEG = 180.0 / Math.PI;
     static final double DEG_TO_RAD = Math.PI / 180.0;
 
-    private EUREFFINVector() {
+    private EUREFFINSeriesSimd() {
         // Block init
     }
 
@@ -42,8 +42,8 @@ public class EUREFFINVector {
      * 1 for radians, RAD_TO_DEG for degrees. Multiplying by 1 is exact.
      */
     public static void planeToGeo(double[] xy, int off, int n, double k0, double l0, double E0, double outScale) {
-        VectorSpecies<Double> species = JHeVector.SPECIES;
-        int[] stride = JHeVector.STRIDE2;
+        VectorSpecies<Double> species = JHeSimd.SPECIES;
+        int[] stride = JHeSimd.STRIDE2;
         double invA1k0 = 1.0 / (EUREFFINSeries.A1 * k0);
         DoubleVector[] sum = new DoubleVector[2];
 
@@ -84,8 +84,8 @@ public class EUREFFINVector {
      * inScale on the way in: 1 for radians, DEG_TO_RAD for degrees.
      */
     public static void geoToPlane(double[] xy, int off, int n, double k0, double l0, double E0, double inScale) {
-        VectorSpecies<Double> species = JHeVector.SPECIES;
-        int[] stride = JHeVector.STRIDE2;
+        VectorSpecies<Double> species = JHeSimd.SPECIES;
+        int[] stride = JHeSimd.STRIDE2;
         double A1k0 = EUREFFINSeries.A1 * k0;
         DoubleVector[] sum = new DoubleVector[2];
 
@@ -122,8 +122,8 @@ public class EUREFFINVector {
      * inScale (1 for radians, DEG_TO_RAD for degrees).
      */
     public static void geoToWebMerc(double[] xy, int off, int n, double inScale) {
-        VectorSpecies<Double> species = JHeVector.SPECIES;
-        int[] stride = JHeVector.STRIDE2;
+        VectorSpecies<Double> species = JHeSimd.SPECIES;
+        int[] stride = JHeSimd.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
             int o = off + 2 * i;
@@ -144,8 +144,8 @@ public class EUREFFINVector {
      * 1 for radians, RAD_TO_DEG for degrees.
      */
     public static void webMercToGeo(double[] xy, int off, int n, double outScale) {
-        VectorSpecies<Double> species = JHeVector.SPECIES;
-        int[] stride = JHeVector.STRIDE2;
+        VectorSpecies<Double> species = JHeSimd.SPECIES;
+        int[] stride = JHeSimd.STRIDE2;
 
         for (int i = 0; i < n; i += species.length()) {
             int o = off + 2 * i;

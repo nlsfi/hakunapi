@@ -8,7 +8,7 @@ import jdk.incubator.vector.VectorSpecies;
  * which they are not worth entering, and the lane index map that lets a vector read
  * and write the caller's (x, y, x, y, ...) layout in place.
  */
-public class JHeVector {
+public class JHeSimd {
 
     public static final VectorSpecies<Double> SPECIES = DoubleVector.SPECIES_PREFERRED;
 
@@ -34,7 +34,7 @@ public class JHeVector {
         }
     }
 
-    private JHeVector() {
+    private JHeSimd() {
         // Block init
     }
 

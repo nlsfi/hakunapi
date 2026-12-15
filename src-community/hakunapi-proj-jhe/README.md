@@ -52,7 +52,7 @@ in how the projection formulae are evaluated, and are selected by class name:
 | --- | --- | --- |
 | `JHeProjectionTransformerFactory` (default) | JHS-197 formulae, term by term, iterative inverse | none |
 | `JHeSeriesProjectionTransformerFactory` | direct inverse series with Clenshaw summation | none |
-| `JHeVectorProjectionTransformerFactory` | the series over `DoubleVector` lanes, for blocks of 16 points or more | `--add-modules jdk.incubator.vector` |
+| `JHeSeriesSimdProjectionTransformerFactory` | the series over `DoubleVector` lanes, for blocks of 16 points or more | `--add-modules jdk.incubator.vector` |
 
 ```
 proj=fi.nls.hakunapi.proj.jhe.JHeSeriesProjectionTransformerFactory

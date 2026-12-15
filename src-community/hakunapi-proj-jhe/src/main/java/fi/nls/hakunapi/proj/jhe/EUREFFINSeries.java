@@ -13,7 +13,7 @@ public class EUREFFINSeries {
     public static final double l0_TM36 = toRadians(33.0);
     public static final double E0_TM = 500000.0;
 
-    // Package-private: EUREFFINVector evaluates the same series over lanes
+    // Package-private: EUREFFINSeriesSimd evaluates the same series over lanes
     static final double a = 6378137.0;
     static final double inv_a = 1.0 / 6378137.0;
     private static final double f = 1.0 / 298.257222101;

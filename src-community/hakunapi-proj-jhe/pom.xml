@@ -24,7 +24,7 @@
         <plugins>
             <!--
                 jdk.incubator.vector is needed to compile this module, and at run time only by
-                JHeVectorProjectionTransformerFactory (see README.md). The default execution runs
+                JHeSeriesSimdProjectionTransformerFactory (see README.md). The default execution runs
                 everything with the flag; the second one runs JHeIsolationTest without it, which
                 proves the other two factories never load a class from the incubator module.
             -->

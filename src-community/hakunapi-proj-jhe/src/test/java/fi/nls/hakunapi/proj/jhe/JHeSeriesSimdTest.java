@@ -14,7 +14,7 @@ import fi.nls.hakunapi.core.projection.ProjectionTransformerFactory;
 /**
  * The vector factory against the series factory.
  *
- * A stage runs the lanes over the whole lanes of a block of JHeVector.MIN_POINTS points or more, and the
+ * A stage runs the lanes over the whole lanes of a block of JHeSimd.MIN_POINTS points or more, and the
  * series code over everything else: shorter blocks, and the remainder beyond the last whole lane. So the
  * same coordinates take different code depending on how many of them are handed over at once. That is
  * invisible to callers at the module's accuracy and must stay so: these tests transform identical input both
@@ -23,7 +23,7 @@ import fi.nls.hakunapi.core.projection.ProjectionTransformerFactory;
  * They do not check the transforms against JHS-197 - JHeMathTransformFactoryTest does that, for all three
  * factories.
  */
-public class JHeVectorTest {
+public class JHeSeriesSimdTest {
 
     // SVML is accurate to a few ulp where Math is accurate to half of one, so the two paths are not
     // expected to agree bit for bit. Measured on a laptop over 1024-point blocks of every supported pair
@@ -38,13 +38,13 @@ public class JHeVectorTest {
             3873, 3874, 3875, 3876, 3877, 3878, 3879, 3880, 3881, 3882, 3883, 3884, 3885
     };
 
-    private static final ProjectionTransformerFactory VECTOR = new JHeVectorProjectionTransformerFactory();
+    private static final ProjectionTransformerFactory VECTOR = new JHeSeriesSimdProjectionTransformerFactory();
     private static final ProjectionTransformerFactory SERIES = new JHeSeriesProjectionTransformerFactory();
 
     @Test
     public void testVectorAgreesWithSeriesAcrossEverySupportedPair() throws Exception {
         Random random = new Random(42);
-        int n = 4 * JHeVector.MIN_POINTS;
+        int n = 4 * JHeSimd.MIN_POINTS;
 
         double worst = 0.0;
         String worstPair = null;
@@ -92,9 +92,9 @@ public class JHeVectorTest {
     @Test
     public void testBlockShapeAndOffsetDoNotChangeResult() throws Exception {
         Random random = new Random(7);
-        int n = 3 * JHeVector.MIN_POINTS + JHeVector.LANES + 1;
+        int n = 3 * JHeSimd.MIN_POINTS + JHeSimd.LANES + 1;
         int pad = 3;
-        int[] blocks = { 1, 2, JHeVector.MIN_POINTS - 1, JHeVector.MIN_POINTS, JHeVector.MIN_POINTS + 1, n };
+        int[] blocks = { 1, 2, JHeSimd.MIN_POINTS - 1, JHeSimd.MIN_POINTS, JHeSimd.MIN_POINTS + 1, n };
 
         ProjectionTransformer vector = VECTOR.getTransformer(3067, 4326);
         double[] input = randomPoints(random, 3067, n);
