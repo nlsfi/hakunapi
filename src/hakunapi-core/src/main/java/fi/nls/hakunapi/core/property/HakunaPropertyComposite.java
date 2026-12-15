@@ -3,6 +3,7 @@ package fi.nls.hakunapi.core.property;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 
 import fi.nls.hakunapi.core.ObjectArrayValueContainer;
@@ -25,7 +26,7 @@ public class HakunaPropertyComposite extends HakunaPropertyBase {
     private final ValueTransformer transformer;
 
     public HakunaPropertyComposite(String name, List<HakunaProperty> parts, ValueTransformer transformer, boolean unique, HakunaPropertyWriter propWriter) {
-        super(name, parts.get(0).getTable(), transformer.getPublicType(), parts.stream().anyMatch(HakunaProperty::nullable), unique, propWriter);
+        super(name, parts.get(0).getTable(), transformer.getPublicType(), parts.stream().anyMatch(HakunaProperty::nullable), unique, Objects.requireNonNull(propWriter));
         this.parts = parts;
         this.transformer = transformer;
     }

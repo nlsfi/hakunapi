@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.function.BiConsumer;
 
+import fi.nls.hakunapi.core.FeatureWriter;
 import fi.nls.hakunapi.core.QueryContext;
 import fi.nls.hakunapi.core.ValueContainer;
 import fi.nls.hakunapi.core.ValueProvider;
@@ -18,6 +19,10 @@ import io.swagger.v3.oas.models.media.Schema;
  * Timestamp without time zone
  */
 public class HakunaPropertyTimestamp extends HakunaPropertyDynamic {
+
+    public HakunaPropertyTimestamp(String name, String table, String column, boolean nullable, boolean unique) {
+        this(name, table, column, nullable, unique, null);
+    }
 
     public HakunaPropertyTimestamp(String name, String table, String column, boolean nullable, boolean unique, HakunaPropertyWriter propWriter) {
         super(name, table, column, HakunaPropertyType.TIMESTAMP, nullable, unique, propWriter);
@@ -45,6 +50,17 @@ public class HakunaPropertyTimestamp extends HakunaPropertyDynamic {
         return (vp, vc) -> {
             vc.setObject(iValueContainer, vp.getLocalDateTime(iValueProvider));
         };
+    }
+
+    @Override
+    public void write(ValueProvider vp, int i, FeatureWriter writer) throws Exception {
+        if (propWriter != null) {
+            propWriter.write(vp, i, writer);
+        } else if (vp.isNull(i)) {
+            writer.writeNullProperty(name);
+        } else {
+            writer.writeProperty(name, vp.getLocalDateTime(i).toInstant(ZoneOffset.UTC));
+        }
     }
 
 }

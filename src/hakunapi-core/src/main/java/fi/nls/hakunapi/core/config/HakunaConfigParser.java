@@ -528,7 +528,8 @@ public class HakunaConfigParser {
     public HakunaProperty getDynamicProperty(String name, String table, String column, List<HakunaPropertyType> typeChain, boolean nullable, boolean unique, boolean hidden) {
         if (typeChain.size() == 1) {
             HakunaPropertyType type = typeChain.get(0);
-            HakunaPropertyWriter writer = hidden ? HakunaPropertyWriters.HIDDEN : HakunaPropertyWriters.getSimplePropertyWriter(name, type, nullable);
+            // null: the property writes its value itself
+            HakunaPropertyWriter writer = hidden ? HakunaPropertyWriters.HIDDEN : null;
             switch (type) {
             case BOOLEAN:
                 return new HakunaPropertyBoolean(name, table, column, nullable, unique, writer);
@@ -901,12 +902,7 @@ public class HakunaConfigParser {
                             "Schema geometry type %s is incompatible with stored type %s for collection %s",
                             schemaGeomType, oldGeom.getGeometryType(), collectionId));
                 }
-                HakunaPropertyGeometry newGeom = new HakunaPropertyGeometry(
-                        oldGeom.getName(), oldGeom.getTable(), oldGeom.getColumn(),
-                        oldGeom.nullable(), schemaGeomType, oldGeom.getSrid(),
-                        oldGeom.getStorageSRID(), oldGeom.getDimension(),
-                        oldGeom.getPropertyWriter());
-                sft.setGeom(newGeom);
+                sft.setGeom(oldGeom.withGeometryType(schemaGeomType));
             }
         }
 

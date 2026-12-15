@@ -595,8 +595,10 @@ public class PostGISSimpleSource implements SimpleSource {
                             "For table %s column %s storage srid is %d which is missing from configured srid list!", table, column, srid));
                 }
                 HakunaGeometryType geometryType = HakunaGeometryType.valueOf(type.toUpperCase());
-                HakunaPropertyWriter propWriter = hidden ? HakunaPropertyWriters.HIDDEN : HakunaPropertyWriters.getGeometryPropertyWriter(name, isDefault);
-                return new HakunaPropertyGeometry(name, table, column, nullable, geometryType, srids, srid, dim, propWriter);
+                if (hidden) {
+                    return new HakunaPropertyGeometry(name, table, column, nullable, geometryType, srids, srid, dim, HakunaPropertyWriters.HIDDEN);
+                }
+                return new HakunaPropertyGeometry(name, table, column, nullable, geometryType, srids, srid, dim, isDefault);
             }
         }
     }

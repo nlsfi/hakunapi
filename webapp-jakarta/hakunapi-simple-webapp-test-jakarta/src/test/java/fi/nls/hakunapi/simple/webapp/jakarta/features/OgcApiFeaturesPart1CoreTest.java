@@ -281,8 +281,13 @@ public class OgcApiFeaturesPart1CoreTest extends JerseyTest {
 				//
 				.assertThat("$.features[1].properties.my_double", nullValue()).and()
 				//
-				.assertThat("$.features[1].properties.my_boolean", nullValue());
+				.assertThat("$.features[1].properties.my_boolean", nullValue()).and()
+				//
+				.assertThat("$.features[0].properties.my_required", equalTo(7)).and()
+				//
+				.assertThat("$.features[1].properties.my_required", equalTo(8));
 
+		assertFalse(response.contains("my_hidden"));
 	}
 
 	@Test
@@ -302,7 +307,11 @@ public class OgcApiFeaturesPart1CoreTest extends JerseyTest {
 				//
 				.assertThat("$.properties.my_double", equalTo(1.5)).and()
 				//
-				.assertThat("$.properties.my_boolean", equalTo(true));
+				.assertThat("$.properties.my_boolean", equalTo(true)).and()
+				//
+				.assertThat("$.properties.my_required", equalTo(7));
+
+		assertFalse(response.contains("my_hidden"));
 
 	}
 

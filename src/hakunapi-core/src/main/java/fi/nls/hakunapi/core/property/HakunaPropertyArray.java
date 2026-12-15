@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.core.property;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 
 import fi.nls.hakunapi.core.QueryContext;
@@ -21,7 +22,7 @@ public class HakunaPropertyArray extends HakunaPropertyDynamic {
 	private final int arrayDimension;
 	
 	public HakunaPropertyArray(String name, String table, String column, List<HakunaPropertyType> typeChain, boolean nullable, boolean unique, HakunaPropertyWriter propWriter) {
-		super(name, table, column, HakunaPropertyType.ARRAY, nullable, unique, propWriter);
+		super(name, table, column, HakunaPropertyType.ARRAY, nullable, unique, Objects.requireNonNull(propWriter));
 		this.arrayDimension = typeChain.size() - 1;
 		this.componentType = typeChain.get(arrayDimension);
 	}

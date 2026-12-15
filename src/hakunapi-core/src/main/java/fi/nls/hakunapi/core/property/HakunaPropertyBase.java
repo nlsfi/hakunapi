@@ -3,6 +3,8 @@ package fi.nls.hakunapi.core.property;
 import java.util.Objects;
 
 import fi.nls.hakunapi.core.FeatureType;
+import fi.nls.hakunapi.core.FeatureWriter;
+import fi.nls.hakunapi.core.ValueProvider;
 
 /**
  * Common base class for a property.
@@ -16,6 +18,9 @@ public abstract class HakunaPropertyBase implements HakunaProperty {
     protected final HakunaPropertyType type;
     protected final boolean nullable; 
     protected final boolean unique;
+    /**
+     * null when the subclass writes the value itself, see write()
+     */
     protected final HakunaPropertyWriter propWriter;
     private FeatureType featureType;
 
@@ -25,7 +30,7 @@ public abstract class HakunaPropertyBase implements HakunaProperty {
         this.type = Objects.requireNonNull(type);
         this.nullable = nullable;
         this.unique = unique;
-        this.propWriter = Objects.requireNonNull(propWriter);
+        this.propWriter = propWriter;
     }
 
     @Override
@@ -66,9 +71,23 @@ public abstract class HakunaPropertyBase implements HakunaProperty {
         this.featureType = featureType;
     }
 
+    /**
+     * Final: write() uses the field, an override would no longer be what is written
+     */
     @Override
-    public HakunaPropertyWriter getPropertyWriter() {
-        return propWriter;
+    public final HakunaPropertyWriter getPropertyWriter() {
+        return propWriter != null ? propWriter : this::write;
+    }
+
+    /**
+     * Same as the default, without the interface call to getPropertyWriter(): this
+     * runs per property per feature, and that call site sees every property type.
+     * A subclass that writes its value itself overrides this and uses propWriter
+     * only when it is set, so the lambda call is gone too
+     */
+    @Override
+    public void write(ValueProvider vp, int i, FeatureWriter writer) throws Exception {
+        propWriter.write(vp, i, writer);
     }
 
     @Override
