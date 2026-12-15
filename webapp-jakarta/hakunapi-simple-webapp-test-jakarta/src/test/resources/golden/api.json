@@ -300,7 +300,9 @@
       "functions" : {
         "properties" : {
           "functions" : {
-            "items" : { },
+            "items" : {
+              "$ref" : "#/components/schemas/function-info"
+            },
             "type" : "array"
           }
         },
@@ -345,10 +347,14 @@
             "type" : "string"
           },
           "links" : {
-            "items" : { },
+            "items" : {
+              "$ref" : "#/components/schemas/link"
+            },
             "type" : "array"
           },
-          "extent" : { },
+          "extent" : {
+            "$ref" : "#/components/schemas/extent"
+          },
           "itemType" : {
             "default" : "feature",
             "description" : "indicator about the type of the items in the collection",
@@ -407,11 +413,15 @@
       "content" : {
         "properties" : {
           "links" : {
-            "items" : { },
+            "items" : {
+              "$ref" : "#/components/schemas/link"
+            },
             "type" : "array"
           },
           "collections" : {
-            "items" : { },
+            "items" : {
+              "$ref" : "#/components/schemas/collectionInfo"
+            },
             "type" : "array"
           }
         },
@@ -425,11 +435,15 @@
             "type" : "string"
           },
           "features" : {
-            "items" : { },
+            "items" : {
+              "$ref" : "#/components/schemas/featureGeoJSON"
+            },
             "type" : "array"
           },
           "links" : {
-            "items" : { },
+            "items" : {
+              "$ref" : "#/components/schemas/link"
+            },
             "type" : "array"
           },
           "timeStamp" : {
@@ -475,7 +489,21 @@
         "type" : "object"
       },
       "geometryGeoJSON" : {
-        "oneOf" : [ { }, { }, { }, { }, { }, { }, { } ]
+        "oneOf" : [ {
+          "$ref" : "#/components/schemas/pointGeoJSON"
+        }, {
+          "$ref" : "#/components/schemas/linestringGeoJSON"
+        }, {
+          "$ref" : "#/components/schemas/polygonGeoJSON"
+        }, {
+          "$ref" : "#/components/schemas/multipointGeoJSON"
+        }, {
+          "$ref" : "#/components/schemas/multilinestringGeoJSON"
+        }, {
+          "$ref" : "#/components/schemas/multipolygonGeoJSON"
+        }, {
+          "$ref" : "#/components/schemas/geometrycollectionGeoJSON"
+        } ]
       },
       "polygonGeoJSON" : {
         "properties" : {
@@ -530,7 +558,9 @@
             "type" : "string"
           },
           "links" : {
-            "items" : { },
+            "items" : {
+              "$ref" : "#/components/schemas/link"
+            },
             "type" : "array"
           }
         },
@@ -543,7 +573,9 @@
             "enum" : [ "Feature" ],
             "type" : "string"
           },
-          "geometry" : { },
+          "geometry" : {
+            "$ref" : "#/components/schemas/geometryGeoJSON"
+          },
           "properties" : {
             "nullable" : true,
             "type" : "object"
@@ -556,7 +588,9 @@
             } ]
           },
           "links" : {
-            "items" : { },
+            "items" : {
+              "$ref" : "#/components/schemas/link"
+            },
             "type" : "array"
           }
         },
@@ -618,7 +652,9 @@
             "type" : "string"
           },
           "geometries" : {
-            "items" : { },
+            "items" : {
+              "$ref" : "#/components/schemas/geometryGeoJSON"
+            },
             "type" : "array"
           }
         },
@@ -638,15 +674,21 @@
     "/" : {
       "get" : {
         "description" : "The landing page provides links to the API definition, the Conformance statements and the metadata about the feature data in this dataset.",
-        "parameters" : [ { } ],
+        "parameters" : [ {
+          "$ref" : "#/components/parameters/lang"
+        } ],
         "responses" : {
           "200" : {
             "content" : {
               "text/html" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/root"
+                }
               },
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/root"
+                }
               }
             },
             "description" : "Links to the API capabilities"
@@ -654,7 +696,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -667,15 +711,21 @@
     "/collections" : {
       "get" : {
         "description" : "Metadata about the feature collections shared by this API",
-        "parameters" : [ { } ],
+        "parameters" : [ {
+          "$ref" : "#/components/parameters/lang"
+        } ],
         "responses" : {
           "200" : {
             "content" : {
               "text/html" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/content"
+                }
               },
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/content"
+                }
               }
             },
             "description" : "Metadata about the feature collections shared by this API"
@@ -683,7 +733,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -703,15 +755,21 @@
           "schema" : {
             "type" : "string"
           }
-        }, { } ],
+        }, {
+          "$ref" : "#/components/parameters/lang"
+        } ],
         "responses" : {
           "200" : {
             "content" : {
               "text/html" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/collectionInfo"
+                }
               },
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/collectionInfo"
+                }
               }
             },
             "description" : "Metadata about the {collectionId} collection shared by this API"
@@ -719,7 +777,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -741,7 +801,9 @@
                 }
               },
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/req-classes"
+                }
               }
             },
             "description" : "The URIs of all requirements classes supported by the server"
@@ -749,7 +811,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -769,15 +833,23 @@
           "schema" : {
             "type" : "string"
           }
-        }, { }, { } ],
+        }, {
+          "$ref" : "#/components/parameters/f"
+        }, {
+          "$ref" : "#/components/parameters/crs"
+        } ],
         "responses" : {
           "200" : {
             "content" : {
               "text/html" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/featureGeoJSON"
+                }
               },
               "application/geo+json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/featureGeoJSON"
+                }
               }
             },
             "description" : "The requested feature"
@@ -785,7 +857,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -805,15 +879,23 @@
           "schema" : {
             "type" : "string"
           }
-        }, { }, { } ],
+        }, {
+          "$ref" : "#/components/parameters/f"
+        }, {
+          "$ref" : "#/components/parameters/crs"
+        } ],
         "responses" : {
           "200" : {
             "content" : {
               "text/html" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/featureGeoJSON"
+                }
               },
               "application/geo+json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/featureGeoJSON"
+                }
               }
             },
             "description" : "The requested feature"
@@ -821,7 +903,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -834,15 +918,43 @@
     "/collections/building_part_area/items" : {
       "get" : {
         "description" : "Every feature in a dataset belongs to one collection of features. A dataset may consist of multiple feature  collections. Typically, a feature collection is a collection of features of a similar type, based on a common schema.",
-        "parameters" : [ { }, { }, { }, { }, { }, { }, { }, { }, { }, { }, { }, { } ],
+        "parameters" : [ {
+          "$ref" : "#/components/parameters/bbox-crs"
+        }, {
+          "$ref" : "#/components/parameters/filter-lang"
+        }, {
+          "$ref" : "#/components/parameters/filter-crs"
+        }, {
+          "$ref" : "#/components/parameters/f"
+        }, {
+          "$ref" : "#/components/parameters/limit"
+        }, {
+          "$ref" : "#/components/parameters/next"
+        }, {
+          "$ref" : "#/components/parameters/bbox"
+        }, {
+          "$ref" : "#/components/parameters/datetime"
+        }, {
+          "$ref" : "#/components/parameters/properties"
+        }, {
+          "$ref" : "#/components/parameters/crs"
+        }, {
+          "$ref" : "#/components/parameters/offset"
+        }, {
+          "$ref" : "#/components/parameters/filter"
+        } ],
         "responses" : {
           "200" : {
             "content" : {
               "text/html" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/featureCollectionGeoJSON"
+                }
               },
               "application/geo+json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/featureCollectionGeoJSON"
+                }
               }
             },
             "description" : "Information about the feature collection plus the first features matching the selection parameters."
@@ -850,7 +962,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -863,15 +977,43 @@
     "/collections/fence/items" : {
       "get" : {
         "description" : "Every feature in a dataset belongs to one collection of features. A dataset may consist of multiple feature  collections. Typically, a feature collection is a collection of features of a similar type, based on a common schema.",
-        "parameters" : [ { }, { }, { }, { }, { }, { }, { }, { }, { }, { }, { }, { } ],
+        "parameters" : [ {
+          "$ref" : "#/components/parameters/bbox-crs"
+        }, {
+          "$ref" : "#/components/parameters/filter-lang"
+        }, {
+          "$ref" : "#/components/parameters/filter-crs"
+        }, {
+          "$ref" : "#/components/parameters/f"
+        }, {
+          "$ref" : "#/components/parameters/limit"
+        }, {
+          "$ref" : "#/components/parameters/next"
+        }, {
+          "$ref" : "#/components/parameters/bbox"
+        }, {
+          "$ref" : "#/components/parameters/datetime"
+        }, {
+          "$ref" : "#/components/parameters/properties"
+        }, {
+          "$ref" : "#/components/parameters/crs"
+        }, {
+          "$ref" : "#/components/parameters/offset"
+        }, {
+          "$ref" : "#/components/parameters/filter"
+        } ],
         "responses" : {
           "200" : {
             "content" : {
               "text/html" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/featureCollectionGeoJSON"
+                }
               },
               "application/geo+json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/featureCollectionGeoJSON"
+                }
               }
             },
             "description" : "Information about the feature collection plus the first features matching the selection parameters."
@@ -879,7 +1021,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -898,7 +1042,9 @@
           "schema" : {
             "type" : "string"
           }
-        }, { } ],
+        }, {
+          "$ref" : "#/components/parameters/lang"
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -913,7 +1059,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -944,7 +1092,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -975,7 +1125,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -992,7 +1144,9 @@
           "200" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/functions"
+                }
               }
             },
             "description" : "Metadata about the custom functions shared by this API"
@@ -1000,7 +1154,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"
@@ -1013,15 +1169,43 @@
     "/items" : {
       "get" : {
         "description" : "Every feature in a dataset belongs to one collection of features. A dataset may consist of multiple feature  collections. Typically, a feature collection is a collection of features of a similar type, based on a common schema.",
-        "parameters" : [ { }, { }, { }, { }, { }, { }, { }, { }, { }, { }, { }, { } ],
+        "parameters" : [ {
+          "$ref" : "#/components/parameters/bbox-crs"
+        }, {
+          "$ref" : "#/components/parameters/filter-lang"
+        }, {
+          "$ref" : "#/components/parameters/filter-crs"
+        }, {
+          "$ref" : "#/components/parameters/f"
+        }, {
+          "$ref" : "#/components/parameters/collections"
+        }, {
+          "$ref" : "#/components/parameters/limit"
+        }, {
+          "$ref" : "#/components/parameters/bbox"
+        }, {
+          "$ref" : "#/components/parameters/datetime"
+        }, {
+          "$ref" : "#/components/parameters/next"
+        }, {
+          "$ref" : "#/components/parameters/crs"
+        }, {
+          "$ref" : "#/components/parameters/properties"
+        }, {
+          "$ref" : "#/components/parameters/filter"
+        } ],
         "responses" : {
           "200" : {
             "content" : {
               "text/html" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/featureCollectionGeoJSON"
+                }
               },
               "application/geo+json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/featureCollectionGeoJSON"
+                }
               }
             },
             "description" : "Information about the feature collection plus the first features matching the selection parameters."
@@ -1029,7 +1213,9 @@
           "default" : {
             "content" : {
               "application/json" : {
-                "schema" : { }
+                "schema" : {
+                  "$ref" : "#/components/schemas/exception"
+                }
               }
             },
             "description" : "An error occured"

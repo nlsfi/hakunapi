@@ -17,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import fi.nls.hakunapi.core.schemas.SchemaDefinition;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.introspect.DefaultAccessorNamingStrategy;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.swagger.v3.core.jackson.mixin.*;
@@ -56,6 +57,8 @@ public class OpenAPIMessageBodyWriter implements MessageBodyWriter<Object> {
 
     private static ObjectMapper createMapper() {
         return JsonMapper.builder()
+                // Jackson 3 skips getters like get$ref() by default, every $ref would come out as {}
+                .accessorNaming(new DefaultAccessorNamingStrategy.Provider().withFirstCharAcceptance(false, true))
                 .enable(SerializationFeature.INDENT_OUTPUT)
                 .changeDefaultPropertyInclusion(incl ->
                         incl.withValueInclusion(Include.NON_NULL))
