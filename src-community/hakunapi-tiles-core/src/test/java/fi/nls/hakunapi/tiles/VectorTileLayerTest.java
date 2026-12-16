@@ -22,4 +22,17 @@ public class VectorTileLayerTest {
         assertEquals(List.of("c"), publicLayers.get("c"));
     }
 
+    @Test
+    public void defaultTileMatrixIdsAreEveryTileMatrixOfTheSet() {
+        VectorTileLayer layer = new VectorTileLayer("layer", null, null, null,
+                List.of("a"), List.of("WebMercatorQuad"), List.of(), null);
+        TileMatrixSet tms = new DefaultTileMatrixSetRegistry().get("WebMercatorQuad").orElseThrow();
+
+        List<String> ids = layer.getTileMatrixIds(tms, "a");
+
+        assertEquals(tms.getTileMatrices().size(), ids.size());
+        assertEquals("0", ids.get(0));
+        assertEquals("24", ids.get(ids.size() - 1));
+    }
+
 }

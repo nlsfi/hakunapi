@@ -4,9 +4,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 import java.lang.reflect.Proxy;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.Test;
 
@@ -50,13 +50,13 @@ public class TileJSONBuilderTest {
     }
 
     @Test
-    public void publicLayerOverloadUsesPublicNamesInOrder() {
+    public void publicLayersKeepNameOrderAndDescribeFields() {
         FeatureType road = feature("road_link", "Roads");
         FeatureType place = feature("place", "Places");
-        Map<String, FeatureType> layers = new LinkedHashMap<>();
-        layers.put("roads", road);
-        layers.put("places", place);
-        layers.put("missing", null);
+        List<PublicLayer> layers = List.of(
+                new PublicLayer("roads", road, List.of("6")),
+                new PublicLayer("places", place, List.of("6")),
+                new PublicLayer("missing", null, List.of("6")));
 
         TileJSON json = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), layers, List.of(road, place));
 
@@ -69,31 +69,25 @@ public class TileJSONBuilderTest {
     }
 
     @Test
-    public void collectionOverloadKeepsCollectionNamesAsLayerIds() {
+    public void zoomsSpanTheTileMatricesOfEachLayer() {
         FeatureType road = feature("road_link", "Roads");
         FeatureType place = feature("place", "Places");
+        List<PublicLayer> layers = List.of(
+                // 50k and 10k entries under one layer name, listed out of order
+                new PublicLayer("roads", road, Set.of("12", "6", "7", "8", "9", "10", "11")),
+                new PublicLayer("places", place, List.of("8", "14")));
 
-        TileJSON json = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), List.of(place, road));
+        TileJSON json = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), layers, List.of(road, place));
 
-        assertEquals(List.of("place", "road_link"), ids(json));
-        assertEquals("Places", json.getVector_layers().get(0).getDescription());
-        assertEquals(Map.of("name", "String", "pop", "Number"), json.getVector_layers().get(1).getFields());
-    }
+        assertEquals(6, json.getMinzoom());
+        assertEquals(14, json.getMaxzoom());
+        assertEquals(6, json.getVector_layers().get(0).getMinzoom());
+        assertEquals(12, json.getVector_layers().get(0).getMaxzoom());
+        assertEquals(8, json.getVector_layers().get(1).getMinzoom());
+        assertEquals(14, json.getVector_layers().get(1).getMaxzoom());
 
-    @Test
-    public void publicLayerOverloadMatchesCollectionOverloadForIdentityNames() {
-        FeatureType road = feature("road_link", "Roads");
-        FeatureType place = feature("place", "Places");
-        Map<String, FeatureType> layers = new LinkedHashMap<>();
-        layers.put("place", place);
-        layers.put("road_link", road);
-
-        TileJSON byPublic = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), layers, List.of(place, road));
-        TileJSON byCollection = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), List.of(place, road));
-
-        assertEquals(ids(byCollection), ids(byPublic));
-        assertEquals(byCollection.getMinzoom(), byPublic.getMinzoom());
-        assertEquals(byCollection.getMaxzoom(), byPublic.getMaxzoom());
-        assertEquals(byCollection.getVector_layers().get(1).getFields(), byPublic.getVector_layers().get(1).getFields());
+        TileJSON empty = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), List.of(), List.of());
+        assertEquals(0, empty.getMinzoom());
+        assertEquals(24, empty.getMaxzoom());
     }
 }
