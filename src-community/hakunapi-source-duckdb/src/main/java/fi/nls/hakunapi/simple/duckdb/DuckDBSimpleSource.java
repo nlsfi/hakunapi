@@ -53,6 +53,7 @@ public class DuckDBSimpleSource implements SimpleSource {
 
     public static final String DEFAULT_MEMORY_LIMIT = "1GB";
     public static final String DEFAULT_BBOX_COLUMN = "bbox";
+    private static final String[] S3_OPTIONS = { "key_id", "secret", "region", "endpoint", "url_style", "use_ssl" };
 
     /**
      * A column is not null when the schema says REQUIRED, or else its statistics count no nulls.
@@ -72,9 +73,43 @@ public class DuckDBSimpleSource implements SimpleSource {
     private synchronized DuckDBDatabase getDatabase(HakunaConfigParser cfg) throws SQLException {
         if (database == null) {
             DuckDBLibrary lib = new DuckDBLibrary(cfg.get("duckdb.library"));
-            database = new DuckDBDatabase(lib, getOptions(cfg));
+            DuckDBDatabase db = new DuckDBDatabase(lib, getOptions(cfg));
+            String s3Secret = getS3Secret(cfg);
+            if (s3Secret != null) {
+                try (DuckDBConnection c = db.connect()) {
+                    c.execute("INSTALL httpfs");
+                    c.execute("LOAD httpfs");
+                    c.execute(s3Secret);
+                } catch (SQLException e) {
+                    db.close();
+                    // The statement carries the credentials, keep them out of the message (and its cause)
+                    throw new SQLException(e.getMessage().replace(s3Secret, "CREATE SECRET"));
+                }
+            }
+            database = db;
         }
         return database;
+    }
+
+    /**
+     * CREATE SECRET statement for the duckdb.s3.* options that are set, null if none is.
+     */
+    protected static String getS3Secret(HakunaConfigParser cfg) {
+        StringBuilder sql = new StringBuilder("CREATE SECRET hakunapi_s3 (TYPE s3");
+        int len = sql.length();
+        for (String option : S3_OPTIONS) {
+            String value = cfg.get("duckdb.s3." + option);
+            if (value == null) {
+                continue;
+            }
+            sql.append(", ").append(option).append(' ');
+            if ("use_ssl".equals(option)) {
+                sql.append(Boolean.parseBoolean(value));
+            } else {
+                sql.append('\'').append(value.replace("'", "''")).append('\'');
+            }
+        }
+        return sql.length() == len ? null : sql.append(')').toString();
     }
 
     /**

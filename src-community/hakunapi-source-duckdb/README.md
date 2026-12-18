@@ -37,6 +37,7 @@ network access on first start and again after every DuckDB version change, and a
 directory.
 
 Reading a remote file (`https://`, `s3://`) auto-installs the `httpfs` extension the same way.
+With `duckdb.s3.*` set (below) it is installed and loaded at startup.
 
 For an offline or read-only deployment, pre-populate a directory (for example in the container
 image) with every extension used and point the source at it:
@@ -70,7 +71,29 @@ server whose working directory is not writable, point it elsewhere:
 duckdb.temp_directory=/var/tmp/hakunapi-duckdb
 ```
 
-## Enabling the source
+## S3
+
+A collection's `table` may be an `s3://bucket/key.parquet` URL (or glob). A public bucket on AWS
+needs at most its region. For credentials or another S3-compatible store, set any of the following; the
+source then creates one DuckDB S3 secret at startup, used for every `s3://` URL:
+
+```properties
+# Keep credentials out of the file: ${NAME} is read from the environment
+duckdb.s3.key_id=${S3_ACCESS_KEY_ID}
+duckdb.s3.secret=${S3_SECRET_ACCESS_KEY}
+# default: DuckDB's, us-east-1
+duckdb.s3.region=us-east-1
+# host[:port] of an S3-compatible store, without the scheme. default: s3.amazonaws.com
+duckdb.s3.endpoint=localhost:9000
+# vhost (default) or path; most S3-compatible stores want path
+duckdb.s3.url_style=path
+# default true; false for a plain-http endpoint
+duckdb.s3.use_ssl=false
+```
+
+The values become the `KEY_ID`, `SECRET`, `REGION`, `ENDPOINT`, `URL_STYLE` and `USE_SSL` of
+DuckDB's [S3 secret](https://duckdb.org/docs/stable/core_extensions/httpfs/s3api).
+
 
 The module is not bundled in the reference webapp. Add it explicitly to your own deployment:
 

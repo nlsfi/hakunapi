@@ -212,6 +212,31 @@ public class DuckDBSimpleSourceTest {
         }
     }
 
+    @Test
+    public void testS3Secret() throws Exception {
+        Properties config = new Properties();
+        assertNull(DuckDBSimpleSource.getS3Secret(new HakunaConfigParser(config)));
+
+        config.setProperty("duckdb.s3.key_id", "key");
+        config.setProperty("duckdb.s3.secret", "it's");
+        config.setProperty("duckdb.s3.endpoint", "localhost:9000");
+        config.setProperty("duckdb.s3.url_style", "path");
+        config.setProperty("duckdb.s3.use_ssl", "false");
+        String sql = DuckDBSimpleSource.getS3Secret(new HakunaConfigParser(config));
+        assertEquals("CREATE SECRET hakunapi_s3 (TYPE s3, key_id 'key', secret 'it''s', endpoint 'localhost:9000', url_style 'path', use_ssl false)", sql);
+
+        // DuckDB accepts it
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
+                DuckDBConnection c = db.connect()) {
+            c.execute("INSTALL httpfs");
+            c.execute("LOAD httpfs");
+            c.execute(sql);
+            String secret = c.queryStrings("SELECT secret_string FROM duckdb_secrets()").get(0)[0];
+            assertTrue(secret, secret.contains("endpoint=localhost:9000"));
+            assertTrue(secret, secret.contains("use_ssl=false"));
+        }
+    }
+
     private static String setting(DuckDBDatabase db, String name) throws Exception {
         try (DuckDBConnection c = db.connect()) {
             return c.queryStrings("SELECT current_setting('" + name + "')::VARCHAR").get(0)[0];
