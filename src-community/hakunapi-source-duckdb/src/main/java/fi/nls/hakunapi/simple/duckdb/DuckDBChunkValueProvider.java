@@ -79,9 +79,11 @@ public class DuckDBChunkValueProvider implements ValueProvider {
 
     @Override
     public Boolean getBoolean(int i) {
-        if (isNull(i)) {
-            return null;
-        }
+        return isNull(i) ? null : getPrimitiveBoolean(i);
+    }
+
+    @Override
+    public boolean getPrimitiveBoolean(int i) {
         if (typeIds[i] != DuckDBLibrary.TYPE_BOOLEAN) {
             throw wrongType(i, "BOOLEAN");
         }
@@ -90,9 +92,11 @@ public class DuckDBChunkValueProvider implements ValueProvider {
 
     @Override
     public Integer getInt(int i) {
-        if (isNull(i)) {
-            return null;
-        }
+        return isNull(i) ? null : getPrimitiveInt(i);
+    }
+
+    @Override
+    public int getPrimitiveInt(int i) {
         long d = data[i];
         switch (typeIds[i]) {
         case DuckDBLibrary.TYPE_INTEGER:
@@ -112,9 +116,11 @@ public class DuckDBChunkValueProvider implements ValueProvider {
 
     @Override
     public Long getLong(int i) {
-        if (isNull(i)) {
-            return null;
-        }
+        return isNull(i) ? null : getPrimitiveLong(i);
+    }
+
+    @Override
+    public long getPrimitiveLong(int i) {
         switch (typeIds[i]) {
         case DuckDBLibrary.TYPE_BIGINT:
             return DuckDBVectors.ALL.get(ValueLayout.JAVA_LONG, data[i] + ((long) row << 3));
@@ -125,7 +131,7 @@ public class DuckDBChunkValueProvider implements ValueProvider {
         case DuckDBLibrary.TYPE_TINYINT:
         case DuckDBLibrary.TYPE_USMALLINT:
         case DuckDBLibrary.TYPE_UTINYINT:
-            return (long) getInt(i);
+            return getPrimitiveInt(i);
         default:
             throw wrongType(i, "LONG");
         }
@@ -133,9 +139,11 @@ public class DuckDBChunkValueProvider implements ValueProvider {
 
     @Override
     public Float getFloat(int i) {
-        if (isNull(i)) {
-            return null;
-        }
+        return isNull(i) ? null : getPrimitiveFloat(i);
+    }
+
+    @Override
+    public float getPrimitiveFloat(int i) {
         if (typeIds[i] != DuckDBLibrary.TYPE_FLOAT) {
             throw wrongType(i, "FLOAT");
         }
@@ -144,9 +152,11 @@ public class DuckDBChunkValueProvider implements ValueProvider {
 
     @Override
     public Double getDouble(int i) {
-        if (isNull(i)) {
-            return null;
-        }
+        return isNull(i) ? null : getPrimitiveDouble(i);
+    }
+
+    @Override
+    public double getPrimitiveDouble(int i) {
         long d = data[i];
         switch (typeIds[i]) {
         case DuckDBLibrary.TYPE_DOUBLE:
