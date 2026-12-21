@@ -51,6 +51,7 @@
       <h1 class="mb-0">${featureType.title!featureType.name} / ${id}</h1>
       <small class="text-secondary">${featureType.name}</small>
       <#if featureType.description??><p class="mt-2">${featureType.description}</p></#if>
+      <#if featureType.geom??>
       <label for="crs">Switch CRS:</label>
       <select name="crs" id="crs" onchange="var p = new URLSearchParams(window.location.search); p.set('crs', this.options[this.selectedIndex].value); window.location.search = p.toString()">
         <#list featureType.geom.srid as availableSRID>
@@ -58,9 +59,12 @@
         <option value="${optionUri}"<#if availableSRID == srid> selected</#if>><#if availableSRID == 84>CRS84<#else>EPSG:${availableSRID?c}</#if></option>
         </#list>
       </select>
+      </#if>
     </header>
     
+    <#if featureType.geom??>
     <div id="map" class="border pb-3 mb-3" style="height: 360px;"></div>
+    </#if>
     
     <h2>Properties</h2>
     <table class="table">
@@ -106,6 +110,7 @@ if (langSelect) {
 }
 </script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
+<#if featureType.geom??>
 <script>
 <#if bgProj4?has_content>
 var crsConfig = {
@@ -152,5 +157,6 @@ var layer = L.geoJSON(data, {
 map.fitBounds(layer.getBounds());
 </#if>
 </script>
+</#if>
 </body>
 </html>
