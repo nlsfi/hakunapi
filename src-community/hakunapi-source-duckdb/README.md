@@ -86,7 +86,9 @@ an interrupt takes effect only between DuckDB's units of work, not inside a hang
 
 A query that runs out of time before anything has been sent is an error response (500). After that
 the status is already 200 and the response is left unfinished: a GeoJSON document is not closed,
-while in formats without an end marker, such as CSV, the cut does not show in the body.
+while in formats without an end marker, such as CSV, the cut does not show in the body. HTML, GeoPackage
+and Smile output is finished from the rows read so far and sent with status 200, also when nothing had
+been sent yet: such a page or file looks complete but is not.
 
 ## S3
 

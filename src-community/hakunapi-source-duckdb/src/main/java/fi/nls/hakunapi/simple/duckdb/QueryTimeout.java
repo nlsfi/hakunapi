@@ -27,6 +27,9 @@ public class QueryTimeout implements AutoCloseable {
         this.scheduler = new ScheduledThreadPoolExecutor(1,
                 Thread.ofPlatform().daemon().name("duckdb-query-timeout").factory());
         scheduler.setRemoveOnCancelPolicy(true);
+        // The webapp does not close its sources, and an idle thread would outlive an undeploy
+        scheduler.setKeepAliveTime(10, TimeUnit.SECONDS);
+        scheduler.allowCoreThreadTimeOut(true);
     }
 
     /** Close the returned deadline before the connection */
