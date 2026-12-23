@@ -65,6 +65,9 @@ public class OutputFormatFactoryHTML implements OutputFormatFactorySpi {
         // Autoescaping in every template, custom ones included: .ftl names do not imply an output format
         cfg.setOutputFormat(HTMLOutputFormat.INSTANCE);
         cfg.setSharedVariable(ScriptJson.NAME, ScriptJson.INSTANCE);
+        cfg.setSharedVariable(SafeUrl.NAME, SafeUrl.INSTANCE);
+        // Required by ?url
+        cfg.setURLEscapingCharset("UTF-8");
 
         OutputFormatHTMLSettings settings;
         Field[] fields = OutputFormatHTMLSettings.class.getDeclaredFields();

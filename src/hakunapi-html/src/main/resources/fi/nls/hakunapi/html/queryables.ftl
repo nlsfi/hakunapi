@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
   <title>${service.title!""} - ${(model.title)!(model.collectionId)} queryables</title>
-  <base href="${basePathTrailingSlash}">
+  <#if isSafeUrl(basePathTrailingSlash)><base href="${basePathTrailingSlash}"></#if>
 </head>
 <body>
 <main>
   <div class="container-lg py-4">
     <nav class="nav justify-content-between" aria-label="breadcrumb">
       <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="${basePathTrailingSlash}${langQuery}">Home</a></li>
+        <li class="breadcrumb-item"><#if isSafeUrl(basePathTrailingSlash)><a class="d-flex align-items-center text-dark text-decoration-none" href="${basePathTrailingSlash}${langQuery}">Home</a><#else>Home</#if></li>
         <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="collections${langQuery}">Collections</a></li>
-        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="collections/${model.collectionId}${langQuery}">${model.collectionId}</a></li>
+        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="collections/${model.collectionId?url}${langQuery}">${model.collectionId}</a></li>
         <li class="breadcrumb-item active" aria-current="page">Queryables</li>
       </ol>
       <ul class="nav">

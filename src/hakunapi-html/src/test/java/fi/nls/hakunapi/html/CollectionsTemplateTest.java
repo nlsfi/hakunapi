@@ -58,6 +58,7 @@ public class CollectionsTemplateTest {
         cfg.setDefaultEncoding("UTF-8");
         cfg.setLocale(Locale.US);
         cfg.setTemplateLoader(new ClassTemplateLoader(OutputFormatFactoryHTML.class, ""));
+        cfg.setSharedVariable(SafeUrl.NAME, SafeUrl.INSTANCE);
 
         Template template = cfg.getTemplate("collections.ftl");
         TestServiceConfig service = new TestServiceConfig();

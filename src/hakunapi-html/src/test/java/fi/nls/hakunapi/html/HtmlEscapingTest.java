@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -48,6 +49,8 @@ public class HtmlEscapingTest {
     private static final String EVIL = "\"><img src=x onerror=alert(1)></script><script>alert(2)</script>'\\";
     private static final Pattern DATA = Pattern.compile("var data = (.*?);\n", Pattern.DOTALL);
     private static final Pattern HREF = Pattern.compile("href=\"(https://example[^\"]*)\"");
+
+    private static final Pattern ANY_HREF = Pattern.compile("href=\"([^\"]*)\"");
 
     @Test
     public void testHostileValuesStayText() throws Exception {
@@ -98,6 +101,46 @@ public class HtmlEscapingTest {
 
         // Both <link> elements in the head, then the pagination
         assertEquals(List.of(links.get(0).getHref(), links.get(1).getHref(), links.get(1).getHref()), hrefs);
+    }
+
+    @Test
+    public void testScriptUrlsAreNotLinks() throws Exception {
+        OutputFormatHTML html = format(Map.of("type", "html"));
+        for (String bad : List.of("javascript:alert(1)", " JaVaScRiPt:alert(1)", "java\tscript:alert(1)")) {
+            List<Link> links = new ArrayList<>();
+            for (String rel : List.of("describedby", "prev", "next")) {
+                links.add(new Link(bad, rel, "text/html", "bad " + rel));
+            }
+            links.add(new Link("http://example.org/a", "describedby", "text/html", "http"));
+            links.add(new Link("HTTPS://example.org/b", "describedby", "text/html", "https"));
+            links.add(new Link("//example.org/c", "describedby", "text/html", "host"));
+            links.add(new Link("mailto:a@example.org", "describedby", "text/html", "mail"));
+            links.add(new Link("d/e:f", "describedby", "text/html", "relative"));
+            CollectionInfo info = new CollectionInfo("a b", "t", "d", links, null, new String[] { bad }, bad);
+
+            String collectionInfo = page(html, "collectionInfo.ftl", info);
+            List<String> pages = List.of(
+                    items(html, "1", links),
+                    item(html, "1", links),
+                    collectionInfo,
+                    page(html, "collections.ftl", new CollectionsContent(links, List.of(info))),
+                    page(html, "root.ftl", new Root.Builder("t", "d", "", "", "text/html").additionalLinks(links).build()),
+                    page(html, "conformance.ftl", Map.of("conformsTo", List.of(bad))),
+                    page(html, "queryables.ftl", new Queryables("q", "t", "d", "a b"), bad));
+            for (String page : pages) {
+                Matcher m = ANY_HREF.matcher(page);
+                while (m.find()) {
+                    String href = m.group(1).replaceAll("&#\\d+;|\\s", "").toLowerCase(Locale.ROOT);
+                    assertFalse(page, href.startsWith("javascript:"));
+                }
+            }
+            for (String href : List.of("http://example.org/a", "HTTPS://example.org/b", "//example.org/c",
+                    "mailto:a@example.org", "d/e:f")) {
+                assertTrue(collectionInfo.contains("href=\"" + href + "\""));
+            }
+            assertTrue(collectionInfo.contains("bad describedby"));
+            assertTrue(collectionInfo.contains("href=\"collections/a%20b/items\""));
+        }
     }
 
     private static OutputFormatHTML format(Map<String, String> params) {
@@ -164,6 +207,10 @@ public class HtmlEscapingTest {
     }
 
     private static <T> String page(OutputFormatHTML html, String template, T model) throws Exception {
+        return page(html, template, model, EVIL);
+    }
+
+    private static <T> String page(OutputFormatHTML html, String template, T model, String basePath) throws Exception {
         FeatureServiceConfig service = new FeatureServiceConfig() {
             @Override
             public Collection<FeatureType> getCollections() {
@@ -188,7 +235,7 @@ public class HtmlEscapingTest {
         service.setInfo(new Info().title(EVIL));
 
         StringWriter out = new StringWriter();
-        html.getConfiguration().getTemplate(template).process(new HTMLContext<>(service, EVIL, model), out);
+        html.getConfiguration().getTemplate(template).process(new HTMLContext<>(service, basePath, model), out);
         return out.toString();
     }
 

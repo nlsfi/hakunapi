@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 <#list links as link>
-  <link rel="${link.rel}" type="${link.type}" title="${link.title}" href="${link.href}"/>
+  <#if isSafeUrl(link.href)><link rel="${link.rel}" type="${link.type}" title="${link.title}" href="${link.href}"/></#if>
 </#list>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
   <#include "mapLibs.ftl">
@@ -21,8 +21,8 @@
       <ol class="breadcrumb">
         <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../../${langQuery}">Home</a></li>
         <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../../collections${langQuery}">Collections</a></li>
-        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../../collections/${featureType.name}${langQuery}">${featureType.name}</a></li>
-        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../../collections/${featureType.name}/items${langQuery}${langQuery?has_content?then('&', '?')}crs=${crsUri}">Items</a></li>
+        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../../collections/${featureType.name?url}${langQuery}">${featureType.name}</a></li>
+        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../../collections/${featureType.name?url}/items${langQuery}${langQuery?has_content?then('&', '?')}crs=${crsUri}">Items</a></li>
         <li class="breadcrumb-item active" aria-current="page">${id}</li>
       </ol>
       <ul class="nav">

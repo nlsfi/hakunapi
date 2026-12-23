@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
  <#if links??> 
   <#list links as link>
-  <link rel="${link.rel}" type="${link.type}" title="${link.title}" href="${link.href}"/>
+  <#if isSafeUrl(link.href)><link rel="${link.rel}" type="${link.type}" title="${link.title}" href="${link.href}"/></#if>
 </#list>
  </#if>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
@@ -20,7 +20,7 @@
       <ol class="breadcrumb">
         <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../${langQuery}">Home</a></li>
         <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../collections${langQuery}">Collections</a></li>
-        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../collections/${featureType.name}${langQuery}">${featureType.name}</a></li>
+        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../collections/${featureType.name?url}${langQuery}">${featureType.name}</a></li>
         <li class="breadcrumb-item active" aria-current="page">Items</li>
       </ol>
       <ul class="nav">
@@ -117,12 +117,12 @@
       <ul class="pagination">
         <#list links as link>
         <#if link.rel == "prev" && link.type == "text/html">
-        <li class="page-item"><a class="page-link text-dark text-decoration-none" href="${link.href}">${link.title!"Previous page"}</a></li>
+        <li class="page-item"><#if isSafeUrl(link.href)><a class="page-link text-dark text-decoration-none" href="${link.href}">${link.title!"Previous page"}</a><#else><span class="page-link text-dark">${link.title!"Previous page"}</span></#if></li>
         </#if>
         </#list>
         <#list links as link>
         <#if link.rel == "next" && link.type == "text/html">
-        <li class="page-item"><a class="page-link text-dark text-decoration-none" href="${link.href}">${link.title!"Next page"}</a></li>
+        <li class="page-item"><#if isSafeUrl(link.href)><a class="page-link text-dark text-decoration-none" href="${link.href}">${link.title!"Next page"}</a><#else><span class="page-link text-dark">${link.title!"Next page"}</span></#if></li>
         </#if>
         </#list>
       </ul>
