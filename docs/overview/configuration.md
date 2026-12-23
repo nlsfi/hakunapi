@@ -145,7 +145,7 @@ A format whose factory is not on the classpath, or that rejects its keys, is ski
 | `formats.<n>.formatter.degrees` | `0,5,0,8,0,7` | Six integers: min and max decimals for float, double and ordinate values, for degree coordinates |
 | `formats.<n>.formatter.meters` | `0,5,0,8,0,3` | Same, for metre coordinates |
 | `formats.json.forceLonLat` | `false` | Write coordinates lon,lat whatever the CRS axis order |
-| `formats.html.dir` | - | Directory of Freemarker templates; they override the built-in ones, which remain the fallback. Must be an existing directory or the format is skipped. `${...}` is HTML-escaped; print a value inside a `<script>` with `${jsonString(value)}` |
+| `formats.html.dir` | - | Directory of Freemarker templates; they override the built-in ones, which remain the fallback. Must be an existing directory or the format is skipped. `${...}` is HTML-escaped; print a value inside a `<script>` with `${jsonString(value)}`. `?html` and `<#escape>` are syntax errors, and a template with an error fails the request |
 | `formats.html.tileUrl` | OpenStreetMap | Background tile URL template with `{z}/{x}/{y}` |
 | `formats.html.tileAttribution` | OpenStreetMap credit | HTML attribution. The OSM defaults apply only if none of the four tile keys is set |
 | `formats.html.tileOriginX`, `formats.html.tileOriginY` | - | Origin of a non-WebMercator tile grid |

@@ -100,7 +100,27 @@ public class OutputFormatFactoryHTML implements OutputFormatFactorySpi {
             }
         }
 
+        checkTileOrigin(settings);
+        sridSettings.values().forEach(OutputFormatFactoryHTML::checkTileOrigin);
         return new OutputFormatHTML(cfg, settings, sridSettings);
+    }
+
+    /** The templates print the origin as a number in a script, so a bad one fails at startup and not on every page. */
+    private static void checkTileOrigin(OutputFormatHTMLSettings settings) throws IllegalArgumentException {
+        settings.tileOriginX = parseOrigin("tileOriginX", settings.tileOriginX);
+        settings.tileOriginY = parseOrigin("tileOriginY", settings.tileOriginY);
+    }
+
+    private static String parseOrigin(String name, String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            Double.parseDouble(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid " + name + ", expected a number: " + value);
+        }
+        return value;
     }
 
 }

@@ -67,9 +67,9 @@ public class HTMLFeatureCollectionWriter extends HTMLFeatureWriterBase implement
     }
 
     private Template getTemplate(FeatureType ft, int srid) throws TemplateNotFoundException, MalformedTemplateNameException, ParseException, IOException {
-        try { return configuration.getTemplate(String.format(TEMPLATE_PATTERN_COLLECTION_ID_SRID, ft.getName(), srid)); } catch (Exception ignore) {}
-        try { return configuration.getTemplate(String.format(TEMPLATE_PATTERN_COLLECTION_ID, ft.getName())); } catch (Exception ignore) {}
-        try { return configuration.getTemplate(String.format(TEMPLATE_GENERIC_SRID, srid)); } catch (Exception ignore) {}
+        try { return configuration.getTemplate(String.format(TEMPLATE_PATTERN_COLLECTION_ID_SRID, ft.getName(), srid)); } catch (TemplateNotFoundException | MalformedTemplateNameException ignore) {}
+        try { return configuration.getTemplate(String.format(TEMPLATE_PATTERN_COLLECTION_ID, ft.getName())); } catch (TemplateNotFoundException | MalformedTemplateNameException ignore) {}
+        try { return configuration.getTemplate(String.format(TEMPLATE_GENERIC_SRID, srid)); } catch (TemplateNotFoundException | MalformedTemplateNameException ignore) {}
         return configuration.getTemplate(TEMPLATE_GENERIC);
     }
 
