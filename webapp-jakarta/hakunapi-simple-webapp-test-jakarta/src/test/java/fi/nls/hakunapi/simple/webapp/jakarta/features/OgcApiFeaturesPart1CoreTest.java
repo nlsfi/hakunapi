@@ -389,6 +389,17 @@ public class OgcApiFeaturesPart1CoreTest extends JerseyTest {
     }
 
     @Test
+    public void testUnknownCollectionItemsIsNotFound() {
+        assertEquals(404, target("/collections/no-such-collection/items").request().get().getStatus());
+        assertEquals(404, target("/collections/no-such-collection/items").request().head().getStatus());
+    }
+
+    @Test
+    public void testUnknownCollectionItemByIdIsNotFound() {
+        assertEquals(404, target("/collections/no-such-collection/items/1").request().get().getStatus());
+    }
+
+    @Test
     public void testNextLinkIsFollowable() {
         // Force pagination with limit=1; include a crs param with reserved chars
         final String encodedCrs = "http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FEPSG%2F0%2F4326";

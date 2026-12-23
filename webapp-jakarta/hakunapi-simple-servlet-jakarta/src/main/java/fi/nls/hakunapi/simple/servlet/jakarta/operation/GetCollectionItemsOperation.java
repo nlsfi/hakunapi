@@ -107,7 +107,7 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
         try {
             GetFeatureRequest request = parseRequest(service, collectionId, uriInfo, wsRequest, headers);
             if (request == null) {
-                return ResponseUtil.exception(Status.BAD_REQUEST, "Unknown collection");
+                return ResponseUtil.exception(Status.NOT_FOUND, "Unknown collection");
             }
             GetFeatureCollection c = request.getCollections().get(0);
             FeatureType ft = c.getFt();
@@ -132,7 +132,7 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
         try {
             request = parseRequest(service, collectionId, uriInfo, wsRequest, headers);
             if (request == null) {
-                return ResponseUtil.exception(Status.BAD_REQUEST, "Unknown collection");
+                return ResponseUtil.exception(Status.NOT_FOUND, "Unknown collection");
             }
         } catch (IllegalArgumentException e) {
             return ResponseUtil.exception(Status.BAD_REQUEST, e.getMessage());
