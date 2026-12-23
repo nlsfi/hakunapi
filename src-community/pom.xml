@@ -38,6 +38,7 @@
 			<modules>
 				<module>hakunapi-bytes</module>
 				<module>hakunapi-source-flatgeobuf</module>
+				<module>hakunapi-source-duckdb</module>
 			</modules>
 		</profile>
 	</profiles>
