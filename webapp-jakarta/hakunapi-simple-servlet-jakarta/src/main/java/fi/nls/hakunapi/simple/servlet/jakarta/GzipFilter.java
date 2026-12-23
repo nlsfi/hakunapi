@@ -9,6 +9,7 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerResponseContext;
 import jakarta.ws.rs.container.ContainerResponseFilter;
 import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.ext.Provider;
 
 @Provider
@@ -25,6 +26,18 @@ public class GzipFilter implements ContainerResponseFilter {
         List<String> acceptEncoding = request.getHeaders().get(HttpHeaders.ACCEPT_ENCODING);
         // if empty, don't do anything
         if (acceptEncoding == null || acceptEncoding.isEmpty()) {
+            return;
+        }
+
+        // a Content-Length promises the uncompressed body, which GzipInterceptor would shorten
+        if (response.getHeaders().getFirst(HttpHeaders.CONTENT_LENGTH) != null) {
+            return;
+        }
+
+        // images are compressed already (PNG, JPEG, WebP); SVG is text
+        MediaType mediaType = response.getMediaType();
+        if (mediaType != null && "image".equalsIgnoreCase(mediaType.getType())
+                && !"svg+xml".equalsIgnoreCase(mediaType.getSubtype())) {
             return;
         }
 
