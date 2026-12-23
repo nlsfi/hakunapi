@@ -1,5 +1,6 @@
 package fi.nls.hakunapi.simple.webapp.jakarta.features;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
 import java.io.File;
@@ -34,5 +35,7 @@ public class AttributionUnsetTest extends JerseyTest {
             String body = target(path).request("application/json").get(String.class);
             assertFalse(body, body.contains("attribution"));
         }
+        // Without languages there is nothing to negotiate, so the header is not even parsed
+        assertEquals(200, target(tiles).request("application/json").header("Accept-Language", "en_US").get().getStatus());
     }
 }

@@ -20,6 +20,10 @@ public final class TilesLocalization {
 
     // lang is read off UriInfo so that the API definition of the tile paths stays as it was
     public static FeatureServiceConfig localized(FeatureServiceConfig service, UriInfo uriInfo, HttpHeaders headers) {
+        if (service.getLanguages().isEmpty()) {
+            // Nothing to choose from: do not let a malformed Accept-Language fail the request
+            return service;
+        }
         return service.localized(LangNegotiation.resolve(service.getLanguages(),
                 uriInfo.getQueryParameters().getFirst(LangParam.PARAM_NAME),
                 OperationUtil.getAcceptableLanguages(headers)));
