@@ -221,7 +221,12 @@ public class WmtsTileSource implements MapTileSource {
         }
         String tileMediaType = resp.contentType() != null ? type : cfg.format();
         // the upstream's caching, not the immutable default of a stored tile
-        String cacheControl = resp.headers().firstValue("Cache-Control").orElse(DEFAULT_CACHE_CONTROL);
+        List<String> upstreamCacheControl = resp.headers().allValues("Cache-Control");
+        String cacheControl = upstreamCacheControl.isEmpty() ? DEFAULT_CACHE_CONTROL
+                : String.join(", ", upstreamCacheControl);
+        // the time already spent in the upstream's caches, meaningless against our default max-age
+        String age = upstreamCacheControl.isEmpty() ? null
+                : resp.headers().firstValue("Age").filter(v -> v.matches("\\d{1,9}")).orElse(null);
         String etag = resp.headers().firstValue("ETag").orElse(null);
         return Optional.of(new BytesTile(tileMatrixSetId, tileMatrix, tileRow, tileCol, tileMediaType, resp.body()) {
             @Override
@@ -232,6 +237,11 @@ public class WmtsTileSource implements MapTileSource {
             @Override
             public String getETag() {
                 return etag;
+            }
+
+            @Override
+            public String getAge() {
+                return age;
             }
         });
     }

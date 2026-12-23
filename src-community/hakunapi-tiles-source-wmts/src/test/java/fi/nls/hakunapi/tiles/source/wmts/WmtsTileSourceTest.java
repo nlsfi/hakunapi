@@ -263,14 +263,15 @@ public class WmtsTileSourceTest {
 
     @Test
     public void tileKeepsTheUpstreamCachingAnd429ItsRetryAfter() throws Exception {
-        HttpHeaders headers = HttpHeaders.of(Map.of("Cache-Control", List.of("public, max-age=3600"), "ETag",
+        HttpHeaders headers = HttpHeaders.of(Map.of("Cache-Control", List.of("max-age=3600", "private"), "Age", List.of("12"), "ETag",
                 List.of("\"t1\""), "Retry-After", List.of("7")), (n, v) -> true);
         try (WmtsTileSource source = new WmtsTileSource(
                 (uri, timeout) -> new WmtsUpstream.Response(200, "image/png", PNG_BYTES, headers))) {
             MapTileLayer layer = source.parse(new HakunaConfigParser(baseProps()), Path.of("."),
                     new DefaultTileMatrixSetRegistry(), "wmts_layer");
             Tile tile = source.getTile(layer, "WebMercatorQuad", "5", 12, 7, "image/png", Map.of()).get();
-            assertEquals("public, max-age=3600", tile.getCacheControl());
+            assertEquals("max-age=3600, private", tile.getCacheControl());
+            assertEquals("12", tile.getAge());
             assertEquals("\"t1\"", tile.getETag());
         }
         try (WmtsTileSource source = new WmtsTileSource(

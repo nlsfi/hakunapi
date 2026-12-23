@@ -109,6 +109,9 @@ public final class TileResponse {
             if (tile.getETag() != null) {
                 rb.header(HttpHeaders.ETAG, tile.getETag());
             }
+            if (tile.getAge() != null) {
+                rb.header("Age", tile.getAge());
+            }
         } else {
             rb.tag(new EntityTag(tile.getTileMatrix() + '-' + tile.getTileRow() + '-'
                     + tile.getTileCol() + '-' + bytes.length));

@@ -37,10 +37,16 @@ public class TileResponseErrorTest {
             public String getETag() {
                 return "\"t1\"";
             }
+
+            @Override
+            public String getAge() {
+                return "12";
+            }
         };
         Response r = TileResponse.ok(own, "image/png");
         assertEquals("private, max-age=60", r.getHeaderString("Cache-Control"));
         assertEquals("\"t1\"", r.getHeaderString("ETag"));
+        assertEquals("12", r.getHeaderString("Age"));
         Response stored = TileResponse.ok(new BytesTile("T", "5", 1, 2, "image/png", new byte[3]), "image/png");
         assertTrue(stored.getHeaderString("Cache-Control").contains("immutable"));
     }

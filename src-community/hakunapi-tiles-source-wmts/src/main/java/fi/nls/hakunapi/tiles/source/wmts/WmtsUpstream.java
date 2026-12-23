@@ -21,7 +21,7 @@ public interface WmtsUpstream {
 
     /**
      * {@code contentType}: the Content-Type header, null when missing. {@code headers}: the upstream's response
-     * headers; a tile keeps its {@code Cache-Control} and {@code ETag}, a 429 its {@code Retry-After}.
+     * headers; a tile keeps its {@code Cache-Control}, {@code Age} and {@code ETag}, a 429 its {@code Retry-After}.
      */
     record Response(int status, String contentType, byte[] body, HttpHeaders headers) {
 

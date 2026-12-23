@@ -28,6 +28,11 @@ public interface Tile {
         return null;
     }
 
+    /** HTTP Age in seconds, used only with {@link #getCacheControl()}; null for none. */
+    default String getAge() {
+        return null;
+    }
+
     /** May be called once. */
     void writeTo(OutputStream out) throws Exception;
 
