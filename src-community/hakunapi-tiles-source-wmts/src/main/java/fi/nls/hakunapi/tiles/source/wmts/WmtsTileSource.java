@@ -34,6 +34,7 @@ import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.tiles.BytesTile;
 import fi.nls.hakunapi.tiles.Tile;
 import fi.nls.hakunapi.tiles.MapTileLayer;
+import fi.nls.hakunapi.tiles.TileMatrixSet;
 import fi.nls.hakunapi.tiles.TileMatrixSetRegistry;
 import fi.nls.hakunapi.tiles.TileUpstreamException;
 import fi.nls.hakunapi.tiles.MapTileSource;
@@ -51,7 +52,6 @@ public class WmtsTileSource implements MapTileSource {
     /** Cache-Control of a tile whose upstream sent none: short, the upstream may change it any time. */
     public static final String DEFAULT_CACHE_CONTROL = "max-age=60";
 
-    private static final Pattern TILE_MATRIX = Pattern.compile("[A-Za-z0-9_.:-]+");
     private static final Pattern REST_PLACEHOLDER =
             Pattern.compile("\\{(TileMatrixSet|TileMatrix|TileRow|TileCol|Style|Layer)\\}");
     private static final Set<String> FIXED_KVP_KEYS = Set.of("SERVICE", "REQUEST", "VERSION", "LAYER", "STYLE",
@@ -103,7 +103,10 @@ public class WmtsTileSource implements MapTileSource {
         }
 
         Map<String, String> tmsNames = new HashMap<>();
+        Map<String, TileMatrixSet> matrixSets = new HashMap<>();
         for (String tmsId : tmsIds) {
+            matrixSets.put(tmsId, tms.get(tmsId).orElseThrow(() -> new IllegalArgumentException(
+                    "tile layer " + layerId + ": unknown tileMatrixSet " + tmsId)));
             String upstream = cfg.get(w + "tms." + tmsId);
             if (upstream == null) {
                 throw new IllegalArgumentException("tile layer " + layerId
@@ -133,7 +136,7 @@ public class WmtsTileSource implements MapTileSource {
         }
 
         WmtsConfig config = new WmtsConfig(baseUrl, upstreamLayer, style, format, kvp, urlTemplate,
-                tmsNames, queryParams, passthrough, readTimeout);
+                tmsNames, matrixSets, queryParams, passthrough, readTimeout);
         LOG.info("wmts tile layer {} -> {} layer={}", layerId, baseUrl, upstreamLayer);
         return new WmtsTileLayer(layerId, title, description, this, tmsIds, List.of(format), null, config,
                 cfg.get(p + "attribution"));
@@ -147,12 +150,15 @@ public class WmtsTileSource implements MapTileSource {
     @Override
     public Optional<Tile> getTile(MapTileLayer layer, String tileMatrixSetId, String tileMatrix,
             long tileRow, long tileCol, String mediaType, Map<String, String> requestParams) throws Exception {
-        if (!TILE_MATRIX.matcher(tileMatrix).matches()) {
-            return Optional.empty();
-        }
         WmtsConfig cfg = ((WmtsTileLayer) layer).getWmtsConfig();
         String upstreamTms = cfg.tmsNames().get(tileMatrixSetId);
         if (upstreamTms == null) {
+            return Optional.empty();
+        }
+        // only addresses of the tile matrix set go upstream: they are part of the URL and spend the API key's quota
+        if (cfg.tileMatrixSets().get(tileMatrixSetId).getTileMatrix(tileMatrix)
+                .filter(m -> m.contains(tileRow, tileCol))
+                .isEmpty()) {
             return Optional.empty();
         }
 

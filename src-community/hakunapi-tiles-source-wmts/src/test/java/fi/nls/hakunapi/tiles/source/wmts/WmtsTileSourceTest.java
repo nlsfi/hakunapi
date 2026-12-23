@@ -33,6 +33,8 @@ import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.tiles.DefaultTileMatrixSetRegistry;
 import fi.nls.hakunapi.tiles.Tile;
 import fi.nls.hakunapi.tiles.MapTileLayer;
+import fi.nls.hakunapi.tiles.TileMatrix;
+import fi.nls.hakunapi.tiles.TileMatrixSet;
 import fi.nls.hakunapi.tiles.TileUpstreamException;
 
 public class WmtsTileSourceTest {
@@ -59,7 +61,7 @@ public class WmtsTileSourceTest {
     private void handle(HttpExchange ex) throws IOException {
         String uri = ex.getRequestURI().toString();
         lastRequest.set(uri);
-        if (uri.contains("/99/")) {
+        if (uri.contains("/20/")) {
             ex.sendResponseHeaders(404, -1);
             ex.close();
             return;
@@ -154,7 +156,7 @@ public class WmtsTileSourceTest {
             HakunaConfigParser cfg = new HakunaConfigParser(p);
             MapTileLayer layer = source.parse(cfg, Path.of("."), new DefaultTileMatrixSetRegistry(), "wmts_layer");
 
-            Optional<Tile> tile = source.getTile(layer, "WebMercatorQuad", "99", 0, 0, "image/png", Map.of());
+            Optional<Tile> tile = source.getTile(layer, "WebMercatorQuad", "20", 0, 0, "image/png", Map.of());
             assertFalse(tile.isPresent());
         }
     }
@@ -181,7 +183,7 @@ public class WmtsTileSourceTest {
             MapTileLayer layer = source.parse(cfg, Path.of("."), new DefaultTileMatrixSetRegistry(), "wmts_layer");
 
             TileUpstreamException e = assertThrows(TileUpstreamException.class,
-                    () -> source.getTile(layer, "WebMercatorQuad", "5", 500, 7, "image/png", Map.of()));
+                    () -> source.getTile(layer, "WebMercatorQuad", "10", 500, 7, "image/png", Map.of()));
             assertEquals(502, e.getStatus());
             assertFalse(e.getMessage(), e.getMessage().contains("s3cret-key"));
         }
@@ -194,7 +196,7 @@ public class WmtsTileSourceTest {
                     new DefaultTileMatrixSetRegistry(), "wmts_layer");
 
             TileUpstreamException e = assertThrows(TileUpstreamException.class,
-                    () -> source.getTile(layer, "WebMercatorQuad", "5", 302, 7, "image/png", Map.of()));
+                    () -> source.getTile(layer, "WebMercatorQuad", "10", 302, 7, "image/png", Map.of()));
             assertEquals(502, e.getStatus());
             assertTrue(lastRequest.get(), lastRequest.get().contains("TILEROW=302"));
         }
@@ -333,6 +335,40 @@ public class WmtsTileSourceTest {
                     new DefaultTileMatrixSetRegistry(), "wmts_layer");
             assertThrows(TileUpstreamException.class,
                     () -> source.getTile(layer, "WebMercatorQuad", "5", 12, 7, "image/svg+xml", Map.of()));
+        }
+    }
+
+    @Test
+    public void addressOutsideTheMatrixSetIsNotSentUpstream() throws Exception {
+        try (WmtsTileSource source = new WmtsTileSource()) {
+            MapTileLayer layer = source.parse(new HakunaConfigParser(baseProps()), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer");
+
+            for (String matrix : new String[] { ".", "..", "25", "EPSG:3857:5" }) {
+                assertFalse(matrix, source.getTile(layer, "WebMercatorQuad", matrix, 0, 0, "image/png", Map.of())
+                        .isPresent());
+            }
+            for (long[] rc : new long[][] { { -1, 0 }, { 0, -1 }, { 32, 0 }, { 0, Long.MAX_VALUE } }) {
+                assertFalse(source.getTile(layer, "WebMercatorQuad", "5", rc[0], rc[1], "image/png", Map.of())
+                        .isPresent());
+            }
+            assertNull(lastRequest.get());
+        }
+    }
+
+    @Test
+    public void configuredMatrixIdIsSentAsIs() throws Exception {
+        TileMatrixSet tm35 = new TileMatrixSet("TM35", "TM35", "http://www.opengis.net/def/crs/EPSG/0/3067", 3067,
+                List.of(new TileMatrix("EPSG:3067:0", 1, 1, 0, 0, 256, 256, 1, 1)));
+        try (WmtsTileSource source = new WmtsTileSource()) {
+            Properties p = baseProps();
+            p.setProperty("tiles.layers.wmts_layer.tileMatrixSets", "TM35");
+            p.setProperty("tiles.layers.wmts_layer.wmts.tms.TM35", "upstream-tm35");
+            MapTileLayer layer = source.parse(new HakunaConfigParser(p), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(List.of(tm35)), "wmts_layer");
+
+            assertTrue(source.getTile(layer, "TM35", "EPSG:3067:0", 0, 0, "image/png", Map.of()).isPresent());
+            assertTrue(lastRequest.get(), lastRequest.get().contains("TILEMATRIX=EPSG%3A3067%3A0"));
         }
     }
 
