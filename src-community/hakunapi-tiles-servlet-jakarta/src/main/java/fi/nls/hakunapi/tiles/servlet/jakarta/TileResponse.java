@@ -2,11 +2,12 @@ package fi.nls.hakunapi.tiles.servlet.jakarta;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.zip.CRC32C;
 
-import jakarta.ws.rs.core.CacheControl;
 import jakarta.ws.rs.core.EntityTag;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Request;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.core.StreamingOutput;
@@ -24,17 +25,6 @@ import fi.nls.hakunapi.tiles.TileUpstreamException;
 /** Streams a {@link Tile} as the HTTP response. */
 public final class TileResponse {
     private static final Logger LOG = LoggerFactory.getLogger(TileResponse.class);
-
-    private static final CacheControl IMMUTABLE = immutable();
-
-    private static CacheControl immutable() {
-        CacheControl cc = new CacheControl();
-        cc.setNoTransform(false);
-        cc.setMaxAge(604800);
-
-        cc.getCacheExtension().put("immutable", null);
-        return cc;
-    }
 
     private TileResponse() {}
 
@@ -64,11 +54,15 @@ public final class TileResponse {
         return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, "Internal server error");
     }
 
-    public static Response ok(Tile tile, String defaultMediaType) {
+    /** cacheControl is the configured one, the tile's own wins; request may be null, then nothing is a 304. */
+    public static Response ok(Tile tile, String defaultMediaType, String cacheControl, Request request) {
         boolean preEncoded = tile.getContentEncoding() != null;
         String mediaType = tile.getMediaType() != null ? tile.getMediaType() : defaultMediaType;
+        if (tile.getCacheControl() != null) {
+            cacheControl = tile.getCacheControl();
+        }
         if (tile.getLength() >= 0) {
-            return precomputed(tile, mediaType, preEncoded);
+            return precomputed(tile, mediaType, preEncoded, cacheControl, request);
         }
         StreamingOutput write = out -> {
             try {
@@ -81,20 +75,49 @@ public final class TileResponse {
 
         StreamingOutput body = preEncoded ? (PreEncodedOutput) write::write : write;
 
-        Response.ResponseBuilder rb = Response.ok(body).type(mediaType);
+        Response.ResponseBuilder rb = Response.ok(body).type(mediaType)
+                .header(HttpHeaders.CACHE_CONTROL, cacheControl);
         if (preEncoded) {
             rb.header("Content-Encoding", tile.getContentEncoding());
         }
         return rb.build();
     }
 
-    private static Response precomputed(Tile tile, String mediaType, boolean preEncoded) {
+    /** The 304 answer when the client already has the tagged tile, otherwise null. */
+    static Response notModified(Request request, EntityTag tag, String cacheControl) {
+        Response.ResponseBuilder rb = request == null ? null : request.evaluatePreconditions(tag);
+        return rb == null ? null : rb.tag(tag).header(HttpHeaders.CACHE_CONTROL, cacheControl).build();
+    }
+
+    /** Weak, as the gzip filter sends another representation of the same tile under this tag. */
+    private static EntityTag entityTag(Tile tile, byte[] bytes) {
+        String own = tile.getCacheControl() != null ? tile.getETag() : null;
+        if (own != null) {
+            try {
+                return EntityTag.valueOf(own);
+            } catch (IllegalArgumentException e) {
+                LOG.debug("Ignoring malformed upstream ETag {}", own, e);
+            }
+        }
+        CRC32C crc = new CRC32C();
+        crc.update(bytes);
+        return new EntityTag(Long.toHexString(crc.getValue()) + '-' + bytes.length, true);
+    }
+
+    private static Response precomputed(Tile tile, String mediaType, boolean preEncoded, String cacheControl,
+            Request request) {
         byte[] bytes;
         try {
             bytes = tile.getBytes();
         } catch (Exception e) {
             LOG.warn("Failed to read tile", e);
             return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, "Failed to read tile");
+        }
+
+        EntityTag tag = entityTag(tile, bytes);
+        Response notModified = notModified(request, tag, cacheControl);
+        if (notModified != null) {
+            return notModified;
         }
 
         Object body = preEncoded ? new PreEncodedBytes(bytes) : bytes;
@@ -104,25 +127,17 @@ public final class TileResponse {
         if (preEncoded) {
             rb.header("Content-Encoding", tile.getContentEncoding());
         }
-        if (tile.getCacheControl() != null) {
-            rb.header(HttpHeaders.CACHE_CONTROL, tile.getCacheControl());
-            if (tile.getETag() != null) {
-                rb.header(HttpHeaders.ETAG, tile.getETag());
-            }
-            if (tile.getAge() != null) {
-                rb.header("Age", tile.getAge());
-            }
-        } else {
-            rb.tag(new EntityTag(tile.getTileMatrix() + '-' + tile.getTileRow() + '-'
-                    + tile.getTileCol() + '-' + bytes.length));
-            rb.cacheControl(IMMUTABLE);
+        rb.tag(tag);
+        rb.header(HttpHeaders.CACHE_CONTROL, cacheControl);
+        if (tile.getAge() != null) {
+            rb.header("Age", tile.getAge());
         }
         return rb.build();
     }
 
-    public static Response ok(List<Tile> parts, String mediaType) {
+    public static Response ok(List<Tile> parts, String mediaType, String cacheControl, Request request) {
         if (parts.size() == 1) {
-            return ok(parts.get(0), mediaType);
+            return ok(parts.get(0), mediaType, cacheControl, request);
         }
         for (int i = 0; i < parts.size(); i++) {
             String encoding = parts.get(i).getContentEncoding();
@@ -141,6 +156,6 @@ public final class TileResponse {
                 throw new IOException(e);
             }
         };
-        return Response.ok(body).type(mediaType).build();
+        return Response.ok(body).type(mediaType).header(HttpHeaders.CACHE_CONTROL, cacheControl).build();
     }
 }

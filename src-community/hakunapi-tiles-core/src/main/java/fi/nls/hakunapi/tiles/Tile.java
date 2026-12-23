@@ -18,7 +18,7 @@ public interface Tile {
     /** HTTP Content-Encoding of the body; null when uncompressed. */
     String getContentEncoding();
 
-    /** HTTP Cache-Control of the tile; null = a stored tile, cacheable for long (the servlet's default). */
+    /** HTTP Cache-Control of the tile; null = the one configured for the layer or service. */
     default String getCacheControl() {
         return null;
     }

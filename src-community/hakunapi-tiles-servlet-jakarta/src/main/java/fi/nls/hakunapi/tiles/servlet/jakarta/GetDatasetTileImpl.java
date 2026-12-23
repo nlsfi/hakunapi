@@ -14,11 +14,11 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.CacheControl;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.EntityTag;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.Request;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.core.UriInfo;
@@ -45,17 +45,6 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
     private static final String SENDFILE_FILENAME = "org.apache.tomcat.sendfile.filename";
     private static final String SENDFILE_START = "org.apache.tomcat.sendfile.start";
     private static final String SENDFILE_END = "org.apache.tomcat.sendfile.end";
-
-    private static final CacheControl IMMUTABLE = immutable();
-
-    private static CacheControl immutable() {
-        CacheControl cc = new CacheControl();
-        cc.setNoTransform(false);
-        cc.setMaxAge(604800);
-
-        cc.getCacheExtension().put("immutable", null);
-        return cc;
-    }
 
     @Context
     private HttpServletRequest request;
@@ -84,7 +73,8 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
             @PathParam("tileRow") long tileRow,
             @PathParam("tileCol") long tileCol,
             @QueryParam("collections") String collectionsParam,
-            @Context UriInfo uriInfo) {
+            @Context UriInfo uriInfo,
+            @Context Request conditional) {
         List<VectorTileLayer> layers = participatingLayers(tileMatrixSetId);
         if (layers.isEmpty()) {
             return ResponseUtil.exception(Status.NOT_FOUND, "Unsupported tileMatrixSetId");
@@ -103,7 +93,8 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
         } else if (layers.size() == 1) {
             AcceleratedTilesets.Entry entry = accelerated.get(layers.get(0).getId());
             if (entry != null) {
-                Response range = range(entry, tileMatrix, tileRow, tileCol);
+                Response range = range(entry, tileMatrix, tileRow, tileCol,
+                        tiles.getCacheControl(layers.get(0).getId()), conditional);
                 if (range != null) {
                     return range;
                 }
@@ -115,6 +106,7 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
         try {
             Set<String> rendered = new LinkedHashSet<>();
             List<Tile> parts = new ArrayList<>(layers.size());
+            String cacheControl = tiles.getCacheControl();
             for (int i = 0; i < layers.size(); i++) {
                 VectorTileLayer layer = layers.get(i);
                 if (requested != null && !contributes(layer, requested)) {
@@ -128,10 +120,15 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
                     continue;
                 }
                 Map<String, String> requestParams = whitelistedParams(layer, uriInfo);
-                layer.getSource()
+                Tile tile = layer.getSource()
                         .getTile(layer, tileMatrixSetId, tileMatrix, tileRow, tileCol, collections,
                                 mediaType, requestParams)
-                        .ifPresent(parts::add);
+                        .orElse(null);
+                if (tile != null) {
+                    // a tile of one layer is cached as that layer's, a composed one as the service's
+                    cacheControl = parts.isEmpty() ? tiles.getCacheControl(layer.getId()) : tiles.getCacheControl();
+                    parts.add(tile);
+                }
             }
             if (parts.isEmpty()) {
                 return ResponseUtil.exception(Status.NOT_FOUND, "Tile not found");
@@ -142,13 +139,14 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
                         + " several tilesets, one of which serves " + encoding + "-encoded tiles"
                         + " that cannot be composed");
             }
-            return TileResponse.ok(parts, mediaType);
+            return TileResponse.ok(parts, mediaType, cacheControl, conditional);
         } catch (Exception e) {
             return TileResponse.error(e);
         }
     }
 
-    private Response range(AcceleratedTilesets.Entry entry, String tileMatrix, long tileRow, long tileCol) {
+    Response range(AcceleratedTilesets.Entry entry, String tileMatrix, long tileRow, long tileCol,
+            String cacheControl, Request conditional) {
         int z;
         try {
             z = Integer.parseInt(tileMatrix);
@@ -170,7 +168,15 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
         int length = TileLocator.length(packed);
         String encoding = entry.contentEncoding();
 
-        EntityTag etag = new EntityTag(offset + "-" + length);
+        // the bytes are not read here: the position identifies the content only within one version of the file
+        EntityTag etag = entry.version() == null ? null
+                : new EntityTag(offset + "-" + length + "-" + entry.version(), true);
+        if (etag != null) {
+            Response notModified = TileResponse.notModified(conditional, etag, cacheControl);
+            if (notModified != null) {
+                return notModified;
+            }
+        }
 
         if (entry.sendfilePath() != null && request != null) {
             sendfile(entry, offset, length);
@@ -178,7 +184,7 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
                     .type(entry.mediaType())
                     .header(HttpHeaders.CONTENT_LENGTH, length)
                     .tag(etag)
-                    .cacheControl(IMMUTABLE);
+                    .header(HttpHeaders.CACHE_CONTROL, cacheControl);
             if (encoding != null) {
                 sf.header(HttpHeaders.CONTENT_ENCODING, encoding);
             }
@@ -192,7 +198,7 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
         Response.ResponseBuilder rb = Response.ok()
                 .type(entry.mediaType())
                 .tag(etag)
-                .cacheControl(IMMUTABLE)
+                .header(HttpHeaders.CACHE_CONTROL, cacheControl)
                 .header(X_ACCEL_REDIRECT, entry.redirectUri(offset, length, encoding));
 
         if (encoding != null) {

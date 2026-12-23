@@ -101,11 +101,20 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
 
         AcceleratedTilesets accelerated = readAcceleratedTilesets(vectorLayers);
 
+        Map<String, String> cacheControls = new HashMap<>();
+        for (VectorTileLayer layer : vectorLayers) {
+            cacheControls.put(layer.getId(), parser.readCacheControl(layer.getId()));
+        }
+        for (MapTileLayer layer : mapLayers) {
+            cacheControls.put(layer.getId(), parser.readCacheControl(layer.getId()));
+        }
+
         LOG.info("OGC API - Tiles: {} vector layer(s) ({} tiles-only), {} map layer(s), {} sent as a range",
                 vectorLayers.size(), collectionless.size(), mapLayers.size(),
                 accelerated.getTilesetIds().size());
         return new TilesApiExtension(
-                new TilesServiceConfig(vectorLayers, mapLayers, tileMatrixSets, collections), collectionless,
+                new TilesServiceConfig(vectorLayers, mapLayers, tileMatrixSets, collections,
+                        parser.readCacheControl(), cacheControls), collectionless,
                 accelerated, !published.isEmpty());
     }
 

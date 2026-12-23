@@ -22,6 +22,7 @@ import fi.nls.hakunapi.tiles.MapTileLayer;
 import fi.nls.hakunapi.tiles.TileMatrix;
 import fi.nls.hakunapi.tiles.TileMatrixSet;
 import fi.nls.hakunapi.tiles.TileMatrixSetRegistry;
+import fi.nls.hakunapi.tiles.TilesServiceConfig;
 import fi.nls.hakunapi.tiles.MapTileSource;
 import fi.nls.hakunapi.tiles.VectorTileLayer;
 import fi.nls.hakunapi.tiles.dataset.TileDataset;
@@ -63,6 +64,16 @@ public class TilesConfigParser {
         return Boolean.parseBoolean(cfg.get(PROP_VECTOR, "false"));
     }
 
+
+    /** default.tiles.layers.cacheControl: the Cache-Control of the service's tiles. */
+    public String readCacheControl() {
+        return cfg.get("default." + PROP_LAYERS + ".cacheControl", TilesServiceConfig.DEFAULT_CACHE_CONTROL);
+    }
+
+    /** tiles.layers.&lt;layerId&gt;.cacheControl, defaulting to the service's. */
+    public String readCacheControl(String layerId) {
+        return cfg.get(PROP_LAYERS + "." + layerId + ".cacheControl", readCacheControl());
+    }
 
     public TileMatrixSetRegistry readTileMatrixSets() {
         Collection<TileMatrixSet> additional = new ArrayList<>();

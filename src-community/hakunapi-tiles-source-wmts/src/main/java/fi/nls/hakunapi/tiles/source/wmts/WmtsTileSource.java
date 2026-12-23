@@ -224,7 +224,7 @@ public class WmtsTileSource implements MapTileSource {
                     + " instead of " + cfg.format() + " for " + withoutQuery(uri));
         }
         String tileMediaType = resp.contentType() != null ? type : cfg.format();
-        // the upstream's caching, not the immutable default of a stored tile
+        // the upstream's caching, not the configured one of the layer
         List<String> upstreamCacheControl = resp.headers().allValues("Cache-Control");
         String cacheControl = upstreamCacheControl.isEmpty() ? DEFAULT_CACHE_CONTROL
                 : String.join(", ", upstreamCacheControl);

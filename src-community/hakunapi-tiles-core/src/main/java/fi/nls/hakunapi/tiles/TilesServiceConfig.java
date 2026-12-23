@@ -11,10 +11,15 @@ import fi.nls.hakunapi.core.FeatureType;
 /** Kept apart from FeatureServiceConfig so hakunapi-core has no dependency on the tiles module. */
 public class TilesServiceConfig {
 
+    /** Not immutable: tile URLs carry no version, so a client has to be able to see an updated dataset. */
+    public static final String DEFAULT_CACHE_CONTROL = "max-age=3600";
+
     private final Map<String, VectorTileLayer> vectorLayers;
     private final Map<String, MapTileLayer> mapLayers;
     private final TileMatrixSetRegistry tileMatrixSets;
     private final Map<String, FeatureType> dataCollections;
+    private final String cacheControl;
+    private final Map<String, String> layerCacheControls;
 
     public TilesServiceConfig(List<VectorTileLayer> vectorLayers, List<MapTileLayer> mapLayers,
             TileMatrixSetRegistry tileMatrixSets) {
@@ -24,6 +29,13 @@ public class TilesServiceConfig {
     /** dataCollections are all configured collections, also those the service does not publish. */
     public TilesServiceConfig(List<VectorTileLayer> vectorLayers, List<MapTileLayer> mapLayers,
             TileMatrixSetRegistry tileMatrixSets, Map<String, FeatureType> dataCollections) {
+        this(vectorLayers, mapLayers, tileMatrixSets, dataCollections, DEFAULT_CACHE_CONTROL, Map.of());
+    }
+
+    /** cacheControl is the Cache-Control of the service's tiles, layerCacheControls that of each layer by id. */
+    public TilesServiceConfig(List<VectorTileLayer> vectorLayers, List<MapTileLayer> mapLayers,
+            TileMatrixSetRegistry tileMatrixSets, Map<String, FeatureType> dataCollections,
+            String cacheControl, Map<String, String> layerCacheControls) {
         Map<String, VectorTileLayer> vmap = new LinkedHashMap<>();
         for (VectorTileLayer layer : vectorLayers) {
             vmap.put(layer.getId(), layer);
@@ -36,6 +48,16 @@ public class TilesServiceConfig {
         this.mapLayers = mmap;
         this.tileMatrixSets = tileMatrixSets;
         this.dataCollections = Map.copyOf(dataCollections);
+        this.cacheControl = cacheControl;
+        this.layerCacheControls = Map.copyOf(layerCacheControls);
+    }
+
+    public String getCacheControl() {
+        return cacheControl;
+    }
+
+    public String getCacheControl(String layerId) {
+        return layerCacheControls.getOrDefault(layerId, cacheControl);
     }
 
     public FeatureType getDataCollection(String id) {

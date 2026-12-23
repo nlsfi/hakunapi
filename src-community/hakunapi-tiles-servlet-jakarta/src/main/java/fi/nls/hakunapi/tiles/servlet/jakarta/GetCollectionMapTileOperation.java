@@ -14,6 +14,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.Request;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.core.UriInfo;
@@ -67,7 +68,8 @@ public class GetCollectionMapTileOperation implements DynamicPathOperation, Dyna
             @PathParam("tileMatrix") String tileMatrix,
             @PathParam("tileRow") long tileRow,
             @PathParam("tileCol") long tileCol,
-            @Context UriInfo uriInfo) {
+            @Context UriInfo uriInfo,
+            @Context Request request) {
         MapTileLayer layer = tiles.getMapLayer(collectionId).orElse(null);
         if (layer == null) {
             return ResponseUtil.exception(Status.NOT_FOUND, "Collection has no map tiles");
@@ -84,7 +86,7 @@ public class GetCollectionMapTileOperation implements DynamicPathOperation, Dyna
             if (tile == null) {
                 return ResponseUtil.exception(Status.NOT_FOUND, "Tile not found");
             }
-            return TileResponse.ok(tile, mediaType);
+            return TileResponse.ok(tile, mediaType, tiles.getCacheControl(collectionId), request);
         } catch (Exception e) {
             return TileResponse.error(e);
         }
