@@ -46,6 +46,8 @@ public class WmtsTileSource implements MapTileSource {
     public static final String TYPE = "wmts";
     /** Largest tile the default upstream reads. */
     private static final int MAX_TILE_BYTES = 5 * 1024 * 1024;
+    private static final Set<String> RASTER_TYPES = Set.of("image/png", "image/jpeg", "image/webp", "image/gif",
+            "image/avif", "image/tiff");
     /** Cache-Control of a tile whose upstream sent none: short, the upstream may change it any time. */
     public static final String DEFAULT_CACHE_CONTROL = "max-age=60";
 
@@ -189,16 +191,15 @@ public class WmtsTileSource implements MapTileSource {
             throw new TileUpstreamException(status == 429 || status == 504 ? status : 502,
                     "Upstream WMTS GetTile failed: HTTP " + status + " for " + withoutQuery(uri), retryAfter, null);
         }
-        // MML answers an out-of-coverage .jpg request with a no-data image/png: any image/* passes, labelled as the upstream sent it
-        String tileMediaType = cfg.format();
-        if (resp.contentType() != null) {
-            String ct = resp.contentType().split(";", 2)[0].trim().toLowerCase();
-            if (!ct.startsWith("image/")) {
-                throw new TileUpstreamException(502, "Upstream WMTS GetTile returned Content-Type " + resp.contentType()
-                        + " instead of " + cfg.format() + " for " + withoutQuery(uri));
-            }
-            tileMediaType = ct;
+        // MML answers an out-of-coverage .jpg request with a no-data image/png: any raster type passes, labelled as
+        // the upstream sent it. SVG must not: opened from the tile URL it runs script in this service's origin.
+        String sent = resp.contentType() != null ? resp.contentType() : cfg.format();
+        String type = essence(sent);
+        if (!RASTER_TYPES.contains(type) && (type.contains("svg") || !type.equals(essence(cfg.format())))) {
+            throw new TileUpstreamException(502, "Upstream WMTS GetTile returned Content-Type " + sent
+                    + " instead of " + cfg.format() + " for " + withoutQuery(uri));
         }
+        String tileMediaType = resp.contentType() != null ? type : cfg.format();
         // the upstream's caching, not the immutable default of a stored tile
         String cacheControl = resp.headers().firstValue("Cache-Control").orElse(DEFAULT_CACHE_CONTROL);
         String etag = resp.headers().firstValue("ETag").orElse(null);
@@ -299,6 +300,11 @@ public class WmtsTileSource implements MapTileSource {
             sb.append(sb.indexOf("?") < 0 ? '?' : '&');
             sb.append(enc(e.getKey())).append('=').append(enc(e.getValue()));
         }
+    }
+
+    /** Media type without parameters, lower case. */
+    private static String essence(String mediaType) {
+        return mediaType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
     }
 
     private static String enc(String s) {

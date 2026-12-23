@@ -320,6 +320,22 @@ public class WmtsTileSourceTest {
         }
     }
 
+    @Test
+    public void onlyRasterImagesArePassed() throws Exception {
+        for (String type : new String[] { "image/svg+xml", "IMAGE/SVG+XML; charset=utf-8", "image/", "text/html" }) {
+            assertEquals(type, 502, failure((uri, timeout) -> new WmtsUpstream.Response(200, type, PNG_BYTES)));
+        }
+        Properties p = baseProps();
+        p.setProperty("tiles.layers.wmts_layer.wmts.format", "image/svg+xml");
+        try (WmtsTileSource source = new WmtsTileSource(
+                (uri, timeout) -> new WmtsUpstream.Response(200, null, PNG_BYTES))) {
+            MapTileLayer layer = source.parse(new HakunaConfigParser(p), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer");
+            assertThrows(TileUpstreamException.class,
+                    () -> source.getTile(layer, "WebMercatorQuad", "5", 12, 7, "image/svg+xml", Map.of()));
+        }
+    }
+
     private int failure(WmtsUpstream upstream) throws Exception {
         try (WmtsTileSource source = new WmtsTileSource(upstream)) {
             MapTileLayer layer = source.parse(new HakunaConfigParser(baseProps()), Path.of("."),
