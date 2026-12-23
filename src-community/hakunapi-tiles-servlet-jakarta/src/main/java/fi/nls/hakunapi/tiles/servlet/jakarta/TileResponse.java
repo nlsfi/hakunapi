@@ -52,7 +52,8 @@ public final class TileResponse {
             };
             Response.ResponseBuilder rb = Response.status(u.getStatus())
                     .entity(new FeaturesException(u.getStatus(), description))
-                    .type(MediaType.APPLICATION_JSON);
+                    .type(MediaType.APPLICATION_JSON)
+                    .header(HttpHeaders.CACHE_CONTROL, "no-store"); // an outage must not stay in caches
             if (u.getRetryAfterSeconds() != null) {
                 rb.header(HttpHeaders.RETRY_AFTER, u.getRetryAfterSeconds());
             }
@@ -102,9 +103,16 @@ public final class TileResponse {
         if (preEncoded) {
             rb.header("Content-Encoding", tile.getContentEncoding());
         }
-        rb.tag(new EntityTag(tile.getTileMatrix() + '-' + tile.getTileRow() + '-'
-                + tile.getTileCol() + '-' + bytes.length));
-        rb.cacheControl(IMMUTABLE);
+        if (tile.getCacheControl() != null) {
+            rb.header(HttpHeaders.CACHE_CONTROL, tile.getCacheControl());
+            if (tile.getETag() != null) {
+                rb.header(HttpHeaders.ETAG, tile.getETag());
+            }
+        } else {
+            rb.tag(new EntityTag(tile.getTileMatrix() + '-' + tile.getTileRow() + '-'
+                    + tile.getTileCol() + '-' + bytes.length));
+            rb.cacheControl(IMMUTABLE);
+        }
         return rb.build();
     }
 

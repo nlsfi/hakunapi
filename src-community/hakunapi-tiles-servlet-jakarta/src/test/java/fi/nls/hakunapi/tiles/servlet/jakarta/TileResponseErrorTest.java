@@ -3,12 +3,15 @@ package fi.nls.hakunapi.tiles.servlet.jakarta;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import jakarta.ws.rs.core.Response;
 
 import org.junit.Test;
 
 import fi.nls.hakunapi.core.schemas.FeaturesException;
+import fi.nls.hakunapi.tiles.BytesTile;
+import fi.nls.hakunapi.tiles.Tile;
 import fi.nls.hakunapi.tiles.TileUpstreamException;
 
 public class TileResponseErrorTest {
@@ -19,6 +22,27 @@ public class TileResponseErrorTest {
         assertEquals(504, r.getStatus());
         assertFalse(description(r).contains("upstream.example"));
         assertNull(r.getHeaderString("Retry-After"));
+        assertEquals("no-store", r.getHeaderString("Cache-Control"));
+    }
+
+    @Test
+    public void tileWithItsOwnCachingKeepsIt() {
+        Tile own = new BytesTile("T", "5", 1, 2, "image/png", new byte[3]) {
+            @Override
+            public String getCacheControl() {
+                return "private, max-age=60";
+            }
+
+            @Override
+            public String getETag() {
+                return "\"t1\"";
+            }
+        };
+        Response r = TileResponse.ok(own, "image/png");
+        assertEquals("private, max-age=60", r.getHeaderString("Cache-Control"));
+        assertEquals("\"t1\"", r.getHeaderString("ETag"));
+        Response stored = TileResponse.ok(new BytesTile("T", "5", 1, 2, "image/png", new byte[3]), "image/png");
+        assertTrue(stored.getHeaderString("Cache-Control").contains("immutable"));
     }
 
     @Test

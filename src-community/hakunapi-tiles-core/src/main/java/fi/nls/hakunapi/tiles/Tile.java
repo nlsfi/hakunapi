@@ -18,6 +18,16 @@ public interface Tile {
     /** HTTP Content-Encoding of the body; null when uncompressed. */
     String getContentEncoding();
 
+    /** HTTP Cache-Control of the tile; null = a stored tile, cacheable for long (the servlet's default). */
+    default String getCacheControl() {
+        return null;
+    }
+
+    /** HTTP ETag of the tile (quoted), used only with {@link #getCacheControl()}; null for none. */
+    default String getETag() {
+        return null;
+    }
+
     /** May be called once. */
     void writeTo(OutputStream out) throws Exception;
 

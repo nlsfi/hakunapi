@@ -39,6 +39,8 @@ public class WmtsTileSource implements MapTileSource {
     private static final Logger LOG = LoggerFactory.getLogger(WmtsTileSource.class);
 
     public static final String TYPE = "wmts";
+    /** Cache-Control of a tile whose upstream sent none: short, the upstream may change it any time. */
+    public static final String DEFAULT_CACHE_CONTROL = "max-age=60";
 
     private static final Pattern TILE_MATRIX = Pattern.compile("[A-Za-z0-9_.:-]+");
     private static final Pattern REST_PLACEHOLDER =
@@ -60,7 +62,7 @@ public class WmtsTileSource implements MapTileSource {
             HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(uri).timeout(timeout).GET().build(),
                     HttpResponse.BodyHandlers.ofByteArray());
             return new WmtsUpstream.Response(r.statusCode(), r.headers().firstValue("Content-Type").orElse(null),
-                    r.body());
+                    r.body(), r.headers());
         };
     }
 
@@ -175,15 +177,31 @@ public class WmtsTileSource implements MapTileSource {
         }
         if (status != 200) {
             // a redirect is a failure too: the upstream is fetched only at the configured address
+            Long retryAfter = status != 429 ? null
+                    : resp.headers().firstValue("Retry-After").filter(v -> v.matches("\\d{1,9}")).map(Long::valueOf)
+                            .orElse(null);
             throw new TileUpstreamException(status == 429 || status == 504 ? status : 502,
-                    "Upstream WMTS GetTile failed: HTTP " + status + " for " + withoutQuery(uri));
+                    "Upstream WMTS GetTile failed: HTTP " + status + " for " + withoutQuery(uri), retryAfter, null);
         }
         String contentType = resp.contentType();
         if (contentType != null && !contentType.split(";", 2)[0].trim().equalsIgnoreCase(cfg.format())) {
             throw new TileUpstreamException(502, "Upstream WMTS GetTile returned Content-Type " + contentType
                     + " instead of " + cfg.format() + " for " + withoutQuery(uri));
         }
-        return Optional.of(new BytesTile(tileMatrixSetId, tileMatrix, tileRow, tileCol, cfg.format(), resp.body()));
+        // the upstream's caching, not the immutable default of a stored tile
+        String cacheControl = resp.headers().firstValue("Cache-Control").orElse(DEFAULT_CACHE_CONTROL);
+        String etag = resp.headers().firstValue("ETag").orElse(null);
+        return Optional.of(new BytesTile(tileMatrixSetId, tileMatrix, tileRow, tileCol, cfg.format(), resp.body()) {
+            @Override
+            public String getCacheControl() {
+                return cacheControl;
+            }
+
+            @Override
+            public String getETag() {
+                return etag;
+            }
+        });
     }
 
     @Override
