@@ -1,10 +1,16 @@
 package fi.nls.hakunapi.tiles.source.pmtiles;
 
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.zip.GZIPOutputStream;
 
 import org.junit.Test;
@@ -28,6 +34,26 @@ public class PMTilesArchiveTest {
             }
             return header;
         }));
+    }
+
+    @Test
+    public void openWithAKnownRootDirectoryReadsOnlyTheTile() throws Exception {
+        Path path = Paths.get("src/test/resources/test_fixture_1.pmtiles");
+        try (FileRangeReader file = new FileRangeReader(path)) {
+            PMTilesHeader header = PMTilesHeader.parse(file.readRange(0, PMTilesHeader.LENGTH));
+            Directory root = Directory.parse(Compression.decode(header.internalCompression(),
+                    file.readRange(header.rootDirOffset(), (int) header.rootDirLength())));
+            List<Long> reads = new ArrayList<>();
+            PMTilesArchive archive = PMTilesArchive.open((offset, length) -> {
+                reads.add(offset);
+                return file.readRange(offset, length);
+            }, header, root);
+            assertEquals(0, reads.size());
+
+            byte[] tile = archive.getTile(0, 0, 0).get();
+            assertEquals(1, reads.size());
+            assertArrayEquals(PMTilesArchive.open(file).getTile(0, 0, 0).get(), tile);
+        }
     }
 
     private static byte[] header(long rootDirLength, byte internalCompression) {

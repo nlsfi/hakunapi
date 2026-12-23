@@ -31,7 +31,12 @@ public class PMTilesArchive implements AutoCloseable {
         PMTilesHeader header = PMTilesHeader.parse(headerBytes);
         byte[] rootRaw = reader.readRange(header.rootDirOffset(), toDirectoryLength(header.rootDirLength()));
         Directory rootDir = Directory.parse(Compression.decode(header.internalCompression(), rootRaw));
-        return new PMTilesArchive(reader, header, rootDir);
+        return open(reader, header, rootDir);
+    }
+
+    /** Opens an archive whose header and root directory the caller already has, without reading anything. */
+    public static PMTilesArchive open(RangeReader reader, PMTilesHeader header, Directory rootDirectory) {
+        return new PMTilesArchive(reader, header, rootDirectory);
     }
 
     public PMTilesHeader getHeader() {
