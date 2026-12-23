@@ -47,6 +47,11 @@ archive's JSON metadata, if it lists exactly one layer. If it lists several, or
 the metadata is missing, broken or larger than 4 MiB (16 MiB inflated), the
 collection id is used and a line is logged.
 
+Archives published together under `/tiles` need different layer names: those with
+the same name are described as one layer, with the title and fields of the first.
+`pmtiles.layer` only changes the advertised name, so give the layers different
+names when the archives are made.
+
 `pmtiles.sendfile` builds an in-memory index of tile locations at startup.
 
 PMTiles addresses tiles by XYZ zoom level, so every tile matrix set the layer is

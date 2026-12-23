@@ -1,6 +1,6 @@
 package fi.nls.hakunapi.tiles.schemas;
 
-/** The id is the collection id and the layer name inside the encoded tile (a style source-layer). */
+/** The id is the layer name inside the encoded tile (a style source-layer), by default the collection id. */
 public class GeospatialData {
 
     private final String id;
