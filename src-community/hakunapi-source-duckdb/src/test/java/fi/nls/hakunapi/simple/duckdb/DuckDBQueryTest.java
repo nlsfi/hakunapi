@@ -396,6 +396,13 @@ public class DuckDBQueryTest {
                 assertTrue(e.getMessage(), e.getMessage().startsWith("Columns of " + second));
             }
         }
+        // A file whose name is a pattern matching another one must not be compared as that other one
+        Path pattern = Files.copy(write(differing[0]), first.resolveSibling("par[t].parquet"));
+        pattern.toFile().deleteOnExit();
+        try (DuckDBSimpleSource files = new DuckDBSimpleSource()) {
+            HakunaConfigParser cfg = filesConfig(first.getParent() + "/*.parquet");
+            assertThrows(IllegalArgumentException.class, () -> readCollection(files, cfg, "files"));
+        }
     }
 
     private static Path write(String select) throws Exception {

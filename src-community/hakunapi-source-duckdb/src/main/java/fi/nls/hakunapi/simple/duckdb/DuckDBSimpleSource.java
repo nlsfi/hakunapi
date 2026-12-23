@@ -574,7 +574,7 @@ public class DuckDBSimpleSource implements SimpleSource {
                 throw new IllegalArgumentException("File " + file + " is included twice in " + files);
             }
             // Partition columns come from the path, not from the file
-            Map<String, String> columns = describe(ds, "'" + escape(file) + "', hive_partitioning = false");
+            Map<String, String> columns = describe(ds, "'" + escape(toPattern(file)) + "', hive_partitioning = false");
             if (expected == null) {
                 expected = columns;
             } else if (!columns.equals(expected)) {
@@ -582,6 +582,11 @@ public class DuckDBSimpleSource implements SimpleSource {
                         "Columns of %s %s differ from columns of %s %s", file, columns, rows.get(0)[0], expected));
             }
         }
+    }
+
+    /** read_parquet reads a path as a pattern: one that matches just the named file. http(s) has no patterns. */
+    private static String toPattern(String file) {
+        return file.startsWith("http://") || file.startsWith("https://") ? file : file.replaceAll("[\\[*?]", "[$0]");
     }
 
     /** Column name to DuckDB type name, in file order. */
