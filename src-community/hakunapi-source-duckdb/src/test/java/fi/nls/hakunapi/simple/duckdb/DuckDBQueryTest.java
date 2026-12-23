@@ -353,6 +353,70 @@ public class DuckDBQueryTest {
         }
     }
 
+    /** Each file in a directory of its own, so each needs to be allowed; the column order is free */
+    @Test
+    public void testSeveralFilesAreOneCollection() throws Exception {
+        Path first = write("SELECT * FROM (VALUES (1::BIGINT, 'b', 1), (3::BIGINT, 'd', 3)) t(id, name, n)");
+        Path second = write("SELECT * FROM (VALUES ('a', 2::BIGINT, 2), ('c', 4::BIGINT, NULL)) t(name, id, n)");
+        try (DuckDBSimpleSource files = new DuckDBSimpleSource()) {
+            FeatureType ft = readCollection(files, filesConfig(first + " , " + second), "files");
+            HakunaProperty name = ft.getProperties().get(0);
+            // Not null only when it is so in every file
+            assertTrue(!name.nullable());
+            assertTrue(ft.getProperties().get(1).nullable());
+
+            GetFeatureCollection col = new GetFeatureCollection(ft);
+            col.addFilter(Filter.greaterThan(name, "a"));
+            col.setOrderBy(List.of(new OrderBy(name, true)));
+            List<Long> ids = new ArrayList<>();
+            try (FeatureStream fs = ft.getFeatureProducer().getFeatures(request(10), col)) {
+                while (fs.hasNext()) {
+                    ids.add(fs.next().getLong(0));
+                }
+            }
+            assertEquals(List.of(1L, 4L, 3L), ids);
+        }
+    }
+
+    /** DuckDB would cast 2.7 to 3, or leave the extra column out, without a word */
+    @Test
+    public void testFilesWithDifferingColumnsFail() throws Exception {
+        Path first = write("SELECT 1::BIGINT AS id, 1 AS n");
+        String[] differing = {
+                "SELECT 2::BIGINT AS id, 2.7::DOUBLE AS n",
+                "SELECT 2::BIGINT AS id, 2 AS n, 3 AS extra",
+                "SELECT 2::BIGINT AS id, 2 AS \"N\""
+        };
+        for (String select : differing) {
+            Path second = write(select);
+            try (DuckDBSimpleSource files = new DuckDBSimpleSource()) {
+                HakunaConfigParser cfg = filesConfig(first + "," + second);
+                IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                        () -> readCollection(files, cfg, "files"));
+                assertTrue(e.getMessage(), e.getMessage().startsWith("Columns of " + second));
+            }
+        }
+    }
+
+    private static Path write(String select) throws Exception {
+        Path parquet = Files.createTempDirectory("duckdb-files").resolve("part.parquet");
+        parquet.toFile().getParentFile().deleteOnExit();
+        parquet.toFile().deleteOnExit();
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
+                DuckDBConnection c = db.connect()) {
+            c.execute("COPY (" + select + ") TO '" + parquet.toString().replace('\\', '/') + "' (FORMAT parquet)");
+        }
+        return parquet;
+    }
+
+    private static HakunaConfigParser filesConfig(String table) {
+        Properties props = new Properties();
+        props.put("collections.files.table", table.replace('\\', '/'));
+        props.put("collections.files.id.mapping", "id");
+        props.put("collections.files.properties", "*");
+        return new HakunaConfigParser(props);
+    }
+
     @Test
     public void testRunningQueryIsInterrupted() throws Exception {
         // Rows at first, so executing returns, then a fetch that never finds another one

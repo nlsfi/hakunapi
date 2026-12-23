@@ -56,7 +56,7 @@ public class SimpleDuckDB implements FeatureProducer {
 
         StringBuilder q = new StringBuilder();
         List<ValueMapper> mappers = DuckDBUtil.select(q, col.getProperties(), ctx);
-        DuckDBUtil.from(q, ft.getParquetPath(), ft.getPrimaryTable());
+        DuckDBUtil.from(q, ft.getParquetPaths(), ft.getPrimaryTable());
         DuckDBUtil.where(q, filters);
         if (limit != LimitParam.UNLIMITED) {
             DuckDBUtil.orderBy(q, col.getOrderBy());
@@ -96,7 +96,7 @@ public class SimpleDuckDB implements FeatureProducer {
         List<Filter> filters = col.getFilters();
 
         StringBuilder q = new StringBuilder("SELECT COUNT(*)");
-        DuckDBUtil.from(q, ft.getParquetPath(), ft.getPrimaryTable());
+        DuckDBUtil.from(q, ft.getParquetPaths(), ft.getPrimaryTable());
         DuckDBUtil.where(q, filters);
         String query = q.toString();
 

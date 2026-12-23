@@ -6,6 +6,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.StringJoiner;
 
 import fi.nls.hakunapi.core.OrderBy;
 import fi.nls.hakunapi.core.QueryContext;
@@ -144,11 +145,20 @@ public class DuckDBUtil {
      * DuckDB GeoParquet relation: {@code read_parquet('<path>') AS "table"}. The alias lets the rest
      * of the query (and the filter SQL) reference columns the same way the PostGIS source does.
      */
-    public static void from(StringBuilder query, String parquetPath, String table) {
+    public static void from(StringBuilder query, String[] parquetPaths, String table) {
         query.append(" FROM read_parquet(");
-        query.append('\'').append(parquetPath.replace("'", "''")).append('\'');
+        query.append(toFiles(parquetPaths));
         query.append(") AS ");
         query.append(SQLUtil.quote(table));
+    }
+
+    /** The file argument of read_parquet and parquet_*: {@code 'a'}, or {@code ['a','b']} for many */
+    protected static String toFiles(String[] paths) {
+        StringJoiner files = paths.length == 1 ? new StringJoiner("") : new StringJoiner(",", "[", "]");
+        for (String path : paths) {
+            files.add("'" + path.replace("'", "''") + "'");
+        }
+        return files.toString();
     }
 
     public static void where(StringBuilder q, List<Filter> filters) {

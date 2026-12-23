@@ -5,7 +5,7 @@ A `SimpleSource` that serves features from [GeoParquet](https://geoparquet.org/)
 
 DuckDB is used through its C API with Java's FFM API, so the module needs **Java 22 or newer** and
 is only built when Maven runs on one (the `ffm` profile in `src-community/pom.xml`). Each collection
-is backed by a parquet file (or glob); queries run against `read_parquet('<path>')`. The `spatial`
+is backed by one or more parquet files (or globs); queries run against `read_parquet(...)`. The `spatial`
 extension is installed and loaded automatically at startup.
 
 ## libduckdb
@@ -163,7 +163,7 @@ db.classes=fi.nls.hakunapi.simple.duckdb.DuckDBSimpleSource
 ```properties
 collections=roads
 
-# Path or glob to the GeoParquet file(s). Becomes read_parquet('<table>').
+# Path or glob to the GeoParquet file(s), or a comma separated list of them (see below).
 collections.roads.table=/data/roads.parquet
 
 # Relation alias used in generated SQL. Defaults to the collection id.
@@ -186,6 +186,22 @@ collections.roads.properties=name,class
 
 `id.mapping`, `geometry.mapping`, `geometry.bbox` and `properties.<name>.mapping` are column names
 (optionally in double quotes), never SQL expressions: every name is quoted in the generated SQL.
+
+## Several files
+
+`table` can list files, globs and URLs, served as one collection:
+
+```properties
+collections.roads.table=/data/roads-north.parquet,/data/roads-south.parquet
+```
+
+- Every file, also every file a glob matches, must have the same column names (case included) and
+  types; the order may differ. This is checked at startup, which fails on a difference.
+- Ids must be unique across the files, or fetching by id returns only one of the features. This is
+  not checked.
+- The list is split at every comma and there is no escape, so a path or URL containing a comma cannot
+  be used.
+- Each entry is opened up to DuckDB as described under [File access](#file-access).
 
 ## Nullability
 
@@ -225,7 +241,7 @@ GeoParquet read performance comes from row-group / page pruning, not from the WK
 
 - Geometry is read as plain WKB via `ST_AsWKB`, in place from DuckDB's result memory (SRID comes
   from config, not the blob).
-- Single-file collections only; cross-file joins are not yet supported.
+- Cross-file joins are not supported.
 - Reprojection: if DuckDB-side projection (`sourceproj=true`) is not used, geometries are reprojected
   in the JVM by the core machinery.
 

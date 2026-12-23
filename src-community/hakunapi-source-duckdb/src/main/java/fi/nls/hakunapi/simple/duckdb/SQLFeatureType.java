@@ -9,12 +9,12 @@ public class SQLFeatureType extends SimpleFeatureType {
 
     /**
      * Relation the queries run against. For DuckDB GeoParquet this is the table
-     * alias the source assigns to {@code read_parquet('<path>')}.
+     * alias the source assigns to {@code read_parquet(...)}.
      */
     private String primaryTable;
 
-    /** Path or glob to the backing GeoParquet file(s). */
-    private String parquetPath;
+    /** Paths or globs of the backing GeoParquet file(s). */
+    private String[] parquetPaths;
 
     /**
      * Name of the GeoParquet 1.1 covering bbox struct column, if present.
@@ -35,12 +35,12 @@ public class SQLFeatureType extends SimpleFeatureType {
         this.primaryTable = primaryTable;
     }
 
-    public String getParquetPath() {
-        return parquetPath;
+    public String[] getParquetPaths() {
+        return parquetPaths;
     }
 
-    public void setParquetPath(String parquetPath) {
-        this.parquetPath = parquetPath;
+    public void setParquetPaths(String[] parquetPaths) {
+        this.parquetPaths = parquetPaths;
     }
 
     public String getBboxColumn() {

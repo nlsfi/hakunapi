@@ -42,8 +42,8 @@ import fi.nls.hakunapi.simple.duckdb.capi.DuckDBResult;
 /**
  * {@link SimpleSource} reading GeoParquet files through DuckDB + its {@code spatial} extension.
  *
- * <p>A collection's {@code table} property points at a parquet file path (or glob); queries run
- * against {@code read_parquet('<path>')}. DuckDB has no geometry catalog, so geometry SRID/type are
+ * <p>A collection's {@code table} property points at a parquet file path (or glob), or a comma
+ * separated list of them; queries run against {@code read_parquet(...)}. DuckDB has no geometry catalog, so geometry SRID/type are
  * taken from config ({@code srid.storage}, {@code geometry.type}, {@code geometry.dim}). Column types
  * for non-geometry properties are probed via a {@code LIMIT 0} query.
  *
@@ -140,12 +140,18 @@ public class DuckDBSimpleSource implements SimpleSource {
                 continue;
             }
             String p = "collections." + key.substring(0, key.length() - "table".length());
-            String table = cfg.get(p + "table");
-            if (table != null && (onlySource || "duckdb".equals(cfg.get(p + "type", defaultType)))) {
-                tables.add(table);
+            if (onlySource || "duckdb".equals(cfg.get(p + "type", defaultType))) {
+                tables.addAll(Arrays.asList(getFiles(cfg, p + "table")));
             }
         }
         return tables;
+    }
+
+    /** A comma separated list of files; a path containing a comma cannot be written */
+    private static String[] getFiles(HakunaConfigParser cfg, String key) {
+        return Arrays.stream(cfg.getMultiple(key))
+                .filter(it -> !it.isEmpty())
+                .toArray(String[]::new);
     }
 
     /**
@@ -235,8 +241,8 @@ public class DuckDBSimpleSource implements SimpleSource {
         SQLFeatureType ft = new SQLFeatureType();
         ft.setName(collectionId);
 
-        String parquetPath = cfg.get(p + "table");
-        if (parquetPath == null || parquetPath.isEmpty()) {
+        String[] parquetPaths = getFiles(cfg, p + "table");
+        if (parquetPaths.length == 0) {
             throw new IllegalArgumentException("Missing required property " + (p + "table"));
         }
 
@@ -245,14 +251,20 @@ public class DuckDBSimpleSource implements SimpleSource {
 
         DuckDBDatabase ds = getDatabase(cfg);
 
-        ft.setParquetPath(parquetPath);
+        // As configured, for error messages
+        String parquetPath = cfg.get(p + "table");
+        // As SQL
+        String files = DuckDBUtil.toFiles(parquetPaths);
+
+        ft.setParquetPaths(parquetPaths);
         ft.setPrimaryTable(table);
         ft.setDatabase(ds);
         ft.setQueryTimeout(queryTimeout);
-        Map<String, String> columnTypes = describe(ds, parquetPath);
+        Map<String, String> columnTypes = describe(ds, files);
+        checkSameColumns(ds, files);
         String bboxColumn = getBboxColumn(columnTypes, parquetPath, cfg.get(p + "geometry.bbox"));
         ft.setBboxColumn(bboxColumn);
-        Set<String> notNull = getNotNullColumns(ds, parquetPath, cfg.get(p + "nullability", NULLABILITY_STATS));
+        Set<String> notNull = getNotNullColumns(ds, files, cfg.get(p + "nullability", NULLABILITY_STATS));
 
         int sridStorage = Integer.parseInt(cfg.get(p + "srid.storage", "0"));
 
@@ -285,7 +297,7 @@ public class DuckDBSimpleSource implements SimpleSource {
             for (int i = 1; i < properties.length; i++) {
                 reserved.add(properties[i].substring(1));
             }
-            properties = discoverProperties(ds, parquetPath, c -> !reserved.contains(c));
+            properties = discoverProperties(ds, files, c -> !reserved.contains(c));
         }
 
         Map<String, String> mappings = new HashMap<>();
@@ -302,7 +314,7 @@ public class DuckDBSimpleSource implements SimpleSource {
             }
         }
 
-        Map<String, HakunaPropertyType> types = getPropertyTypes(ds, parquetPath, probeColumns);
+        Map<String, HakunaPropertyType> types = getPropertyTypes(ds, files, probeColumns);
 
         // Id property
         HakunaPropertyType idColumnType = types.get(idMapping);
@@ -415,9 +427,9 @@ public class DuckDBSimpleSource implements SimpleSource {
         return ft;
     }
 
-    private String[] discoverProperties(DuckDBDatabase ds, String parquetPath,
+    private String[] discoverProperties(DuckDBDatabase ds, String files,
             java.util.function.Predicate<String> check) throws SQLException {
-        String sql = "SELECT * FROM read_parquet('" + escape(parquetPath) + "') LIMIT 0";
+        String sql = "SELECT * FROM read_parquet(" + files + ") LIMIT 0";
         try (DuckDBConnection c = ds.connect(); DuckDBResult rs = c.query(sql)) {
             List<String> columns = new ArrayList<>();
             for (int i = 0; i < rs.getColumnCount(); i++) {
@@ -430,13 +442,13 @@ public class DuckDBSimpleSource implements SimpleSource {
         }
     }
 
-    private Map<String, HakunaPropertyType> getPropertyTypes(DuckDBDatabase ds, String parquetPath,
+    private Map<String, HakunaPropertyType> getPropertyTypes(DuckDBDatabase ds, String files,
             Set<String> columns) throws SQLException {
         Map<String, HakunaPropertyType> result = new LinkedHashMap<>();
         if (columns.isEmpty()) {
             return result;
         }
-        String sql = selectColumns(parquetPath, columns);
+        String sql = selectColumns(files, columns);
         try (DuckDBConnection c = ds.connect(); DuckDBResult rs = c.query(sql)) {
             for (int i = 0; i < rs.getColumnCount(); i++) {
                 String label = rs.getColumnName(i);
@@ -450,7 +462,7 @@ public class DuckDBSimpleSource implements SimpleSource {
         return result;
     }
 
-    private static String selectColumns(String parquetPath, Set<String> columns) {
+    private static String selectColumns(String files, Set<String> columns) {
         StringBuilder sb = new StringBuilder("SELECT ");
         boolean first = true;
         for (String col : columns) {
@@ -460,12 +472,12 @@ public class DuckDBSimpleSource implements SimpleSource {
             sb.append(SQLUtil.quote(col));
             first = false;
         }
-        sb.append(" FROM read_parquet('").append(escape(parquetPath)).append("') LIMIT 0");
+        sb.append(" FROM read_parquet(").append(files).append(") LIMIT 0");
         return sb.toString();
     }
 
     /** Top-level columns that cannot hold a NULL. A row group without statistics counts as nulls. */
-    private static Set<String> getNotNullColumns(DuckDBDatabase ds, String parquetPath, String nullability)
+    private static Set<String> getNotNullColumns(DuckDBDatabase ds, String files, String nullability)
             throws SQLException {
         boolean stats;
         if (NULLABILITY_STATS.equals(nullability)) {
@@ -476,15 +488,14 @@ public class DuckDBSimpleSource implements SimpleSource {
             throw new IllegalArgumentException("Unknown nullability " + nullability
                     + ", expected " + NULLABILITY_STATS + " or " + NULLABILITY_SCHEMA);
         }
-        String path = escape(parquetPath);
         try (DuckDBConnection c = ds.connect()) {
             Set<String> notNull = getRequiredColumns(c.queryStrings(
-                    "SELECT file_name, name, repetition_type, num_children::VARCHAR FROM parquet_schema('" + path + "')"));
+                    "SELECT file_name, name, repetition_type, num_children::VARCHAR FROM parquet_schema(" + files + ")"));
             if (stats) {
                 // A nested column's path_in_schema is "parent, child", so it never equals a top-level name
                 String sql = "SELECT path_in_schema,"
                         + " bool_and(stats_null_count IS NOT NULL AND stats_null_count = 0)::VARCHAR"
-                        + " FROM parquet_metadata('" + path + "') GROUP BY path_in_schema";
+                        + " FROM parquet_metadata(" + files + ") GROUP BY path_in_schema";
                 for (String[] row : c.queryStrings(sql)) {
                     if ("true".equals(row[1])) {
                         notNull.add(row[0]);
@@ -542,10 +553,41 @@ public class DuckDBSimpleSource implements SimpleSource {
         return required;
     }
 
+    /**
+     * read_parquet takes the columns of the first file and matches the others to them by name,
+     * silently casting a differing type and ignoring an extra column. So a difference fails here.
+     * Column order is free.
+     */
+    private static void checkSameColumns(DuckDBDatabase ds, String files) throws SQLException {
+        List<String[]> rows;
+        try (DuckDBConnection c = ds.connect()) {
+            rows = c.queryStrings("SELECT file_name FROM parquet_file_metadata(" + files + ")");
+        }
+        if (rows.size() < 2) {
+            return;
+        }
+        Set<String> seen = new HashSet<>();
+        Map<String, String> expected = null;
+        for (String[] row : rows) {
+            String file = row[0];
+            if (!seen.add(file)) {
+                throw new IllegalArgumentException("File " + file + " is included twice in " + files);
+            }
+            // Partition columns come from the path, not from the file
+            Map<String, String> columns = describe(ds, "'" + escape(file) + "', hive_partitioning = false");
+            if (expected == null) {
+                expected = columns;
+            } else if (!columns.equals(expected)) {
+                throw new IllegalArgumentException(String.format(
+                        "Columns of %s %s differ from columns of %s %s", file, columns, rows.get(0)[0], expected));
+            }
+        }
+    }
+
     /** Column name to DuckDB type name, in file order. */
-    private static Map<String, String> describe(DuckDBDatabase ds, String parquetPath) throws SQLException {
-        String sql = "SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_parquet('"
-                + escape(parquetPath) + "'))";
+    private static Map<String, String> describe(DuckDBDatabase ds, String files) throws SQLException {
+        String sql = "SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_parquet("
+                + files + "))";
         Map<String, String> columnTypes = new LinkedHashMap<>();
         try (DuckDBConnection c = ds.connect()) {
             for (String[] row : c.queryStrings(sql)) {
