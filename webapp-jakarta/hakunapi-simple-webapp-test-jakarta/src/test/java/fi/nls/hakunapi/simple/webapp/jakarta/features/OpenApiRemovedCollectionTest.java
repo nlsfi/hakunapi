@@ -26,8 +26,8 @@ import fi.nls.hakunapi.simple.webapp.jakarta.TestApiExtensionFactory.TestPathOpe
 /**
  * Parameters of a collection that is gone from the service are not in the next document.
  *
- * The OpenAPI generator is one singleton for the whole service, so whatever it
- * collected for an earlier document must not survive into the next one.
+ * Each request builds its own generator, so nothing collected for an earlier
+ * document survives into the next one.
  */
 public class OpenApiRemovedCollectionTest extends JerseyTest {
 
