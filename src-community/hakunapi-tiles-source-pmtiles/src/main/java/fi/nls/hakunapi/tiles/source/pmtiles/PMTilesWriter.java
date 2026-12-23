@@ -218,9 +218,12 @@ public class PMTilesWriter implements AutoCloseable {
     }
 
     private Directories buildDirectories(byte internal) throws IOException {
-        byte[] flat = DirectoryWriter.encode(entries, internal);
-        if (flat.length <= ROOT_DIR_MAX) {
-            return new Directories(flat, new byte[0], 0);
+        // Too many entries for one directory is not an error here, they are split into leaves
+        if (DirectoryWriter.encode(entries).length <= Directory.MAX_BYTES) {
+            byte[] flat = DirectoryWriter.encode(entries, internal);
+            if (flat.length <= ROOT_DIR_MAX) {
+                return new Directories(flat, new byte[0], 0);
+            }
         }
         for (int leafSize = FIRST_LEAF_SIZE;; leafSize *= 2) {
             List<Directory.Entry> root = new ArrayList<>();
