@@ -115,6 +115,7 @@ public class LandingPageImpl {
         boolean html = service.getMetadataFormats().contains(MetadataFormat.HTML);
         Root.Builder builder = new Root.Builder(title, description, url, query, contentType, lang);
         builder.attribution(localizedService.getAttribution());
+        builder.keywords(localizedService.getKeywords());
         if (html) {
             builder.alternate(alternateContentType);
         }

@@ -28,12 +28,13 @@ public class AttributionUnsetTest extends JerseyTest {
     }
 
     @Test
-    public void testNoAttributionMemberWhenNotSet() {
+    public void testNoAttributionOrKeywordsMemberWhenNotSet() {
         String tiles = "/collections/geom_collection/tiles";
         for (String path : new String[] { "/", "/collections", "/collections/geom_collection", tiles,
                 tiles + "/WebMercatorQuad", tiles + "/WebMercatorQuad/tilejson.json" }) {
             String body = target(path).request("application/json").get(String.class);
             assertFalse(body, body.contains("attribution"));
+            assertFalse(body, body.contains("keywords"));
         }
         // Without languages there is nothing to negotiate, so the header is not even parsed
         assertEquals(200, target(tiles).request("application/json").header("Accept-Language", "en_US").get().getStatus());

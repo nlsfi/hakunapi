@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.core.CacheSettings;
 import fi.nls.hakunapi.core.DatetimeProperty;
 import fi.nls.hakunapi.core.FeatureProducer;
@@ -73,6 +74,12 @@ public class LocalizedFeatureType implements FeatureType {
     @Override
     public String getAttribution() {
         return l10n.get(lang, LocalizableKeys.collectionAttribution(getName()), wrapped.getAttribution());
+    }
+
+    @Override
+    public List<String> getKeywords() {
+        String value = l10n.get(lang, LocalizableKeys.collectionKeywords(getName()), null);
+        return value == null || value.isBlank() ? wrapped.getKeywords() : List.of(HakunaConfigParser.splitMultiple(value));
     }
 
     private Schema<?> getSchema() {

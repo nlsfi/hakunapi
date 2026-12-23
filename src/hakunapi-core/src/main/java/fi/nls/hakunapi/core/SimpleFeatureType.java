@@ -20,6 +20,7 @@ public abstract class SimpleFeatureType implements FeatureType {
     private String title;
     private String description;
     private String attribution;
+    private List<String> keywords = Collections.emptyList();
     private HakunaProperty id;
     private HakunaPropertyGeometry geom;
     private List<HakunaProperty> properties;
@@ -71,6 +72,15 @@ public abstract class SimpleFeatureType implements FeatureType {
 
     public void setAttribution(String attribution) {
         this.attribution = attribution;
+    }
+
+    @Override
+    public List<String> getKeywords() {
+        return keywords;
+    }
+
+    public void setKeywords(List<String> keywords) {
+        this.keywords = keywords;
     }
 
     public HakunaProperty getId() {

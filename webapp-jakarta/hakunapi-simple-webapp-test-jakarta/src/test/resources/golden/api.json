@@ -350,6 +350,13 @@
             "description" : "credit to the source of the data, may contain HTML",
             "type" : "string"
           },
+          "keywords" : {
+            "description" : "keywords describing the data",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "links" : {
             "items" : {
               "$ref" : "#/components/schemas/link"
@@ -563,6 +570,12 @@
           },
           "attribution" : {
             "type" : "string"
+          },
+          "keywords" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "links" : {
             "items" : {

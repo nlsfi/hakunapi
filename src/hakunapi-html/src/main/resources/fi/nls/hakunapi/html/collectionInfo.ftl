@@ -45,6 +45,9 @@
 <#if model.attribution??>
       <p class="small text-secondary"><#outputformat "HTML">${model.attribution}</#outputformat></p>
 </#if>
+<#if model.keywords?has_content>
+      <p class="small text-secondary"><#outputformat "HTML">${model.keywords?join(", ")}</#outputformat></p>
+</#if>
     </header>
 
     <h2>Items</h2>

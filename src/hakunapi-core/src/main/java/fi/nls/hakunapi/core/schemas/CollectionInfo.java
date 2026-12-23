@@ -22,6 +22,7 @@ public class CollectionInfo extends ExtendableComponent {
     private final Extent extent;
     private String itemType = "feature";
     private String attribution;
+    private List<String> keywords;
     private final String[] crs;
     private final String storageCrs;
 
@@ -61,6 +62,7 @@ public class CollectionInfo extends ExtendableComponent {
                     .addProperty("title", new StringSchema().description("human readable title of the collection"))
                     .addProperty("description", new StringSchema().description("a description of the features in the collection"))
                     .addProperty("attribution", new StringSchema().description("credit to the source of the data, may contain HTML"))
+                    .addProperty("keywords", new ArraySchema().items(new StringSchema()).description("keywords describing the data"))
                     .addProperty("links", new ArraySchema().items(new Link().toSchema(components)))
                     .addProperty("extent", new Extent().toSchema(components))
                     .addProperty("itemType", new StringSchema()._default("feature").description("indicator about the type of the items in the collection"))
@@ -93,6 +95,15 @@ public class CollectionInfo extends ExtendableComponent {
 
     public void setAttribution(String attribution) {
         this.attribution = attribution;
+    }
+
+    @JsonInclude(Include.NON_EMPTY)
+    public List<String> getKeywords() {
+        return keywords;
+    }
+
+    public void setKeywords(List<String> keywords) {
+        this.keywords = keywords;
     }
 
     public List<Link> getLinks() {

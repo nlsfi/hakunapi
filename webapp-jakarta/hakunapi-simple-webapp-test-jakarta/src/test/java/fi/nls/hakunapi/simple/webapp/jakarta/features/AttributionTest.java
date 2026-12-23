@@ -2,9 +2,11 @@ package fi.nls.hakunapi.simple.webapp.jakarta.features;
 
 import static com.jayway.jsonassert.JsonAssert.with;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.util.List;
 
 import jakarta.servlet.ServletContextEvent;
 import jakarta.ws.rs.core.Application;
@@ -39,6 +41,23 @@ public class AttributionTest extends JerseyTest {
         assertTrue(html, html.contains("&lt;a href=&quot;https://example.org&quot;&gt;Service credit"));
         html = get("/collections/credited", "fi", "text/html");
         assertTrue(html, html.contains("Kokoelman lähde"));
+    }
+
+    @Test
+    public void testKeywordsInTheNegotiatedLanguage() {
+        // The catalog translates the collection only, the service falls back to the base config
+        for (String lang : new String[] { "en", "fi" }) {
+            List<String> collection = "en".equals(lang) ? List.of("roads", "streets") : List.of("tiet", "kadut");
+            with(get("/", lang, "application/json")).assertThat("$.keywords", equalTo(List.of("<b>maps</b>", "open data")));
+            with(get("/collections/credited", lang, "application/json")).assertThat("$.keywords", equalTo(collection));
+            with(get("/collections", lang, "application/json")).assertThat("$.collections[0].keywords", equalTo(collection));
+        }
+        assertFalse(get("/collections/plain", "en", "application/json").contains("keywords"));
+
+        String html = get("/", "en", "text/html");
+        assertTrue(html, html.contains("&lt;b&gt;maps&lt;/b&gt;, open data"));
+        html = get("/collections/credited", "fi", "text/html");
+        assertTrue(html, html.contains("tiet, kadut"));
     }
 
     private void assertLanguage(String lang, String service, String collection) {

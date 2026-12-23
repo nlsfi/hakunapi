@@ -162,6 +162,7 @@ public class HakunaContextListener implements ServletContextListener {
             service.setAdditionalLinks(parser.readAdditionalLinks());
             service.setLocalization(localization);
             service.setAttribution(parser.get("api.attribution"));
+            service.setKeywords(List.of(parser.getMultiple("api.keywords")));
             service.setCollectionsAdditionalLinks(parser.readCollectionsAdditionalLinks());
             service.setLimitDefault(PropertyUtil.getInt(config, "getfeatures.limit.default", 1000));
             service.setLimitMaximum(PropertyUtil.getInt(config, "getfeatures.limit.max", 10000));

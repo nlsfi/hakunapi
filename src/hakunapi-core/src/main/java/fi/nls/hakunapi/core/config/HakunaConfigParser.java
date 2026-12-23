@@ -259,6 +259,11 @@ public class HakunaConfigParser {
         if (value == null || value.isBlank()) {
             return fallback;
         }
+        return splitMultiple(value);
+    }
+
+    /** Splits a comma separated config or catalog value, trimming each entry. */
+    public static String[] splitMultiple(String value) {
         String[] split = value.split(",");
         for (int i = 0; i < split.length; i++) {
             split[i] = split[i].trim();
@@ -350,6 +355,7 @@ public class HakunaConfigParser {
         ft.setTitle(title);
         ft.setDescription(description);
         ft.setAttribution(get(p + "attribution"));
+        ft.setKeywords(List.of(getMultiple(p + "keywords")));
         ft.setMetadata(parseMetadata(p, path));
         ft.setProjectionTransformerFactory(getProjection(p));
         ft.setCacheSettings(parseCacheConfig(collectionId));
