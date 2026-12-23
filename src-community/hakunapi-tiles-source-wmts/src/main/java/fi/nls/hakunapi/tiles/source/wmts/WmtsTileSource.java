@@ -184,15 +184,20 @@ public class WmtsTileSource implements MapTileSource {
             throw new TileUpstreamException(status == 429 || status == 504 ? status : 502,
                     "Upstream WMTS GetTile failed: HTTP " + status + " for " + withoutQuery(uri), retryAfter, null);
         }
-        String contentType = resp.contentType();
-        if (contentType != null && !contentType.split(";", 2)[0].trim().equalsIgnoreCase(cfg.format())) {
-            throw new TileUpstreamException(502, "Upstream WMTS GetTile returned Content-Type " + contentType
-                    + " instead of " + cfg.format() + " for " + withoutQuery(uri));
+        // MML answers an out-of-coverage .jpg request with a no-data image/png: any image/* passes, labelled as the upstream sent it
+        String tileMediaType = cfg.format();
+        if (resp.contentType() != null) {
+            String ct = resp.contentType().split(";", 2)[0].trim().toLowerCase();
+            if (!ct.startsWith("image/")) {
+                throw new TileUpstreamException(502, "Upstream WMTS GetTile returned Content-Type " + resp.contentType()
+                        + " instead of " + cfg.format() + " for " + withoutQuery(uri));
+            }
+            tileMediaType = ct;
         }
         // the upstream's caching, not the immutable default of a stored tile
         String cacheControl = resp.headers().firstValue("Cache-Control").orElse(DEFAULT_CACHE_CONTROL);
         String etag = resp.headers().firstValue("ETag").orElse(null);
-        return Optional.of(new BytesTile(tileMatrixSetId, tileMatrix, tileRow, tileCol, cfg.format(), resp.body()) {
+        return Optional.of(new BytesTile(tileMatrixSetId, tileMatrix, tileRow, tileCol, tileMediaType, resp.body()) {
             @Override
             public String getCacheControl() {
                 return cacheControl;

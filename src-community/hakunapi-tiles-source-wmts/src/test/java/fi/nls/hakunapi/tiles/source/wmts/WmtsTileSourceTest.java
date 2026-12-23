@@ -204,6 +204,21 @@ public class WmtsTileSourceTest {
     }
 
     @Test
+    public void otherImageTypeIsPassedThroughAsSent() throws Exception {
+        try (WmtsTileSource source = new WmtsTileSource((uri, timeout) -> new WmtsUpstream.Response(200, "image/png", PNG_BYTES))) {
+            Properties p = baseProps();
+            p.setProperty("tiles.layers.wmts_layer.wmts.format", "image/jpeg");
+            MapTileLayer layer = source.parse(new HakunaConfigParser(p), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer");
+
+            Tile tile = source.getTile(layer, "WebMercatorQuad", "5", 12, 7, "image/jpeg", Map.of()).get();
+
+            assertEquals("image/png", tile.getMediaType());
+            assertArrayEquals(PNG_BYTES, tile.getBytes());
+        }
+    }
+
+    @Test
     public void upstreamFailuresMapToStatuses() throws Exception {
         assertEquals(504, failure((uri, timeout) -> {
             throw new HttpTimeoutException("timed out");
