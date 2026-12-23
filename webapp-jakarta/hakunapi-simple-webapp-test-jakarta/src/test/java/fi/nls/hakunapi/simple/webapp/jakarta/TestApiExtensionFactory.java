@@ -3,14 +3,24 @@ package fi.nls.hakunapi.simple.webapp.jakarta;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.ws.rs.Path;
+
 import fi.nls.hakunapi.core.ConformanceClass;
+import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.extension.ApiExtension;
 import fi.nls.hakunapi.core.extension.ApiExtensionContext;
 import fi.nls.hakunapi.core.extension.ApiExtensionFactory;
+import fi.nls.hakunapi.core.operation.DynamicPathOperation;
+import fi.nls.hakunapi.core.operation.DynamicResponseOperation;
+import fi.nls.hakunapi.core.operation.GetFeaturesOperation;
 import fi.nls.hakunapi.core.operation.OperationImpl;
+import fi.nls.hakunapi.core.param.APIParam;
 import fi.nls.hakunapi.core.schemas.CollectionInfo;
 import fi.nls.hakunapi.core.schemas.Link;
+import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.parameters.Parameter;
+import io.swagger.v3.oas.models.parameters.QueryParameter;
 
 public class TestApiExtensionFactory implements ApiExtensionFactory {
 
@@ -46,7 +56,7 @@ public class TestApiExtensionFactory implements ApiExtensionFactory {
 
 		@Override
 		public List<OperationImpl> getOperations() {
-			return List.of();
+			return List.of(new OperationImpl(new GetFeaturesOperation(), TestPathOperation.class));
 		}
 
 		@Override
@@ -87,6 +97,43 @@ public class TestApiExtensionFactory implements ApiExtensionFactory {
 
 		@Override
 		public void close() {
+		}
+
+	}
+
+	/**
+	 * Publishes a path per entry of {@link #paths}, which the generator reads on every API document. A test drops
+	 * one between two requests to stand in for a collection that disappears from the service at runtime.
+	 */
+	@Path("/test-ext")
+	public static final class TestPathOperation implements DynamicPathOperation, DynamicResponseOperation {
+
+		public static volatile List<String> paths = List.of();
+
+		@Override
+		public List<String> getValidPaths(FeatureServiceConfig service) {
+			return paths;
+		}
+
+		@Override
+		public List<APIParam> getParameters(String path, FeatureServiceConfig service) {
+			String name = "test-ext-" + path.split("/")[2];
+			return List.of(new APIParam() {
+				@Override
+				public String getParamName() {
+					return name;
+				}
+
+				@Override
+				public Parameter toParameter(FeatureServiceConfig service) {
+					return new QueryParameter().name(name).schema(new StringSchema());
+				}
+			});
+		}
+
+		@Override
+		public Map<String, Class<?>> getResponsesByContentType(FeatureServiceConfig service) {
+			return Map.of("text/plain", String.class);
 		}
 
 	}
