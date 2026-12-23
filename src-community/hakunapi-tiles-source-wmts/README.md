@@ -50,6 +50,8 @@ explicitly. An inbound value overrides a fixed default of the same name:
 tiles.layers.basemap.wmts.passthrough=time,elevation
 ```
 
+`baseUrl` and `urlTemplate` must be http(s) URLs, checked at startup, and are logged without their query.
+
 Only the named parameters are forwarded. Anything else in the inbound request is
 dropped rather than proxied.
 
@@ -57,17 +59,27 @@ dropped rather than proxied.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `tiles.layers.<id>.wmts.readTimeout` | `30` | Seconds allowed for one upstream request (connecting is capped at 10) |
+| `tiles.layers.<id>.wmts.readTimeout` | `30` | Seconds allowed for one upstream request, the whole response included (connecting is capped at 10); must be positive |
 
 ### Upstream errors and fetching
 
-Redirects are not followed. A missing tile (upstream 204, 400 or 404) is 404; an upstream timeout is 504, a 429
-stays 429, and any other failure (other status, redirect, wrong Content-Type, connection error) is 502. The
+Only tile addresses that exist in the tile matrix set are requested, with the tile matrix id as hakunapi has it
+(`matrixIds` of the tile matrix set); anything else is 404.
+
+A tile is at most 5 MB and a raster image: PNG, JPEG, WebP, GIF, AVIF, TIFF or the configured `format`, never SVG.
+
+Redirects are not followed. A missing tile (upstream 204, 400 or 404) is 404 (a 400 is also logged as a warning, it
+is what a mistyped `layer` or `style` gets); an upstream timeout is 504, a 429
+stays 429, and any other failure (other status, redirect, wrong Content-Type, too large a tile, connection error) is 502. The
 response body never names the upstream.
 
 An embedding application can fetch the tiles itself (credentials, address checks, limits) by constructing the
 source with `new WmtsTileSource(WmtsUpstream)`; the upstream may throw `TileUpstreamException` to choose the
-status (e.g. 424 for refused credentials, 429 with `Retry-After`).
+status (e.g. 424 for refused credentials, 429 with `Retry-After`). The time and size limits of the default fetch
+are then the application's to enforce.
+
+To be discovered as a source, such a subclass must return its own `getType()`: two sources of the type `wmts` on the
+classpath collide and which one wins is undefined.
 
 ## Usage
 
