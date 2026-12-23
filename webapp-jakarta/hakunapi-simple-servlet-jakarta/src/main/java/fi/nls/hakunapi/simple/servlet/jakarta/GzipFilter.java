@@ -22,6 +22,12 @@ public class GzipFilter implements ContainerResponseFilter {
         if (response.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING) != null) {
             return;
         }
+        // Nothing for GzipInterceptor to encode: a response without entity (an
+        // empty OPTIONS or HEAD answer, a file the container sends itself with
+        // sendfile) must not claim an encoding its body does not have
+        if (!response.hasEntity()) {
+            return;
+        }
 
         List<String> acceptEncoding = request.getHeaders().get(HttpHeaders.ACCEPT_ENCODING);
         // if empty, don't do anything
