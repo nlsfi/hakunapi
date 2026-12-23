@@ -70,10 +70,13 @@ public class HakunaTestSourceFeatureProducer implements FeatureProducer {
 			String table = property.getTable();
 
 			if ("$id".equals(property.getName())) {
+				// The id can appear twice: as order-by key and as the id itself
 				StringPair key = new StringPair(table, null);
-				columnToIndex.put(key, 0);
+				int is = indexToColumn.size();
+				columnToIndex.put(key, is);
 				indexToColumn.add(0);
-				valueMappers.add(property.getMapper(columnToIndex, 0, ctx));
+				int iv = valueMappers.size();
+				valueMappers.add(property.getMapper(columnToIndex, iv, ctx));
 			} else {
 
 				StringPair key = new StringPair(table, property.getName());
