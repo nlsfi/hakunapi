@@ -103,10 +103,10 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
 
         Map<String, String> cacheControls = new HashMap<>();
         for (VectorTileLayer layer : vectorLayers) {
-            cacheControls.put(layer.getId(), parser.readCacheControl(layer.getId()));
+            putCacheControl(cacheControls, parser, layer.getId());
         }
         for (MapTileLayer layer : mapLayers) {
-            cacheControls.put(layer.getId(), parser.readCacheControl(layer.getId()));
+            putCacheControl(cacheControls, parser, layer.getId());
         }
 
         LOG.info("OGC API - Tiles: {} vector layer(s) ({} tiles-only), {} map layer(s), {} sent as a range",
@@ -178,4 +178,12 @@ public class TilesApiExtensionFactory implements ApiExtensionFactory {
                     tileMatrixSets, collections, ft.getName()));
         }
     }
+
+    private static void putCacheControl(Map<String, String> cacheControls, TilesConfigParser parser, String layerId) {
+        String cacheControl = parser.readCacheControl(layerId);
+        if (cacheControl != null) {
+            cacheControls.put(layerId, cacheControl);
+        }
+    }
+
 }

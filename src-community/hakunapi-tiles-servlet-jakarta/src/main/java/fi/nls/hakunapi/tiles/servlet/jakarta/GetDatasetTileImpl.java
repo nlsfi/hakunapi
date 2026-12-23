@@ -94,7 +94,7 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
             AcceleratedTilesets.Entry entry = accelerated.get(layers.get(0).getId());
             if (entry != null) {
                 Response range = range(entry, tileMatrix, tileRow, tileCol,
-                        tiles.getCacheControl(layers.get(0).getId()), conditional);
+                        TileResponse.storedCacheControl(tiles.getCacheControl(layers.get(0).getId())), conditional);
                 if (range != null) {
                     return range;
                 }

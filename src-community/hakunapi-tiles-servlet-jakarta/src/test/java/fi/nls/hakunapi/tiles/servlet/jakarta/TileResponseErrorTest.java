@@ -11,6 +11,7 @@ import jakarta.ws.rs.core.Response;
 import org.junit.Test;
 
 import fi.nls.hakunapi.core.schemas.FeaturesException;
+import fi.nls.hakunapi.tiles.BodyTile;
 import fi.nls.hakunapi.tiles.BytesTile;
 import fi.nls.hakunapi.tiles.Tile;
 import fi.nls.hakunapi.tiles.TileUpstreamException;
@@ -49,8 +50,13 @@ public class TileResponseErrorTest {
         assertEquals("\"t1\"", r.getHeaderString("ETag"));
         assertEquals("12", r.getHeaderString("Age"));
         Response stored = TileResponse.ok(new BytesTile("T", "5", 1, 2, "image/png", new byte[3]), "image/png",
-                "max-age=3600", null);
+                null, null);
         assertEquals("max-age=3600", stored.getHeaderString("Cache-Control"));
+
+        // rendered from live data: cached only when the service says so
+        Tile live = new BodyTile("T", "5", 1, 2, "image/png", out -> { });
+        assertNull(TileResponse.ok(live, "image/png", null, null).getHeaderString("Cache-Control"));
+        assertEquals("no-cache", TileResponse.ok(live, "image/png", "no-cache", null).getHeaderString("Cache-Control"));
     }
 
     @Test

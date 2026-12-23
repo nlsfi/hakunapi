@@ -21,6 +21,7 @@ import fi.nls.hakunapi.simple.servlet.jakarta.PreEncodedOutput;
 import fi.nls.hakunapi.simple.servlet.jakarta.ResponseUtil;
 import fi.nls.hakunapi.tiles.Tile;
 import fi.nls.hakunapi.tiles.TileUpstreamException;
+import fi.nls.hakunapi.tiles.TilesServiceConfig;
 
 /** Streams a {@link Tile} as the HTTP response. */
 public final class TileResponse {
@@ -54,7 +55,10 @@ public final class TileResponse {
         return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, "Internal server error");
     }
 
-    /** cacheControl is the configured one, the tile's own wins; request may be null, then nothing is a 304. */
+    /**
+     * cacheControl is the configured one or null, the tile's own wins; request may be null, then nothing is a 304.
+     * A stored tile gets the default when there is neither. A streamed one is rendered from live data and gets none.
+     */
     public static Response ok(Tile tile, String defaultMediaType, String cacheControl, Request request) {
         boolean preEncoded = tile.getContentEncoding() != null;
         String mediaType = tile.getMediaType() != null ? tile.getMediaType() : defaultMediaType;
@@ -81,6 +85,10 @@ public final class TileResponse {
             rb.header("Content-Encoding", tile.getContentEncoding());
         }
         return rb.build();
+    }
+
+    static String storedCacheControl(String configured) {
+        return configured != null ? configured : TilesServiceConfig.DEFAULT_CACHE_CONTROL;
     }
 
     /** The 304 answer when the client already has the tagged tile, otherwise null. */
@@ -114,6 +122,7 @@ public final class TileResponse {
             return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, "Failed to read tile");
         }
 
+        cacheControl = storedCacheControl(cacheControl);
         EntityTag tag = entityTag(tile, bytes);
         Response notModified = notModified(request, tag, cacheControl);
         if (notModified != null) {

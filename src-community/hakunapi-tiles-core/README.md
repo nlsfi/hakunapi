@@ -48,7 +48,8 @@ tiles.layers.my_basemap.cacheControl=max-age=604800, immutable
 ```
 
 The value is sent as the `Cache-Control` header of a tile, as written. The
-default is `max-age=3600`; `default.tiles.layers.cacheControl` sets it for the
+default for stored tiles is `max-age=3600`. Tiles rendered from live data have no
+`Cache-Control` unless one is configured. `default.tiles.layers.cacheControl` sets it for the
 service and `tiles.layers.<id>.cacheControl` for one layer. A dataset tile
 composed from several layers takes the service value. A tile that carries an
 upstream's own `Cache-Control` keeps it.
