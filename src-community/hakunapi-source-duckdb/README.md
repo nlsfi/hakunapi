@@ -99,12 +99,17 @@ Give the source a key that can only read, and only the buckets it serves.
 ## File access
 
 Before the first collection is read, DuckDB is confined to the `table` of each configured collection
-and its configuration is locked, so that SQL cannot read other files:
+(also one missing from the `collections` list, which the tiles generator may read) and its
+configuration is locked, so that SQL cannot read other files:
 
 - a file or URL: that file only
 - a directory, or a glob: everything under the directory, for a glob the one before its first
   wildcard. Keep the files of a glob in a directory of their own: `*.parquet` allows the whole
   working directory.
+
+An application that adds collections while it runs needs a new `DuckDBSimpleSource` for a table the
+old one was not configured with. Only `https://` and `s3://` work remotely: DuckDB can no longer load
+another extension, such as `azure`, on first use.
 
 DuckDB's temp directory (below) is always allowed. Symbolic links are resolved: under a glob, a link
 pointing outside its directory fails the query, and after repointing a linked `table` restart the
