@@ -41,6 +41,11 @@ public interface Tile {
         return -1;
     }
 
+    /** Whether the tile comes from a stored tileset; one rendered from live data is not cached unless configured. */
+    default boolean isStored() {
+        return getLength() >= 0;
+    }
+
     default byte[] getBytes() throws Exception {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         writeTo(b);

@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.tiles.zoom;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -120,6 +121,23 @@ public class ZoomRoutedVectorTileSourceTest {
         try (ZoomRoutedVectorTileSource source = new ZoomRoutedVectorTileSource()) {
             VectorTileLayer layer = parse(source, p);
             assertEquals("", body(get(source, layer, "1")));
+            assertFalse("a tile may appear later", get(source, layer, "1").get().isStored());
+        }
+    }
+
+    @Test
+    public void aLayerExtractedFromALiveTileIsLiveToo() throws Exception {
+        Properties p = baseProps();
+        p.setProperty("tiles.layers.mtk.backings", "live");
+        p.setProperty("tiles.layers.mtk.live.type", StubVectorTileSource.TYPE);
+        p.setProperty("tiles.layers.mtk.live.zoom", "0-2");
+        p.setProperty("tiles.layers.mtk.live.layer", "abc");
+        p.setProperty("tiles.layers.mtk.live.stub.live", "abc");
+
+        try (ZoomRoutedVectorTileSource source = new ZoomRoutedVectorTileSource()) {
+            Tile tile = get(source, parse(source, p), "1").get();
+            assertEquals(7, tile.getLength());
+            assertFalse(tile.isStored());
         }
     }
 

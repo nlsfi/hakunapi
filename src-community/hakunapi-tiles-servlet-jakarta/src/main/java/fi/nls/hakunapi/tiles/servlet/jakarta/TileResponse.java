@@ -122,7 +122,9 @@ public final class TileResponse {
             return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, "Failed to read tile");
         }
 
-        cacheControl = storedCacheControl(cacheControl);
+        if (tile.isStored()) {
+            cacheControl = storedCacheControl(cacheControl);
+        }
         EntityTag tag = entityTag(tile, bytes);
         Response notModified = notModified(request, tag, cacheControl);
         if (notModified != null) {
