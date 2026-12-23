@@ -35,6 +35,7 @@ import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.tiles.BytesTile;
 import fi.nls.hakunapi.tiles.Tile;
 import fi.nls.hakunapi.tiles.MapTileLayer;
+import fi.nls.hakunapi.tiles.TileMatrix;
 import fi.nls.hakunapi.tiles.TileMatrixSet;
 import fi.nls.hakunapi.tiles.TileMatrixSetRegistry;
 import fi.nls.hakunapi.tiles.TileUpstreamException;
@@ -140,10 +141,13 @@ public class WmtsTileSource implements MapTileSource {
                 tmsNames, matrixSets, queryParams, passthrough, readTimeout);
         requireHttpUrl(layerId, "wmts.baseUrl", () -> URI.create(baseUrl));
         if (!kvp) {
-            for (String upstream : tmsNames.values()) {
-                requireHttpUrl(layerId, "wmts.urlTemplate",
-                        () -> buildRestUri(config, upstream, "0", 0, 0, Map.of()));
-            }
+            // every matrix id: one that does not fit in a URL would fail each request with a message quoting the URL
+            tmsNames.forEach((tmsId, upstream) -> {
+                for (TileMatrix tm : matrixSets.get(tmsId).getTileMatrices()) {
+                    requireHttpUrl(layerId, "wmts.urlTemplate with tile matrix " + tm.getId(),
+                            () -> buildRestUri(config, upstream, tm.getId(), 0, 0, Map.of()));
+                }
+            });
         }
         LOG.info("wmts tile layer {} -> {} layer={}", layerId, withoutQuery(baseUrl), upstreamLayer);
         return new WmtsTileLayer(layerId, title, description, this, tmsIds, List.of(format), null, config,

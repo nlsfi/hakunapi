@@ -30,6 +30,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
+import fi.nls.hakunapi.tiles.config.TilesConfigParser;
 import fi.nls.hakunapi.tiles.DefaultTileMatrixSetRegistry;
 import fi.nls.hakunapi.tiles.Tile;
 import fi.nls.hakunapi.tiles.MapTileLayer;
@@ -143,6 +144,27 @@ public class WmtsTileSourceTest {
             p.setProperty("tiles.layers.wmts_layer.attribution", "© MML");
             assertEquals("© MML", source.parse(new HakunaConfigParser(p), Path.of("."),
                     new DefaultTileMatrixSetRegistry(), "wmts_layer").getAttribution());
+        }
+    }
+
+    @Test
+    public void tileMatrixThatDoesNotFitInTheUrlFailsAtStartupWithoutTheQuery() throws Exception {
+        Properties p = baseProps();
+        p.setProperty("tileMatrixSets", "SPACED");
+        p.setProperty("tileMatrixSets.SPACED.srid", "3067");
+        p.setProperty("tileMatrixSets.SPACED.bbox", "0,0,1024,1024");
+        p.setProperty("tileMatrixSets.SPACED.resolutions", "2,1");
+        p.setProperty("tileMatrixSets.SPACED.matrixIds", "0,level 1");
+        p.setProperty("tiles.layers.wmts_layer.tileMatrixSets", "SPACED");
+        p.setProperty("tiles.layers.wmts_layer.wmts.tms.SPACED", "SPACED");
+        p.setProperty("tiles.layers.wmts_layer.wmts.kvp", "false");
+        p.setProperty("tiles.layers.wmts_layer.wmts.urlTemplate",
+                baseUrl + "/{TileMatrixSet}/{TileMatrix}/{TileRow}/{TileCol}.png?api-key=SECRET");
+        HakunaConfigParser cfg = new HakunaConfigParser(p);
+        try (WmtsTileSource source = new WmtsTileSource()) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> source.parse(cfg,
+                    Path.of("."), new TilesConfigParser(cfg).readTileMatrixSets(), "wmts_layer"));
+            assertTrue(e.getMessage(), e.getMessage().contains("level 1") && !e.getMessage().contains("SECRET"));
         }
     }
 
