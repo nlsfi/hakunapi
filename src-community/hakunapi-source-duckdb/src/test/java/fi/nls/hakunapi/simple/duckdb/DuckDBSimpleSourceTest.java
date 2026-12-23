@@ -149,6 +149,47 @@ public class DuckDBSimpleSourceTest {
         }
     }
 
+    /**
+     * The source's own connections read the configured tables - a file, a glob and a directory - and
+     * nothing else, also for collections parsed after the database was opened.
+     */
+    @Test
+    public void testFileAccessIsConfinedToTables() throws Exception {
+        Path file = writeParquet(false);
+        Path glob = writeParquet(false);
+        Path directory = writeParquet(false);
+        Path other = writeParquet(false);
+        try (DuckDBSimpleSource source = new DuckDBSimpleSource()) {
+            Properties props = roads(file);
+            String[] tables = {
+                    file.toString(),
+                    glob.getParent() + "/*.parquet",
+                    directory.getParent().toString() };
+            String[] ids = { "roads", "glob", "directory" };
+            for (int i = 0; i < ids.length; i++) {
+                for (String key : new String[] { "id.mapping", "geometry.mapping", "geometry.type", "srid.storage" }) {
+                    props.put("collections." + ids[i] + "." + key, props.getProperty("collections.roads." + key));
+                }
+                props.put("collections." + ids[i] + ".table", tables[i].replace('\\', '/'));
+            }
+            HakunaConfigParser cfg = new HakunaConfigParser(props);
+            SQLFeatureType ft = null;
+            for (String id : ids) {
+                ft = (SQLFeatureType) source.parse(cfg, file, id, SRIDS);
+            }
+
+            try (DuckDBConnection c = ft.getDatabase().connect()) {
+                for (String table : tables) {
+                    c.execute("SELECT * FROM read_parquet('" + table.replace('\\', '/') + "')");
+                }
+                assertThrows(SQLException.class, () -> c.execute("SELECT * FROM read_text('/etc/hostname')"));
+                String unlisted = other.toString().replace('\\', '/');
+                assertThrows(SQLException.class, () -> c.execute("SELECT * FROM read_parquet('" + unlisted + "')"));
+                assertThrows(SQLException.class, () -> c.execute("SET enable_external_access = true"));
+            }
+        }
+    }
+
     @Test
     public void configuredBboxColumnMustExist() throws Exception {
         Path parquet = writeParquet(false);

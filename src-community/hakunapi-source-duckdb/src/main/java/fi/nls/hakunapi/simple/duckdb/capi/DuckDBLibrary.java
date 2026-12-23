@@ -45,9 +45,9 @@ public class DuckDBLibrary {
     /** duckdb_timestamp { int64_t micros; }, also duckdb_timestamp_tz */
     public static final StructLayout TIMESTAMP = MemoryLayout.structLayout(ValueLayout.JAVA_LONG);
 
-    /** duckdb_fetch_chunk, needed for reading a streaming result chunk by chunk */
+    /** allowed_directories and allowed_paths, which the source confines DuckDB with */
     public static final int MIN_MAJOR = 1;
-    public static final int MIN_MINOR = 1;
+    public static final int MIN_MINOR = 2;
 
     public static final int DUCKDB_SUCCESS = 0;
 

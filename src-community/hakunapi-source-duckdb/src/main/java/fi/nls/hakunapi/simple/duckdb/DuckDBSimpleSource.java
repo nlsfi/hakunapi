@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -74,21 +75,102 @@ public class DuckDBSimpleSource implements SimpleSource {
         if (database == null) {
             DuckDBLibrary lib = new DuckDBLibrary(cfg.get("duckdb.library"));
             DuckDBDatabase db = new DuckDBDatabase(lib, getOptions(cfg));
-            String s3Secret = getS3Secret(cfg);
-            if (s3Secret != null) {
-                try (DuckDBConnection c = db.connect()) {
-                    c.execute("INSTALL httpfs");
-                    c.execute("LOAD httpfs");
-                    c.execute(s3Secret);
-                } catch (SQLException e) {
-                    db.close();
-                    // The statement carries the credentials, keep them out of the message (and its cause)
-                    throw new SQLException(e.getMessage().replace(s3Secret, "CREATE SECRET"));
-                }
+            try {
+                sandbox(db, cfg);
+            } catch (SQLException e) {
+                db.close();
+                throw e;
             }
             database = db;
         }
         return database;
+    }
+
+    /**
+     * Loads and creates everything that needs access to the outside, then confines the instance to
+     * the files of the configured collections and locks its configuration. Nothing can be added
+     * afterwards, so this covers every collection of this source, not only the one being parsed.
+     */
+    private static void sandbox(DuckDBDatabase db, HakunaConfigParser cfg) throws SQLException {
+        List<String> tables = getTables(cfg);
+        String s3Secret = getS3Secret(cfg);
+        try (DuckDBConnection c = db.connect()) {
+            if (s3Secret != null || tables.stream().anyMatch(it -> it.contains("://") && !it.startsWith("file:"))) {
+                c.execute("INSTALL httpfs");
+                c.execute("LOAD httpfs");
+            }
+            if (s3Secret != null) {
+                try {
+                    c.execute(s3Secret);
+                } catch (SQLException e) {
+                    // The statement carries the credentials, keep them out of the message (and its cause)
+                    throw new SQLException(e.getMessage().replace(s3Secret, "CREATE SECRET"));
+                }
+            }
+            // Initialises the secret manager, which reads its directory: a remote read fails without this
+            c.execute("SELECT count(*) FROM duckdb_secrets()");
+
+            Set<String> paths = new LinkedHashSet<>();
+            Set<String> directories = new LinkedHashSet<>();
+            for (String table : tables) {
+                allow(table, paths, directories);
+            }
+            c.execute("SET allowed_paths = " + toList(paths));
+            c.execute("SET allowed_directories = " + toList(directories));
+            c.execute("SET enable_external_access = false");
+            c.execute("SET lock_configuration = true");
+        }
+    }
+
+    /**
+     * The table of every configured collection of this source. As in the config parser, with only
+     * one source class all collections are its own, whatever their type says.
+     */
+    private static List<String> getTables(HakunaConfigParser cfg) {
+        boolean onlySource = cfg.getMultiple("db.classes").length <= 1;
+        String defaultType = cfg.get("default.collections.type", "pg");
+        List<String> tables = new ArrayList<>();
+        for (String key : cfg.getAllStartingWith("collections.").keySet()) {
+            if (!key.endsWith(".table")) {
+                continue;
+            }
+            String p = "collections." + key.substring(0, key.length() - "table".length());
+            String table = cfg.get(p + "table");
+            if (table != null && (onlySource || "duckdb".equals(cfg.get(p + "type", defaultType)))) {
+                tables.add(table);
+            }
+        }
+        return tables;
+    }
+
+    /**
+     * What reading a table needs access to. A wildcard needs the directory before it to be listed.
+     * Without one the table is a file or a directory, which only the file system knows for s3://,
+     * so it is allowed as both. http(s) has no directories, and '?' there starts a query string.
+     */
+    protected static void allow(String table, Set<String> paths, Set<String> directories) {
+        boolean http = table.startsWith("http://") || table.startsWith("https://");
+        int wildcard = -1;
+        for (int i = 0; !http && i < table.length() && wildcard < 0; i++) {
+            if ("*?[".indexOf(table.charAt(i)) >= 0) {
+                wildcard = i;
+            }
+        }
+        if (wildcard >= 0) {
+            int end = Math.max(table.lastIndexOf('/', wildcard), table.lastIndexOf('\\', wildcard));
+            directories.add(end < 0 ? "./" : table.substring(0, end + 1));
+        } else {
+            paths.add(table);
+            if (!http) {
+                directories.add(table);
+            }
+        }
+    }
+
+    private static String toList(Set<String> values) {
+        return values.stream()
+                .map(it -> "'" + escape(it) + "'")
+                .collect(Collectors.joining(",", "[", "]"));
     }
 
     /**

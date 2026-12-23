@@ -83,7 +83,7 @@ The table below lists all direct third-party dependencies declared in the Hakuna
 | SQLite JDBC | 3.53.4.0 | SQLite JDBC for reading GeoPackage files for source-gpkg | |
 
 source-duckdb *(community)* declares no dependency for DuckDB: it calls the C API of the system's
-`libduckdb` (1.1 or newer) through FFM, which makes it a Java 22+ module. The `spatial` extension
+`libduckdb` (1.2 or newer) through FFM, which makes it a Java 22+ module. The `spatial` extension
 (and `httpfs` for remote files) is downloaded at runtime.
 
 #### Output formats and parsing

@@ -11,7 +11,7 @@ extension is installed and loaded automatically at startup.
 ## libduckdb
 
 The source does not ship DuckDB. It loads the `libduckdb` shared library the system provides,
-version 1.1 or newer, and fails at startup when it cannot:
+version 1.2 or newer, and fails at startup when it cannot:
 
 ```properties
 # default: libduckdb.so (libduckdb.dylib, duckdb.dll) on the dynamic linker's search path
@@ -37,7 +37,7 @@ network access on first start and again after every DuckDB version change, and a
 directory.
 
 Reading a remote file (`https://`, `s3://`) auto-installs the `httpfs` extension the same way.
-With `duckdb.s3.*` set (below) it is installed and loaded at startup.
+With `duckdb.s3.*` set (below), or a remote `table`, it is installed and loaded at startup.
 
 For an offline or read-only deployment, pre-populate a directory (for example in the container
 image) with every extension used and point the source at it:
@@ -94,6 +94,24 @@ duckdb.s3.use_ssl=false
 The values become the `KEY_ID`, `SECRET`, `REGION`, `ENDPOINT`, `URL_STYLE` and `USE_SSL` of
 DuckDB's [S3 secret](https://duckdb.org/docs/stable/core_extensions/httpfs/s3api).
 
+Give the source a key that can only read, and only the buckets it serves.
+
+## File access
+
+Before the first collection is read, DuckDB is confined to the `table` of each configured collection
+and its configuration is locked, so that SQL cannot read other files:
+
+- a file or URL: that file only
+- a directory, or a glob: everything under the directory, for a glob the one before its first
+  wildcard. Keep the files of a glob in a directory of their own: `*.parquet` allows the whole
+  working directory.
+
+DuckDB's temp directory (below) is always allowed. Symbolic links are resolved: under a glob, a link
+pointing outside its directory fails the query, and after repointing a linked `table` restart the
+service. Nothing else restricts what can be written to the allowed files, so mount them read-only.
+
+`..` is not resolved in `s3://` URLs: a URL under an allowed directory can climb out of it on the
+wire. There the access rights of the S3 key are what limits reading.
 
 The module is not bundled in the reference webapp. Add it explicitly to your own deployment:
 
