@@ -113,7 +113,7 @@ public class GpkgIdentifierQuotingTest {
             prop.load(r);
         }
         prop.setProperty("collections.sample_feature_table.db", gpkg.toString());
-        prop.setProperty("collections.sample_feature_table.properties", PITUUS + "," + QUOTE + "," + EXPR);
+        prop.setProperty("collections.sample_feature_table.properties", "\"text_attribute\"," + PITUUS + "," + QUOTE + "," + EXPR);
 
         HakunaConfigParser cfg = new HakunaConfigParser(prop);
         GpkgSimpleSource source = new GpkgSimpleSource();

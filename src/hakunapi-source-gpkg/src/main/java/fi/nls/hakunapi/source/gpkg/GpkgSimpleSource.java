@@ -248,9 +248,7 @@ public class GpkgSimpleSource implements SimpleSource {
         List<String> columns = new ArrayList<>();
         columns.add(idMapping);
         for (String property : properties) {
-            // Only a configured mapping is unquoted; a discovered or default name is used exactly
-            String mapping = cfg.get(p + "properties." + property + ".mapping");
-            mapping = mapping == null ? property : mapping.replace("\"", "");
+            String mapping = getMapping(cfg, p + "properties." + property + ".", property);
             if (!HakunaConfigParser.isStaticMapping(mapping)) {
                 columns.add(mapping);
             }
@@ -429,8 +427,7 @@ public class GpkgSimpleSource implements SimpleSource {
             Map<String, HakunaPropertyType> propertyTypes,
             Map<String, Boolean> propertyNullability) throws Exception {
         String propertyPrefix = p + "properties." + property + ".";
-        String mapping = cfg.get(propertyPrefix + "mapping");
-        mapping = mapping == null ? property : mapping.replace("\"", "");
+        String mapping = getMapping(cfg, propertyPrefix, property);
         String[] enumeration = cfg.getMultiple(propertyPrefix + "enum");
         String transformerClass = cfg.get(propertyPrefix + "transformer");
         String transformerArg = cfg.get(propertyPrefix + "transformer.arg");
@@ -562,6 +559,21 @@ public class GpkgSimpleSource implements SimpleSource {
             }
             return labelToNullable;
         }
+    }
+
+    /**
+     * A configured mapping loses all its quotes, a property name used as the column only those around it.
+     * ponytail: a discovered column whose own name begins and ends with a quote needs a mapping; tell it apart when one turns up.
+     */
+    private static String getMapping(HakunaConfigParser cfg, String propertyPrefix, String property) {
+        String mapping = cfg.get(propertyPrefix + "mapping");
+        if (mapping != null) {
+            return mapping.replace("\"", "");
+        }
+        if (property.length() > 2 && property.startsWith("\"") && property.endsWith("\"")) {
+            return property.substring(1, property.length() - 1);
+        }
+        return property;
     }
 
 }
