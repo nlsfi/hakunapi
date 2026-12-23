@@ -7,6 +7,7 @@ import org.locationtech.jts.io.WKBWriter;
 
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.property.HakunaProperty;
+import fi.nls.hakunapi.simple.duckdb.SQLUtil;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
 
 public abstract class DuckDBGeometryFunction implements SQLFilter {
@@ -17,8 +18,7 @@ public abstract class DuckDBGeometryFunction implements SQLFilter {
     public String toSQL(Filter filter) {
         HakunaProperty prop = filter.getProp();
         // DuckDB spatial ST_GeomFromWKB takes a single WKB blob argument (no SRID).
-        return String.format("%s(\"%s\".\"%s\", ST_GeomFromWKB(?))",
-                getFunctionName(), prop.getTable(), prop.getColumn());
+        return String.format("%s(%s, ST_GeomFromWKB(?))", getFunctionName(), SQLUtil.toSQL(prop));
     }
 
     @Override

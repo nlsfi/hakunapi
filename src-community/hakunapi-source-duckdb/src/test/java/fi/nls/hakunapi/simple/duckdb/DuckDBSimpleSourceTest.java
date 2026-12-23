@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -125,6 +126,26 @@ public class DuckDBSimpleSourceTest {
             props.put("collections.roads.properties", "*,~name");
             SQLFeatureType ft = (SQLFeatureType) source.parse(new HakunaConfigParser(props), parquet, "roads", SRIDS);
             assertEquals(0, ft.getProperties().size());
+        }
+    }
+
+    /** Only an absent key or "*" with exclusions discovers columns, an explicit list is never widened */
+    @Test
+    public void testExplicitPropertiesAreNotWidened() throws Exception {
+        Path parquet = writeParquet(false);
+        try (DuckDBSimpleSource source = new DuckDBSimpleSource()) {
+            Properties props = roads(parquet);
+            SQLFeatureType ft = (SQLFeatureType) source.parse(new HakunaConfigParser(props), parquet, "roads", SRIDS);
+            assertEquals(1, ft.getProperties().size());
+
+            props.put("collections.roads.properties", "");
+            ft = (SQLFeatureType) source.parse(new HakunaConfigParser(props), parquet, "roads", SRIDS);
+            assertEquals(0, ft.getProperties().size());
+
+            // "*" next to other names is a column name, which this file does not have
+            props.put("collections.roads.properties", "*,name");
+            HakunaConfigParser cfg = new HakunaConfigParser(props);
+            assertThrows(SQLException.class, () -> source.parse(cfg, parquet, "roads", SRIDS));
         }
     }
 

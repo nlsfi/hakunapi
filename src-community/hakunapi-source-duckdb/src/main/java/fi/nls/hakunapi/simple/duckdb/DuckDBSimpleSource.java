@@ -171,19 +171,20 @@ public class DuckDBSimpleSource implements SimpleSource {
         if (idMapping == null) {
             throw new IllegalArgumentException("Missing required property " + (p + "id.mapping"));
         }
-        idMapping = idMapping.replace("\"", "");
+        idMapping = unquote(idMapping);
 
-        String geometryMapping = cfg.get(p + "geometry.mapping");
-        if (geometryMapping != null) {
-            geometryMapping = geometryMapping.replace("\"", "");
-        }
+        String geometryMapping = unquote(cfg.get(p + "geometry.mapping"));
 
         // Probe column types for everything except static and geometry mappings.
         Set<String> probeColumns = new HashSet<>();
         probeColumns.add(idMapping);
 
         String[] properties = cfg.getMultiple(p + "properties");
-        if (properties == null || properties.length == 0 || "*".equals(properties[0])) {
+        // An absent key or "*" with exclusions only. Anything else is the list itself, empty or not
+        boolean discover = properties.length == 0
+                ? !cfg.getAllStartingWith(p + "properties").containsKey("")
+                : "*".equals(properties[0]) && Arrays.stream(properties).skip(1).allMatch(it -> it.startsWith("~"));
+        if (discover) {
             Set<String> reserved = new HashSet<>();
             reserved.add(idMapping);
             if (geometryMapping != null) {
@@ -193,17 +194,21 @@ public class DuckDBSimpleSource implements SimpleSource {
                 reserved.add(bboxColumn);
             }
             for (int i = 1; i < properties.length; i++) {
-                if (properties[i].charAt(0) == '~' && properties[i].length() > 1) {
-                    reserved.add(properties[i].substring(1));
-                }
+                reserved.add(properties[i].substring(1));
             }
             properties = discoverProperties(ds, parquetPath, c -> !reserved.contains(c));
         }
 
+        Map<String, String> mappings = new HashMap<>();
+        Set<String> staticProperties = new HashSet<>();
         for (String property : properties) {
-            String mapping = cfg.get(p + "properties." + property + ".mapping", property).replace("\"", "");
-            if (!HakunaConfigParser.isStaticMapping(mapping)
-                    && !(geometryMapping != null && mapping.equals(geometryMapping))) {
+            // A discovered column name is used as is, only what the config says is interpreted
+            String configured = cfg.get(p + "properties." + property + ".mapping", discover ? null : property);
+            String mapping = configured == null ? property : unquote(configured);
+            mappings.put(property, mapping);
+            if (configured != null && HakunaConfigParser.isStaticMapping(mapping)) {
+                staticProperties.add(property);
+            } else if (!(geometryMapping != null && mapping.equals(geometryMapping))) {
                 probeColumns.add(mapping);
             }
         }
@@ -274,14 +279,14 @@ public class DuckDBSimpleSource implements SimpleSource {
         List<HakunaProperty> hakunaProps = new ArrayList<>();
         for (String property : properties) {
             String propertyPrefix = p + "properties." + property + ".";
-            String mapping = cfg.get(propertyPrefix + "mapping", property).replace("\"", "");
+            String mapping = mappings.get(property);
             String[] enumeration = cfg.getMultiple(propertyPrefix + "enum");
             String transformerClass = cfg.get(propertyPrefix + "transformer");
             String transformerArg = cfg.get(propertyPrefix + "transformer.arg");
             boolean unique = Boolean.parseBoolean(cfg.get(propertyPrefix + "unique", "false"));
             boolean hidden = Boolean.parseBoolean(cfg.get(propertyPrefix + "hidden", "false"));
 
-            if (HakunaConfigParser.isStaticMapping(mapping)) {
+            if (staticProperties.contains(property)) {
                 String value = mapping.substring(1, mapping.length() - 1);
                 hakunaProps.add(HakunaPropertyStatic.create(property, table, value));
                 continue;
@@ -363,7 +368,7 @@ public class DuckDBSimpleSource implements SimpleSource {
             if (!first) {
                 sb.append(',');
             }
-            sb.append('"').append(col).append('"');
+            sb.append(SQLUtil.quote(col));
             first = false;
         }
         sb.append(" FROM read_parquet('").append(escape(parquetPath)).append("') LIMIT 0");
@@ -481,7 +486,7 @@ public class DuckDBSimpleSource implements SimpleSource {
      * is used only when the file has it.
      */
     private static String getBboxColumn(Map<String, String> columnTypes, String parquetPath, String configured) {
-        String bboxColumn = configured != null ? configured.replace("\"", "") : DEFAULT_BBOX_COLUMN;
+        String bboxColumn = configured != null ? unquote(configured) : DEFAULT_BBOX_COLUMN;
         String name = getColumnName(columnTypes, bboxColumn);
         if (name != null && isBboxStruct(columnTypes.get(name))) {
             return name;
@@ -510,6 +515,14 @@ public class DuckDBSimpleSource implements SimpleSource {
                 .filter(x -> x.name().equalsIgnoreCase(caseiStrategy))
                 .findAny()
                 .get();
+    }
+
+    /** A configured column name may be written as a quoted identifier */
+    private static String unquote(String value) {
+        if (value != null && value.length() > 1 && value.startsWith("\"") && value.endsWith("\"")) {
+            return value.substring(1, value.length() - 1);
+        }
+        return value;
     }
 
     private static String escape(String path) {

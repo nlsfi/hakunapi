@@ -137,9 +137,13 @@ collections.roads.srid.storage=4326
 #collections.roads.geometry.nullable=true
 
 # Properties; "*" discovers all columns from the file schema except the id, geometry and bbox
-# covering columns, and "~col" excludes more, e.g. "*,~internal_col".
+# covering columns, and "~col" excludes more, e.g. "*,~internal_col". So does leaving the key out;
+# an empty value means no properties.
 collections.roads.properties=name,class
 ```
+
+`id.mapping`, `geometry.mapping`, `geometry.bbox` and `properties.<name>.mapping` are column names
+(optionally in double quotes), never SQL expressions: every name is quoted in the generated SQL.
 
 ## Nullability
 

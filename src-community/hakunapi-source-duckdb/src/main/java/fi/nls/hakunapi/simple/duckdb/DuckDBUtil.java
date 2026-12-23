@@ -148,7 +148,7 @@ public class DuckDBUtil {
         query.append(" FROM read_parquet(");
         query.append('\'').append(parquetPath.replace("'", "''")).append('\'');
         query.append(") AS ");
-        query.append('"').append(table).append('"');
+        query.append(SQLUtil.quote(table));
     }
 
     public static void where(StringBuilder q, List<Filter> filters) {
@@ -179,13 +179,7 @@ public class DuckDBUtil {
             if (i > 0) {
                 queryBuilder.append(',');
             }
-            queryBuilder.append('"');
-            queryBuilder.append(prop.getTable());
-            queryBuilder.append('"');
-            queryBuilder.append('.');
-            queryBuilder.append('"');
-            queryBuilder.append(prop.getColumn());
-            queryBuilder.append('"');
+            queryBuilder.append(SQLUtil.toSQL(prop));
             queryBuilder.append(asc ? " ASC" : " DESC");
         }
     }

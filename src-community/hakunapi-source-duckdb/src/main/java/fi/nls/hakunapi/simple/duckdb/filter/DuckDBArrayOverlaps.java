@@ -6,6 +6,7 @@ import java.util.List;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.HakunaPropertyArray;
+import fi.nls.hakunapi.simple.duckdb.SQLUtil;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
 
 public class DuckDBArrayOverlaps implements SQLFilter {
@@ -17,7 +18,7 @@ public class DuckDBArrayOverlaps implements SQLFilter {
         // DuckDB has no postgres-style && operator; list_has_any tests list overlap.
         // The list is a literal of one parameter per element, so each binds as a plain value.
         StringBuilder sb = new StringBuilder();
-        sb.append("list_has_any(\"").append(prop.getTable()).append("\".\"").append(prop.getColumn()).append("\", [");
+        sb.append("list_has_any(").append(SQLUtil.toSQL(prop)).append(", [");
         for (int j = 0; j < arr.size(); j++) {
             sb.append("?,");
         }

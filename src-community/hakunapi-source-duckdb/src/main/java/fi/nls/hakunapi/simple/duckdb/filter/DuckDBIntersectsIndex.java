@@ -9,6 +9,7 @@ import org.locationtech.jts.io.WKBWriter;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.simple.duckdb.SQLFeatureType;
+import fi.nls.hakunapi.simple.duckdb.SQLUtil;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
 
 /**
@@ -29,8 +30,7 @@ public class DuckDBIntersectsIndex implements SQLFilter {
         HakunaProperty prop = filter.getProp();
         String bboxColumn = bboxColumn(prop);
 
-        String intersects = String.format("ST_Intersects(\"%s\".\"%s\", ST_GeomFromWKB(?))",
-                prop.getTable(), prop.getColumn());
+        String intersects = String.format("ST_Intersects(%s, ST_GeomFromWKB(?))", SQLUtil.toSQL(prop));
 
         if (bboxColumn == null) {
             return intersects;
@@ -38,10 +38,8 @@ public class DuckDBIntersectsIndex implements SQLFilter {
 
         // Covering struct predicate first so DuckDB can prune row groups before the exact test.
         // Two bboxes intersect iff a.xmin <= b.xmax AND a.xmax >= b.xmin (and likewise for y).
-        String table = prop.getTable();
-        String struct = String.format(
-                "\"%s\".\"%s\".xmin <= ? AND \"%s\".\"%s\".xmax >= ? AND \"%s\".\"%s\".ymin <= ? AND \"%s\".\"%s\".ymax >= ?",
-                table, bboxColumn, table, bboxColumn, table, bboxColumn, table, bboxColumn);
+        String column = SQLUtil.toSQL(prop.getTable(), bboxColumn);
+        String struct = String.format("%1$s.xmin <= ? AND %1$s.xmax >= ? AND %1$s.ymin <= ? AND %1$s.ymax >= ?", column);
 
         return "(" + struct + " AND " + intersects + ")";
     }

@@ -25,6 +25,7 @@ import org.locationtech.jts.geom.GeometryFactory;
 
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.FeatureType;
+import fi.nls.hakunapi.core.OrderBy;
 import fi.nls.hakunapi.core.SimpleFeatureType;
 import fi.nls.hakunapi.core.ValueProvider;
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
@@ -54,10 +55,11 @@ public class DuckDBQueryTest {
     private static FeatureType ft;
     private static FeatureType types;
     private static FeatureType many;
+    private static DuckDBLibrary lib;
 
     @BeforeClass
     public static void setup() throws Exception {
-        DuckDBLibrary lib = DuckDBTestLibrary.loadOrSkip();
+        lib = DuckDBTestLibrary.loadOrSkip();
         Path dir = Files.createTempDirectory("duckdb-query");
         Path parquet = dir.resolve("roads.parquet");
         Path typesParquet = dir.resolve("types.parquet");
@@ -112,12 +114,13 @@ public class DuckDBQueryTest {
         }
         source = new DuckDBSimpleSource();
         HakunaConfigParser cfg = new HakunaConfigParser(props);
-        ft = readCollection(cfg, "roads");
-        types = readCollection(cfg, "types");
-        many = readCollection(cfg, "many");
+        ft = readCollection(source, cfg, "roads");
+        types = readCollection(source, cfg, "types");
+        many = readCollection(source, cfg, "many");
     }
 
-    private static FeatureType readCollection(HakunaConfigParser cfg, String collection) throws Exception {
+    private static FeatureType readCollection(DuckDBSimpleSource source, HakunaConfigParser cfg, String collection)
+            throws Exception {
         FeatureType ft = cfg.readCollection(null, Map.of(source.getType(), source), collection);
         // Storage and request are both 4326
         ((SimpleFeatureType) ft).setProjectionTransformerFactory(new ProjectionTransformerFactory() {
@@ -290,6 +293,61 @@ public class DuckDBQueryTest {
         GetFeatureCollection col = new GetFeatureCollection(ft);
         col.addFilter(Filter.like(ft.getProperties().get(0), "road*", '*', '?', '\\', false));
         assertEquals(3, ft.getFeatureProducer().getNumberMatched(request, col));
+    }
+
+    /** Column names come from the files: whatever they are called, they are names and never SQL */
+    @Test
+    public void testColumnNamesAreNeverSql() throws Exception {
+        Path parquet = Files.createTempDirectory("duckdb-names").resolve("names.parquet");
+        parquet.toFile().getParentFile().deleteOnExit();
+        parquet.toFile().deleteOnExit();
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
+                DuckDBConnection c = db.connect()) {
+            c.execute("COPY (SELECT id AS \"i\"\"d\", a AS \"fid||(SELECT 'x')\", b AS \"a\"\"b\", s AS \"*\","
+                    + " m AS \"Pituus (m)\", q AS \"'q'\", g AS \"ge\"\"om\","
+                    + " {'xmin': ST_XMin(g), 'ymin': ST_YMin(g), 'xmax': ST_XMax(g), 'ymax': ST_YMax(g)} AS \"b\"\"box\""
+                    + " FROM (VALUES"
+                    + "  (1::BIGINT, 'a1', 'b1', 's1', 'm1', 'q1', ST_Point(1, 1)),"
+                    + "  (2::BIGINT, 'a2', 'b2', 's2', 'm2', 'q2', ST_Point(2, 2))"
+                    + ") AS t(id, a, b, s, m, q, g)) TO '" + parquet.toString().replace('\\', '/') + "' (FORMAT parquet)");
+        }
+
+        Properties props = new Properties();
+        String p = "collections.names.";
+        props.put(p + "srid", "4326");
+        props.put(p + "table", parquet.toString().replace('\\', '/'));
+        props.put(p + "relation", "r\"r");
+        props.put(p + "id.mapping", "i\"d");
+        props.put(p + "geometry.mapping", "\"ge\"om\"");
+        props.put(p + "geometry.bbox", "b\"box");
+        props.put(p + "geometry.type", "POINT");
+        props.put(p + "srid.storage", "4326");
+        props.put(p + "properties", "*");
+        try (DuckDBSimpleSource names = new DuckDBSimpleSource()) {
+            FeatureType ft = readCollection(names, new HakunaConfigParser(props), "names");
+            List<HakunaProperty> properties = ft.getProperties();
+            assertEquals(List.of("fid||(SELECT 'x')", "a\"b", "*", "Pituus (m)", "'q'"),
+                    properties.stream().map(HakunaProperty::getName).toList());
+
+            String[] second = { "a2", "b2", "s2", "m2", "q2" };
+            GeometryFactory gf = new GeometryFactory();
+            Geometry bbox = gf.toGeometry(new Envelope(1.5, 2.5, 1.5, 2.5));
+            for (int i = 0; i < second.length; i++) {
+                HakunaProperty property = properties.get(i);
+                assertEquals(List.of(2L), ids(ft, Filter.equalTo(property, second[i])));
+
+                GetFeatureCollection col = new GetFeatureCollection(ft);
+                col.addFilter(Filter.isNotNull(property));
+                col.addFilter(Filter.intersectsIndex(ft.getGeom(), bbox));
+                col.addFilter(Filter.intersects(ft.getGeom(), bbox));
+                col.setOrderBy(List.of(new OrderBy(property, false)));
+                try (FeatureStream fs = ft.getFeatureProducer().getFeatures(request(10), col)) {
+                    assertTrue(fs.hasNext());
+                    // id, geometry, then the properties
+                    assertEquals(second[i], fs.next().getString(i + 2));
+                }
+            }
+        }
     }
 
     private static GetFeatureRequest request(int limit) {
