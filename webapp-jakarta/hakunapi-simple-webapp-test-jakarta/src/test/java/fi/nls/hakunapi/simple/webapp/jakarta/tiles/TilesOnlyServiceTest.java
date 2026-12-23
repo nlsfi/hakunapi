@@ -122,4 +122,16 @@ public class TilesOnlyServiceTest extends JerseyTest {
     public void testHtmlNotOffered() {
         assertEquals(400, target("/").queryParam("f", "html").request().get().getStatus());
     }
+
+    @Test
+    public void testLayerCacheControlAndNotModified() {
+        Response tile = target("/tiles/WebMercatorQuad/0/0/0").request().get();
+        assertEquals("max-age=20", tile.getHeaderString("Cache-Control"));
+
+        Response again = target("/tiles/WebMercatorQuad/0/0/0").request()
+                .header("If-None-Match", tile.getHeaderString("ETag")).get();
+        assertEquals(304, again.getStatus());
+        assertEquals("max-age=20", again.getHeaderString("Cache-Control"));
+        assertEquals(tile.getHeaderString("ETag"), again.getHeaderString("ETag"));
+    }
 }

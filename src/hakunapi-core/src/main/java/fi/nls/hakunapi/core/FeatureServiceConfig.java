@@ -42,6 +42,8 @@ public abstract class FeatureServiceConfig {
     protected Map<String, SecurityScheme> securitySchemes;
     // Resolved with the schemes: it is read for every query parameter of every request
     protected String apiKeyQueryParam;
+    private String attribution;
+    private List<String> keywords = Collections.emptyList();
     protected List<SecurityRequirement> securityRequirements;
     protected Map<String, Map<String, Object>> schemaExtensions;
     protected FunctionsContent functionsContent;
@@ -229,6 +231,23 @@ public abstract class FeatureServiceConfig {
 
     public String getDescription() {
         return info.getDescription();
+    }
+
+    /** Source credit of the service, may contain HTML; null if not set. */
+    public String getAttribution() {
+        return attribution;
+    }
+
+    public void setAttribution(String attribution) {
+        this.attribution = attribution;
+    }
+
+    public List<String> getKeywords() {
+        return keywords;
+    }
+
+    public void setKeywords(List<String> keywords) {
+        this.keywords = keywords;
     }
 
     public Collection<FilterParser> getFilterParsers() {

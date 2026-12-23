@@ -14,12 +14,10 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.Request;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.core.UriInfo;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.extension.ApiExtension;
@@ -34,7 +32,6 @@ import fi.nls.hakunapi.tiles.VectorTileLayer;
 
 @Path("/collections/{collectionId}/tiles")
 public class GetCollectionTileOperation implements DynamicPathOperation, DynamicResponseOperation {
-    private static final Logger LOG = LoggerFactory.getLogger(GetCollectionTileOperation.class);
 
     static final String VECTOR_TILE = "application/vnd.mapbox-vector-tile";
 
@@ -75,7 +72,8 @@ public class GetCollectionTileOperation implements DynamicPathOperation, Dynamic
             @PathParam("tileMatrix") String tileMatrix,
             @PathParam("tileRow") long tileRow,
             @PathParam("tileCol") long tileCol,
-            @Context UriInfo uriInfo) {
+            @Context UriInfo uriInfo,
+            @Context Request request) {
         VectorTileLayer layer = tiles.getVectorLayer(collectionId).orElse(null);
         if (layer == null || !layer.isCollectionTileset()) {
             return ResponseUtil.exception(Status.NOT_FOUND, "Collection has no tiles");
@@ -95,11 +93,9 @@ public class GetCollectionTileOperation implements DynamicPathOperation, Dynamic
             if (tile == null) {
                 return ResponseUtil.exception(Status.NOT_FOUND, "Tile not found");
             }
-            return TileResponse.ok(tile, mediaType);
+            return TileResponse.ok(tile, mediaType, tiles.getCacheControl(collectionId), request);
         } catch (Exception e) {
-            LOG.warn(e.getMessage(), e);
-            return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR,
-                    "Error occured, message: " + e.getMessage());
+            return TileResponse.error(e);
         }
     }
 

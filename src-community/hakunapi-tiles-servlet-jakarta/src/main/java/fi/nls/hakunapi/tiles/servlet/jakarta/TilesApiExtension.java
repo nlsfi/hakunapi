@@ -225,8 +225,10 @@ public class TilesApiExtension implements ApiExtension {
     }
 
     private CollectionInfo toCollectionInfo(MapTileLayer layer, String baseUrl) {
-        return toCollectionInfo(layer.getId(), layer.getTitle(), layer.getDescription(),
+        CollectionInfo ci = toCollectionInfo(layer.getId(), layer.getTitle(), layer.getDescription(),
                 layer.getBbox(), baseUrl, "map/tiles", TilesLinkRel.TILESETS_MAP, "Map", "map");
+        ci.setAttribution(layer.getAttribution());
+        return ci;
     }
 
     private CollectionInfo toCollectionInfo(VectorTileLayer layer, String baseUrl) {

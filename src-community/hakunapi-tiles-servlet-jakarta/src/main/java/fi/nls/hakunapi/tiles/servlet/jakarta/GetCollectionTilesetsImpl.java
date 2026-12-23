@@ -16,6 +16,7 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.UriInfo;
 
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.FeatureType;
@@ -71,7 +72,8 @@ public class GetCollectionTilesetsImpl implements DynamicPathOperation, DynamicR
 
     @GET
     @Produces(MediaType.APPLICATION_JSON)
-    public Response list(@PathParam("collectionId") String collectionId, @Context HttpHeaders headers) {
+    public Response list(@PathParam("collectionId") String collectionId, @Context HttpHeaders headers,
+            @Context UriInfo uriInfo) {
         VectorTileLayer layer = tiles.getVectorLayer(collectionId).orElse(null);
         if (layer == null || !layer.isCollectionTileset()) {
             return ResponseUtil.exception(Status.NOT_FOUND, "Collection has no tiles");
@@ -82,6 +84,8 @@ public class GetCollectionTilesetsImpl implements DynamicPathOperation, DynamicR
         List<Link> links = new ArrayList<>();
         links.add(new Link(tilesPath, TilesLinkRel.SELF, MediaType.APPLICATION_JSON, "This document"));
 
+        String attribution = TilesLocalization.attribution(
+                TilesLocalization.localized(service, uriInfo, headers), tiles, collectionId);
         List<TileSetItem> tilesets = new ArrayList<>();
         for (String tmsId : layer.getTileMatrixSetIds()) {
             TileMatrixSet tms = tiles.getTileMatrixSets().get(tmsId).orElse(null);
@@ -95,16 +99,17 @@ public class GetCollectionTilesetsImpl implements DynamicPathOperation, DynamicR
             tsLinks.add(new Link(base + "/tileMatrixSets/" + tmsId, TilesLinkRel.TILING_SCHEME,
                     MediaType.APPLICATION_JSON, "Definition of " + tmsId));
             tilesets.add(new TileSetItem(layer.getTitle(), "vector", tms.getCrs(), tmsId,
-                    TMS_URI_PREFIX + tmsId, tsLinks));
+                    TMS_URI_PREFIX + tmsId, tsLinks, attribution));
         }
-        return Response.ok(new TileSetsList(links, tilesets)).build();
+        return Response.ok(new TileSetsList(links, tilesets, attribution)).build();
     }
 
     @GET
     @Path("/{tileMatrixSetId}")
     @Produces(MediaType.APPLICATION_JSON)
     public Response tileset(@PathParam("collectionId") String collectionId,
-            @PathParam("tileMatrixSetId") String tileMatrixSetId, @Context HttpHeaders headers) {
+            @PathParam("tileMatrixSetId") String tileMatrixSetId, @Context HttpHeaders headers,
+            @Context UriInfo uriInfo) {
         VectorTileLayer layer = tiles.getVectorLayer(collectionId).orElse(null);
         if (layer == null || !layer.isCollectionTileset()
                 || !layer.supportsTileMatrixSet(tileMatrixSetId)) {
@@ -128,7 +133,8 @@ public class GetCollectionTilesetsImpl implements DynamicPathOperation, DynamicR
                 MediaType.APPLICATION_JSON, "TileJSON description of this tileset"));
 
         TileSet tileSet = new TileSet(layer.getTitle(), "vector", tms.getCrs(),
-                TMS_URI_PREFIX + tileMatrixSetId, links);
+                TMS_URI_PREFIX + tileMatrixSetId, links, null,
+                TilesLocalization.attribution(TilesLocalization.localized(service, uriInfo, headers), tiles, collectionId));
         return Response.ok(tileSet).build();
     }
 
@@ -137,7 +143,8 @@ public class GetCollectionTilesetsImpl implements DynamicPathOperation, DynamicR
     @Produces(MediaType.APPLICATION_JSON)
     @ResponseClass(TileJSON.class)
     public Response tilejson(@PathParam("collectionId") String collectionId,
-            @PathParam("tileMatrixSetId") String tileMatrixSetId, @Context HttpHeaders headers) {
+            @PathParam("tileMatrixSetId") String tileMatrixSetId, @Context HttpHeaders headers,
+            @Context UriInfo uriInfo) {
         VectorTileLayer layer = tiles.getVectorLayer(collectionId).orElse(null);
         if (layer == null || !layer.isCollectionTileset()
                 || !layer.supportsTileMatrixSet(tileMatrixSetId)) {
@@ -154,7 +161,8 @@ public class GetCollectionTilesetsImpl implements DynamicPathOperation, DynamicR
         String name = layer.getPublicLayers(tms.getId()).keySet().iterator().next();
         PublicLayer publicLayer = new PublicLayer(name, ft, layer.getTileMatrixIds(tms, name));
         return Response.ok(TileJSONBuilder.build(layer.getTitle(), layer.getDescription(),
-                tilesetPath, tms, List.of(publicLayer), List.of(ft))).build();
+                tilesetPath, tms, List.of(publicLayer), List.of(ft),
+                TilesLocalization.attribution(TilesLocalization.localized(service, uriInfo, headers), tiles, collectionId))).build();
     }
 
     /** The collections are not published with hakuna.features=false but still back the tiles. */

@@ -5,6 +5,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
+
 import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
@@ -14,17 +17,23 @@ public class Root implements Component {
 
     private final String title;
     private final String description;
+    private final String attribution;
+    private final List<String> keywords;
     private final List<Link> links;
 
     public Root() {
         title = null;
         description = null;
+        attribution = null;
+        keywords = null;
         links = null;
     }
 
-    private Root(String title, String description, List<Link> links) {
+    private Root(String title, String description, String attribution, List<String> keywords, List<Link> links) {
         this.title = title;
         this.description = description;
+        this.attribution = attribution;
+        this.keywords = keywords;
         this.links = links;
     }
 
@@ -34,6 +43,16 @@ public class Root implements Component {
 
     public String getDescription() {
         return description;
+    }
+
+    @JsonInclude(Include.NON_NULL)
+    public String getAttribution() {
+        return attribution;
+    }
+
+    @JsonInclude(Include.NON_EMPTY)
+    public List<String> getKeywords() {
+        return keywords;
     }
 
     public List<Link> getLinks() {
@@ -52,6 +71,8 @@ public class Root implements Component {
                     .name(getComponentName())
                     .addProperty("title", new StringSchema())
                     .addProperty("description", new StringSchema())
+                    .addProperty("attribution", new StringSchema())
+                    .addProperty("keywords", new ArraySchema().items(new StringSchema()))
                     .addProperty("links", new ArraySchema().items(new Link().toSchema(components).name("links")));
             schema.setRequired(Collections.singletonList("links"));
             components.put(getComponentName(), schema);
@@ -67,6 +88,8 @@ public class Root implements Component {
         private final String query;
         private final String lang;
         private final List<Link> links;
+        private String attribution;
+        private List<String> keywords;
 
         public Builder(String title, String description, String url, String query, String contentType) {
             this(title, description, url, query, contentType, null);
@@ -91,6 +114,16 @@ public class Root implements Component {
             String linkTitle = "This document";
 
             this.links.add(new Link(href, rel, contentType, linkTitle, lang));
+        }
+
+        public Builder attribution(String attribution) {
+            this.attribution = attribution;
+            return this;
+        }
+
+        public Builder keywords(List<String> keywords) {
+            this.keywords = keywords;
+            return this;
         }
 
         public Builder alternate(String contentType) {
@@ -131,7 +164,7 @@ public class Root implements Component {
         }
 
         public Root build() {
-            return new Root(title, description, links);
+            return new Root(title, description, attribution, keywords, links);
         }
 
     }

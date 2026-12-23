@@ -213,6 +213,7 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
                         + backing.layerName() + "' cannot be extracted from; drop the layer setting"
                         + " and serve the backing whole");
             }
+            boolean stored = tile.get().isStored();
             // Extraction needs the bytes, so a lazy tile is materialised.
             byte[] extracted = MvtLayerExtract.extract(tile.get().getBytes(), backing.layerName());
             if (extracted == null) {
@@ -220,7 +221,12 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
                 return empty(layer, tileMatrixSetId, tileMatrix, tileRow, tileCol, mediaType);
             }
             return Optional.of(new BytesTile(tileMatrixSetId, tileMatrix, tileRow, tileCol,
-                    tile.get().getMediaType(), extracted));
+                    tile.get().getMediaType(), extracted) {
+                @Override
+                public boolean isStored() {
+                    return stored;
+                }
+            });
         }
         return empty(layer, tileMatrixSetId, tileMatrix, tileRow, tileCol, mediaType);
     }
@@ -230,7 +236,13 @@ public class ZoomRoutedVectorTileSource implements VectorTileSource {
         String mediaType = requestedMediaType != null ? requestedMediaType
                 : layer.getMediaTypes().isEmpty() ? DEFAULT_MEDIA_TYPE : layer.getMediaTypes().get(0);
         return Optional.of(new BytesTile(tileMatrixSetId, tileMatrix, tileRow, tileCol,
-                mediaType, EMPTY_MVT));
+                mediaType, EMPTY_MVT) {
+            @Override
+            public boolean isStored() {
+                // Whatever the backing is, there may be a tile here later
+                return false;
+            }
+        });
     }
 
     private List<ZoomBacking> backings(VectorTileLayer layer) {

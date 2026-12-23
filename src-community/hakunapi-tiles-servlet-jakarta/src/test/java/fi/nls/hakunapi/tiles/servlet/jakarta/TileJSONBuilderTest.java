@@ -58,7 +58,7 @@ public class TileJSONBuilderTest {
                 new PublicLayer("places", place, List.of("6")),
                 new PublicLayer("missing", null, List.of("6")));
 
-        TileJSON json = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), layers, List.of(road, place));
+        TileJSON json = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), layers, List.of(road, place), null);
 
         assertEquals(List.of("roads", "places", "missing"), ids(json));
         List<VectorLayerJSON> vl = json.getVector_layers();
@@ -77,7 +77,7 @@ public class TileJSONBuilderTest {
                 new PublicLayer("roads", road, Set.of("12", "6", "7", "8", "9", "10", "11")),
                 new PublicLayer("places", place, List.of("8", "14")));
 
-        TileJSON json = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), layers, List.of(road, place));
+        TileJSON json = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), layers, List.of(road, place), null);
 
         assertEquals(6, json.getMinzoom());
         assertEquals(14, json.getMaxzoom());
@@ -86,7 +86,7 @@ public class TileJSONBuilderTest {
         assertEquals(8, json.getVector_layers().get(1).getMinzoom());
         assertEquals(14, json.getVector_layers().get(1).getMaxzoom());
 
-        TileJSON empty = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), List.of(), List.of());
+        TileJSON empty = TileJSONBuilder.build("name", "desc", "http://x/tiles/t", tms(), List.of(), List.of(), null);
         assertEquals(0, empty.getMinzoom());
         assertEquals(24, empty.getMaxzoom());
     }

@@ -104,6 +104,8 @@ public class CollectionMetadataUtil {
         
         CollectionInfo ci = new CollectionInfo(id, title, description, links, extent, crs, storageCrs);
         ci.setExtensions(ft.getMetadata());
+        ci.setAttribution(ft.getAttribution());
+        ci.setKeywords(ft.getKeywords());
         return ci;
     }
 

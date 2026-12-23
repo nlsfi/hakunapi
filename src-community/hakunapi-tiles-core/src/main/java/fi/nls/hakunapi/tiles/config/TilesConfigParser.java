@@ -64,6 +64,16 @@ public class TilesConfigParser {
     }
 
 
+    /** default.tiles.layers.cacheControl: the Cache-Control of the service's tiles, null when not set. */
+    public String readCacheControl() {
+        return cfg.get("default." + PROP_LAYERS + ".cacheControl");
+    }
+
+    /** tiles.layers.&lt;layerId&gt;.cacheControl, null when not set. */
+    public String readCacheControl(String layerId) {
+        return cfg.get(PROP_LAYERS + "." + layerId + ".cacheControl");
+    }
+
     public TileMatrixSetRegistry readTileMatrixSets() {
         Collection<TileMatrixSet> additional = new ArrayList<>();
         for (String id : cfg.getMultiple(PROP_TILE_MATRIX_SETS)) {

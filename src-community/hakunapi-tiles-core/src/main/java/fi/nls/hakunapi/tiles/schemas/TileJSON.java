@@ -2,7 +2,10 @@ package fi.nls.hakunapi.tiles.schemas;
 
 import java.util.List;
 
-/** TileJSON 3.0.0 (https://github.com/mapbox/tilejson-spec/tree/master/3.0.0); getter names are the JSON names, as there are no Jackson annotations. */
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
+
+/** TileJSON 3.0.0 (https://github.com/mapbox/tilejson-spec/tree/master/3.0.0); getter names are the JSON names. */
 public class TileJSON {
 
     public static final double[] WORLD = { -180.0, -85.051129, 180.0, 85.051129 };
@@ -17,9 +20,10 @@ public class TileJSON {
     private final int maxzoom;
     private final double[] bounds;
     private final List<VectorLayerJSON> vectorLayers;
+    private final String attribution;
 
     public TileJSON(String name, String description, List<String> tiles, int minzoom, int maxzoom,
-            double[] bounds, List<VectorLayerJSON> vectorLayers) {
+            double[] bounds, List<VectorLayerJSON> vectorLayers, String attribution) {
         this.tilejson = "3.0.0";
         this.scheme = "xyz";
         this.format = "pbf";
@@ -30,6 +34,12 @@ public class TileJSON {
         this.maxzoom = maxzoom;
         this.bounds = bounds;
         this.vectorLayers = vectorLayers;
+        this.attribution = attribution;
+    }
+
+    @JsonInclude(Include.NON_NULL)
+    public String getAttribution() {
+        return attribution;
     }
 
     public String getTilejson() {

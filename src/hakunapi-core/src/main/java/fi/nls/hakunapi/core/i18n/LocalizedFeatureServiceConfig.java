@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
+import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.core.ConformanceClass;
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.FeatureType;
@@ -59,6 +60,27 @@ public class LocalizedFeatureServiceConfig extends FeatureServiceConfig {
     @Override
     public String getDescription() {
         return l10n.get(lang, LocalizableKeys.apiDescription(), service.getDescription());
+    }
+
+    @Override
+    public String getAttribution() {
+        return l10n.get(lang, LocalizableKeys.apiAttribution(), service.getAttribution());
+    }
+
+    @Override
+    public void setAttribution(String attribution) {
+        service.setAttribution(attribution);
+    }
+
+    @Override
+    public List<String> getKeywords() {
+        String value = l10n.get(lang, LocalizableKeys.apiKeywords(), null);
+        return value == null || value.isBlank() ? service.getKeywords() : List.of(HakunaConfigParser.splitMultiple(value));
+    }
+
+    @Override
+    public void setKeywords(List<String> keywords) {
+        service.setKeywords(keywords);
     }
 
     @Override

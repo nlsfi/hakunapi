@@ -40,6 +40,24 @@ default.tiles.layers.type=gpkg
 default.tiles.layers.tileMatrixSets=WebMercatorQuad
 ```
 
+### Caching
+
+```
+default.tiles.layers.cacheControl=max-age=3600
+tiles.layers.my_basemap.cacheControl=max-age=604800, immutable
+```
+
+The value is sent as the `Cache-Control` header of a tile, as written. The
+default for stored tiles is `max-age=3600`. Tiles rendered from live data have no
+`Cache-Control` unless one is configured. `default.tiles.layers.cacheControl` sets it for the
+service and `tiles.layers.<id>.cacheControl` for one layer. A dataset tile
+composed from several layers takes the service value. A tile that carries an
+upstream's own `Cache-Control` keeps it.
+
+Tile URLs carry no version, so use `immutable` only for data that never changes.
+Tiles held in memory or sent as a range of a local file have an `ETag`, and a
+matching `If-None-Match` is answered with 304. Streamed tiles have none.
+
 ### Publishing vector tiles for every collection
 
 `tiles.vector=true` publishes a vector tile layer for every feature collection
