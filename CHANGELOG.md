@@ -12,6 +12,8 @@
 - The JSON writer reuses its 64 kB output buffer per thread instead of allocating one per response, about 65 kB less allocation per JSON/GeoJSON/HTML features response. Each thread that has written JSON keeps one buffer (≈ 12.5 MB with Tomcat's default 200 worker threads).
 - The simple property types (`HakunaPropertyInt`, `...Long`, `...Timestamp`, `...Geometry`, ... and `HakunaPropertyJSON`) write their value themselves instead of through a `HakunaPropertyWriter` lambda: one interface call per property per feature instead of two. Each gets a constructor without the writer (`HakunaPropertyGeometry` takes `isDefault` instead). The writer constructors stay and are still honoured (id, `HakunaPropertyWriters.HIDDEN`, a source's own writer); passing `null` to them means the property writes itself, except for `HakunaPropertyGeometry`, `HakunaPropertyArray` and `HakunaPropertyComposite`, which require a writer there. `HakunaPropertyGeometry.withGeometryType` copies a geometry property with another type. Output is unchanged.
 - CSV output is buffered in 64 kB instead of 8 kB, like GeoJSON. A large geometry-heavy CSV response takes noticeably less server CPU, mostly kernel time, and is now faster than the same GeoJSON response. Output bytes are unchanged.
+- `TilesApiExtension.hasCollectionVectorTilesets()` and `servesMvt()` are `protected` instead of `private`. A subclass whose `TilesServiceConfig` resolves its layers at request time can override them to have the collection tile resources, the MVT conformance class and `f=mvt` registered even when no layer exists at startup.
+- `PMTilesArchive.open(reader, header, rootDirectory)` opens an archive whose header and root directory the caller already has, without reading anything. `PMTilesHeader` tells the archive's min and max zoom and where its metadata is.
 
 ### Fixes
 
@@ -27,6 +29,16 @@
 - The GeoPackage tile source (`hakunapi-tiles-source-gpkg`) opens its database through the SQLite driver directly instead of `DriverManager`, which does not see a driver that is only in `WEB-INF/lib`. It used to fail in such a webapp deployment.
 - The Java vector tile generator (`hakunapi-tiles-source-vectortile`) filters a tile whose box reaches outside the storage CRS's area of validity by the part of the box the storage CRS can represent. It used to filter by a degenerate polygon that selected nothing, so such a low-zoom tile came out empty.
 - `/items`: an `IllegalArgumentException` from an output format's response headers is now `400 Bad Request` rather than `500`.
+- HTML output escapes every value it prints, for services that publish data they do not control: markup in a cell value, column name, id, title or description used to be printed as it is, scripts included. Values in scripts are written as JSON, and only `http`, `https`, `mailto` and relative URLs become links.
+- The PostGIS and GeoPackage sources quote every table and column name in SQL, so columns with a parenthesis or a quote in the name work. A name containing `(` used to be added to the statement as is.
+- GeoPackage output quotes table, column and spatial index names in SQL. A property name containing `"` used to fail the download, or alter the statement if the name came from someone else's data.
+- The memory used for PMTiles directories is bounded, for services that open archives made by others: a directory is limited to 4 MiB and the leaf directory cache to 32 MiB.
+- A response with a `Content-Length` is no longer gzipped, nor is an image other than SVG. A stored uncompressed tile went out gzipped with the uncompressed length, so the browser waited for bytes that never came. Stored uncompressed vector tiles are now sent uncompressed; store them gzipped to save transfer.
+- `Content-Encoding: gzip` is only added to a response that has an entity to encode, no longer to OPTIONS, `HEAD`, 304 or a tile the container sends itself.
+- The OpenAPI document (`/api`) is built separately for each request. Concurrent requests filled the same maps, and parameters of a collection removed at runtime stayed in the document.
+- The `next` link of a collection's items keeps the `properties` selection.
+- PMTiles vector tiles: TileJSON and tileset metadata give the name of the layer inside the tiles, from the archive's metadata or the new `pmtiles.layer` setting, instead of the collection id.
+- The HTML page of a collection without features no longer links to items, queryables and schema.
 
 ### Breaking changes (migration guide)
 
@@ -34,6 +46,14 @@
 - `FeatureServiceConfig.getConformanceClasses()` returns a shared unmodifiable list instead of a new mutable copy per call.
 - `ProjectionTransformerFactory` has a new required method `String getWKT(int srid)`, the WKT 1 definition of a CRS the factory supports, in x/y axis order. Custom implementations must add it. `hakunapi-gpkg` uses it for `gpkg_spatial_ref_sys` and no longer depends on GeoTools (`gt-epsg-hsql`) itself; the GeoPackage output now needs a projection factory that provides WKT, as `hakunapi-proj-gt` does.
 - The protected `HakunaGeoJSONWriter.propertyNameUTF8Cache` is removed; property names are now encoded once per collection in `PreparedProperties`. A subclass that used the cache must encode its names itself.
+- Custom HTML templates (`formats.html.dir`) are autoescaped like the built-in ones:
+  - Remove `?html` and `<#escape>`, they are now syntax errors. A template with an error fails the request; a collection or SRID specific one no longer falls back to the built-in template.
+  - Inside `<script>`, replace `"${x}"` with `${jsonString(x)}` (no quotes) and the hand-built `data` of the map with `${dataJson?no_esc}`. Without this the map of an old copy does not work.
+  - Print a link from data only `<#if isSafeUrl(url)>`, and ids in paths with `?url`.
+- HTML written on purpose in titles and descriptions is shown as text on the HTML pages.
+- An unknown collection on `/collections/{collectionId}/items` (GET and HEAD) and `/collections/{collectionId}/items/{featureId}` answers 404 instead of 400, as `/collections/{collectionId}` already did.
+- A property `mapping` is always a column name. An SQL expression there never got past startup in the PostGIS and GeoPackage sources, but code that builds a feature type with an expression as the column no longer works.
+- A non-numeric `tileOriginX`/`tileOriginY` of the HTML format fails at startup.
 
 ### Internationalization / Localization
 

@@ -111,7 +111,7 @@ public class GetCollectionItemByIdOperation implements DynamicPathOperation, Dyn
         try {
             ft = service.getCollection(collectionId);
             if (ft == null) {
-                return ResponseUtil.exception(Status.BAD_REQUEST, "Unknown collection");
+                return ResponseUtil.exception(Status.NOT_FOUND, "Unknown collection");
             }
 
             c = new GetFeatureCollection(ft);

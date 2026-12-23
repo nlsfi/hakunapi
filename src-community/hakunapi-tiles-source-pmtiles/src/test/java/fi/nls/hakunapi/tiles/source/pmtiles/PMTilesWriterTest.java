@@ -65,6 +65,23 @@ public class PMTilesWriterTest {
     }
 
     @Test
+    public void moreEntriesThanOneDirectoryMayHoldAreSplitIntoLeaves() throws Exception {
+        // The least an entry takes is four bytes
+        int n = Directory.MAX_BYTES / 4 + 1;
+        // Consecutive tiles differ, so no run merges them into one entry
+        byte[][] bodies = { body("even"), body("odd") };
+        Path archive = write(w -> {
+            for (int id = 0; id < n; id++) {
+                long[] zxy = TileId.toZXY(id);
+                w.add((int) zxy[0], zxy[1], zxy[2], bodies[id & 1]);
+            }
+        });
+        long[] last = TileId.toZXY(n - 1);
+        assertArrayEquals(bodies[0], read(archive, 0, 0, 0));
+        assertArrayEquals(bodies[n - 1 & 1], read(archive, (int) last[0], last[1], last[2]));
+    }
+
+    @Test
     public void tilesReadBackAtTheirAddressAndIdenticalBodiesAreStoredOnce() throws Exception {
         byte[] repeated = body("the very same bytes");
         Path archive = write(w -> {

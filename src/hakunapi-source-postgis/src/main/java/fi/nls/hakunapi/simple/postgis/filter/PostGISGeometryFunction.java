@@ -9,6 +9,7 @@ import org.locationtech.jts.io.WKBWriter;
 
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.property.HakunaProperty;
+import fi.nls.hakunapi.simple.postgis.SQLUtil;
 
 public abstract class PostGISGeometryFunction implements SQLFilter {
 
@@ -17,8 +18,8 @@ public abstract class PostGISGeometryFunction implements SQLFilter {
     @Override
     public String toSQL(Filter filter) {
         HakunaProperty prop = filter.getProp();
-        return String.format("%s(\"%s\".\"%s\", %s)",
-                getFunctionName(), prop.getTable(), prop.getColumn(), "ST_GeomFromWKB(?, ?)");
+        return String.format("%s(%s, %s)",
+                getFunctionName(), SQLUtil.toSQL(prop), "ST_GeomFromWKB(?, ?)");
     }
 
     @Override

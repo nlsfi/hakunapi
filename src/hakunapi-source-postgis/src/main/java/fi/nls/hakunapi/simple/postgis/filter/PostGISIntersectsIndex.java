@@ -10,14 +10,14 @@ import org.locationtech.jts.io.WKBWriter;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.simple.HakunaPropertyGeometry;
+import fi.nls.hakunapi.simple.postgis.SQLUtil;
 
 public class PostGISIntersectsIndex implements SQLFilter {
 
     @Override
     public String toSQL(Filter filter) {
         HakunaProperty prop = filter.getProp();
-        return String.format("\"%s\".\"%s\" && ST_GeomFromWKB(?, ?)",
-                prop.getTable(), prop.getColumn());
+        return SQLUtil.toSQL(prop) + " && ST_GeomFromWKB(?, ?)";
     }
 
     @Override

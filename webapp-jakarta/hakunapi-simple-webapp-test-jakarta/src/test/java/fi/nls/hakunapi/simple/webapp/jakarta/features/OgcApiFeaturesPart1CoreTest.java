@@ -10,10 +10,13 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.either;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.net.URI;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -386,6 +389,17 @@ public class OgcApiFeaturesPart1CoreTest extends JerseyTest {
     }
 
     @Test
+    public void testUnknownCollectionItemsIsNotFound() {
+        assertEquals(404, target("/collections/no-such-collection/items").request().get().getStatus());
+        assertEquals(404, target("/collections/no-such-collection/items").request().head().getStatus());
+    }
+
+    @Test
+    public void testUnknownCollectionItemByIdIsNotFound() {
+        assertEquals(404, target("/collections/no-such-collection/items/1").request().get().getStatus());
+    }
+
+    @Test
     public void testNextLinkIsFollowable() {
         // Force pagination with limit=1; include a crs param with reserved chars
         final String encodedCrs = "http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FEPSG%2F0%2F4326";
@@ -407,6 +421,31 @@ public class OgcApiFeaturesPart1CoreTest extends JerseyTest {
                 + "?" + nextUri.getRawQuery());
         jakarta.ws.rs.core.Response r = client().target(followUri).request().get();
         assertEquals(200, r.getStatus());
+    }
+
+    @Test
+    public void testNextLinkKeepsPropertiesSelection() {
+        // Unknown names are ignored, but the selection must still reach the next link
+        for (String selection : new String[] { "my_int", "nope,my_int" }) {
+            final String firstPage = target("/collections/primitives/items")
+                    .queryParam("properties", selection)
+                    .queryParam("limit", "1")
+                    .request().get(String.class);
+
+            List<String> nextHrefs = JsonPath.read(firstPage, "$.links[?(@.rel == 'next')].href");
+            assertEquals(1, nextHrefs.size());
+            String nextHref = nextHrefs.get(0);
+            assertTrue(nextHref.contains("properties="));
+
+            URI nextUri = URI.create(nextHref);
+            URI followUri = URI.create(getBaseUri().toString().replaceAll("/$", "")
+                    + nextUri.getRawPath().replaceFirst("^/hakuna", "")
+                    + "?" + nextUri.getRawQuery());
+            String secondPage = client().target(followUri).request().get(String.class);
+
+            Map<String, Object> properties = JsonPath.read(secondPage, "$.features[0].properties");
+            assertEquals(Collections.singleton("my_int"), properties.keySet());
+        }
     }
 
     @SuppressWarnings("unchecked")

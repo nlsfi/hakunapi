@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
   <title>${service.title!""} - ${(model.title)!(model.id)}</title>
-  <base href="${basePathTrailingSlash}">
+  <#if isSafeUrl(basePathTrailingSlash)><base href="${basePathTrailingSlash}"></#if>
 </head>
 <body>
 <main>
   <div class="container-lg py-4">
     <nav class="nav justify-content-between" aria-label="breadcrumb">
       <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="${basePathTrailingSlash}${langQuery}">Home</a></li>
+        <li class="breadcrumb-item"><#if isSafeUrl(basePathTrailingSlash)><a class="d-flex align-items-center text-dark text-decoration-none" href="${basePathTrailingSlash}${langQuery}">Home</a><#else>Home</#if></li>
         <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="collections${langQuery}">Collections</a></li>
         <li class="breadcrumb-item active" aria-current="page">${model.id}</li>
       </ol>
@@ -44,21 +44,23 @@
       <p class="mt-2">${model.description!""}</p>
     </header>
 
+<#if model.itemType == "feature">
     <h2>Items</h2>
-    <p><a href="collections/${model.id}/items${langQuery}">Browse features in the collection</a></p>
+    <p><a href="collections/${model.id?url}/items${langQuery}">Browse features in the collection</a></p>
+</#if>
 
     <#if model.crs??>
     <h3>Supported Coordinate Reference Systems</h3>
     <ul>
       <#list model.crs as coordsys>
-      <li><a href="${coordsys}" target="_blank">${coordsys}</a></li>
+      <li><#if isSafeUrl(coordsys)><a href="${coordsys}" target="_blank">${coordsys}</a><#else>${coordsys}</#if></li>
       </#list>
     </ul>
     </#if>
     
     <#if model.storageCrs??>
     <h3>Storage Coordinate </h3>
-    <p><a href="${model.storageCrs}" target="_blank">${model.storageCrs}</a></p>
+    <p><#if isSafeUrl(model.storageCrs)><a href="${model.storageCrs}" target="_blank">${model.storageCrs}</a><#else>${model.storageCrs}</#if></p>
     </#if>
     
     <#if model.extent??>
@@ -80,11 +82,13 @@
     </#if>
     </#if>
 
+<#if model.itemType == "feature">
     <h3>Queryable properties</h3>
-    <p><a href="collections/${model.id}/queryables${langQuery}">Find out properties usable in filters</a></p>
+    <p><a href="collections/${model.id?url}/queryables${langQuery}">Find out properties usable in filters</a></p>
 
     <h3>Schema</h3>
-    <p><a href="collections/${model.id}/schema${langQuery}">JSON Schema describing the features</a></p>
+    <p><a href="collections/${model.id?url}/schema${langQuery}">JSON Schema describing the features</a></p>
+</#if>
 
 <#assign additionalLinks = model.links?filter(link ->
   link.rel != "alternate" &&
@@ -95,7 +99,7 @@
 <#if additionalLinks?size gt 0>
     <h2>Additional Resources</h2>
 <#list additionalLinks as link>
-    <p><a href="${link.href}" target="_blank">${link.title}</a></p>
+    <p><#if isSafeUrl(link.href)><a href="${link.href}" target="_blank">${link.title}</a><#else>${link.title}</#if></p>
 </#list>
 </#if>
 

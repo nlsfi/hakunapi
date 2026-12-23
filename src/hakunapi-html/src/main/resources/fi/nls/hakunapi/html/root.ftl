@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
   <title>${model.title!""} - Home</title>
-  <base href="${basePathTrailingSlash}">
+  <#if isSafeUrl(basePathTrailingSlash)><base href="${basePathTrailingSlash}"></#if>
 </head>
 <body>
 <main>
@@ -68,7 +68,7 @@
     <div class="row">
       <h2>Additional Resources</h2>
 <#list additionalLinks as link>
-      <p><a href="${link.href}" target="_blank">${link.title}</a></p>
+      <p><#if isSafeUrl(link.href)><a href="${link.href}" target="_blank">${link.title}</a><#else>${link.title}</#if></p>
 </#list>
     </div>
 </#if>

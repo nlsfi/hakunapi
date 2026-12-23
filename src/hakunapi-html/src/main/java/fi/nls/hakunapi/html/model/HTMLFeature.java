@@ -10,6 +10,7 @@ import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.SRIDCode;
 import fi.nls.hakunapi.core.schemas.Link;
 import fi.nls.hakunapi.html.OutputFormatHTMLSettings;
+import fi.nls.hakunapi.html.ScriptJson;
 
 public class HTMLFeature {
     
@@ -41,6 +42,20 @@ public class HTMLFeature {
 
     public void setGeometry(String geometry) {
         this.geometry = geometry;
+    }
+
+    /** @return this feature as a GeoJSON object, safe to print inside a script element */
+    public String getDataJson() {
+        StringBuilder json = new StringBuilder();
+        appendDataJson(json);
+        return json.toString();
+    }
+
+    void appendDataJson(StringBuilder json) {
+        json.append("{\"type\":\"Feature\",\"id\":");
+        ScriptJson.appendString(json, id);
+        // The geometry is GeoJSON already, only coordinates and type names; null appends as null
+        json.append(",\"geometry\":").append(geometry).append('}');
     }
 
     public Map<String, Object> getProperties() {

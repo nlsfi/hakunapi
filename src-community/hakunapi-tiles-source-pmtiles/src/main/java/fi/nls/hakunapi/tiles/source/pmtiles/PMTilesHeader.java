@@ -8,11 +8,15 @@ import java.nio.charset.StandardCharsets;
 public record PMTilesHeader(
         long rootDirOffset,
         long rootDirLength,
+        long metadataOffset,
+        long metadataLength,
         long leafDirsOffset,
         long tileDataOffset,
         byte internalCompression,
         byte tileCompression,
-        byte tileType) {
+        byte tileType,
+        int minZoom,
+        int maxZoom) {
     /** Header size in bytes. */
     public static final int LENGTH = 127;
 
@@ -34,13 +38,18 @@ public record PMTilesHeader(
         ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         long rootDirOffset = b.getLong(8);
         long rootDirLength = b.getLong(16);
+        long metadataOffset = b.getLong(24);
+        long metadataLength = b.getLong(32);
         long leafDirsOffset = b.getLong(40);
         long tileDataOffset = b.getLong(56);
         byte internalCompression = bytes[97];
         byte tileCompression = bytes[98];
         byte tileType = bytes[99];
-        return new PMTilesHeader(rootDirOffset, rootDirLength, leafDirsOffset,
-                tileDataOffset, internalCompression, tileCompression, tileType);
+        int minZoom = bytes[100] & 0xff;
+        int maxZoom = bytes[101] & 0xff;
+        return new PMTilesHeader(rootDirOffset, rootDirLength, metadataOffset, metadataLength,
+                leafDirsOffset, tileDataOffset, internalCompression, tileCompression, tileType,
+                minZoom, maxZoom);
     }
 
     public String tileMediaType() {

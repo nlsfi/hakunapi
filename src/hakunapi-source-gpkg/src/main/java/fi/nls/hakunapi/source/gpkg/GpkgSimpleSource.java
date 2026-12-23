@@ -63,6 +63,7 @@ import fi.nls.hakunapi.gpkg.function.ST_MaxX;
 import fi.nls.hakunapi.gpkg.function.ST_MaxY;
 import fi.nls.hakunapi.gpkg.function.ST_MinX;
 import fi.nls.hakunapi.gpkg.function.ST_MinY;
+import fi.nls.hakunapi.source.gpkg.filter.SQLUtil;
 
 public class GpkgSimpleSource implements SimpleSource {
 
@@ -247,8 +248,7 @@ public class GpkgSimpleSource implements SimpleSource {
         List<String> columns = new ArrayList<>();
         columns.add(idMapping);
         for (String property : properties) {
-            String mapping = cfg.get(p + "properties." + property + ".mapping", property);
-            mapping = mapping.replace("\"", "");
+            String mapping = getMapping(cfg, p + "properties." + property + ".", property);
             if (!HakunaConfigParser.isStaticMapping(mapping)) {
                 columns.add(mapping);
             }
@@ -427,8 +427,7 @@ public class GpkgSimpleSource implements SimpleSource {
             Map<String, HakunaPropertyType> propertyTypes,
             Map<String, Boolean> propertyNullability) throws Exception {
         String propertyPrefix = p + "properties." + property + ".";
-        String mapping = cfg.get(propertyPrefix + "mapping", property);
-        mapping = mapping.replace("\"", "");
+        String mapping = getMapping(cfg, propertyPrefix, property);
         String[] enumeration = cfg.getMultiple(propertyPrefix + "enum");
         String transformerClass = cfg.get(propertyPrefix + "transformer");
         String transformerArg = cfg.get(propertyPrefix + "transformer.arg");
@@ -476,12 +475,12 @@ public class GpkgSimpleSource implements SimpleSource {
         StringBuilder sb = new StringBuilder();
         sb.append("SELECT ");
         for (String col : columns) {
-            sb.append('"').append(col).append('"');
+            sb.append(SQLUtil.quote(col));
             sb.append(',');
         }
         sb.setLength(sb.length() - 1);
         sb.append(" FROM ");
-        sb.append('"').append(table).append('"');
+        sb.append(SQLUtil.quote(table));
         sb.append(" LIMIT 1");
         return sb.toString();
     }
@@ -560,6 +559,21 @@ public class GpkgSimpleSource implements SimpleSource {
             }
             return labelToNullable;
         }
+    }
+
+    /**
+     * A configured mapping loses all its quotes, a property name used as the column only those around it.
+     * ponytail: a discovered column whose own name begins and ends with a quote needs a mapping; tell it apart when one turns up.
+     */
+    private static String getMapping(HakunaConfigParser cfg, String propertyPrefix, String property) {
+        String mapping = cfg.get(propertyPrefix + "mapping");
+        if (mapping != null) {
+            return mapping.replace("\"", "");
+        }
+        if (property.length() > 2 && property.startsWith("\"") && property.endsWith("\"")) {
+            return property.substring(1, property.length() - 1);
+        }
+        return property;
     }
 
 }

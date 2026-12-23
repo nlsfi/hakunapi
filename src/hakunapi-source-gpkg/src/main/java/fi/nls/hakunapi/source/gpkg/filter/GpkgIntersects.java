@@ -25,7 +25,7 @@ public class GpkgIntersects implements SQLFilter {
             where.append(col);
             where.append(" IN (");
             where.append("SELECT id");
-            where.append(" FROM ").append(ft.getSpatialIndexName()).append(" rtree");
+            where.append(" FROM ").append(SQLUtil.quote(ft.getSpatialIndexName())).append(" rtree");
             where.append(" WHERE rtree.maxx >= ?");
             where.append(" AND   rtree.minx <= ?");
             where.append(" AND   rtree.maxy >= ?");

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
  <#if links??> 
   <#list links as link>
-  <link rel="${link.rel}" type="${link.type}" title="${link.title}" href="${link.href}"/>
+  <#if isSafeUrl(link.href)><link rel="${link.rel}" type="${link.type}" title="${link.title}" href="${link.href}"/></#if>
 </#list>
  </#if>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
@@ -20,7 +20,7 @@
       <ol class="breadcrumb">
         <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../${langQuery}">Home</a></li>
         <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../collections${langQuery}">Collections</a></li>
-        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../collections/${featureType.name}${langQuery}">${featureType.name}</a></li>
+        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="../../collections/${featureType.name?url}${langQuery}">${featureType.name}</a></li>
         <li class="breadcrumb-item active" aria-current="page">Items</li>
       </ol>
       <ul class="nav">
@@ -117,12 +117,12 @@
       <ul class="pagination">
         <#list links as link>
         <#if link.rel == "prev" && link.type == "text/html">
-        <li class="page-item"><a class="page-link text-dark text-decoration-none" href="${link.href}">${link.title!"Previous page"}</a></li>
+        <li class="page-item"><#if isSafeUrl(link.href)><a class="page-link text-dark text-decoration-none" href="${link.href}">${link.title!"Previous page"}</a><#else><span class="page-link text-dark">${link.title!"Previous page"}</span></#if></li>
         </#if>
         </#list>
         <#list links as link>
         <#if link.rel == "next" && link.type == "text/html">
-        <li class="page-item"><a class="page-link text-dark text-decoration-none" href="${link.href}">${link.title!"Next page"}</a></li>
+        <li class="page-item"><#if isSafeUrl(link.href)><a class="page-link text-dark text-decoration-none" href="${link.href}">${link.title!"Next page"}</a><#else><span class="page-link text-dark">${link.title!"Next page"}</span></#if></li>
         </#if>
         </#list>
       </ul>
@@ -157,10 +157,10 @@ var crsConfig = {
   ]
 };
 <#if settings.tileOriginX?? && settings.tileOriginY??>
-crsConfig.origin = [${settings.tileOriginX}, ${settings.tileOriginY}];
+crsConfig.origin = [${settings.tileOriginX?trim?number?c}, ${settings.tileOriginY?trim?number?c}];
 </#if>
 var crs = new L.Proj.CRS("EPSG:${srid?c}",
-  "${bgProj4}",
+  ${jsonString(bgProj4)},
   crsConfig)
 <#elseif bgWebMercator>
 var crs = L.CRS.EPSG3857;
@@ -168,31 +168,15 @@ var crs = L.CRS.EPSG3857;
 // Without a tile layer Leaflet has no max zoom, which breaks fitBounds for a single point
 var map = L.map('map', { <#if bgProjected>crs: crs, </#if><#if !bgTileUrl?has_content>maxZoom: <#if bgProj4?has_content>15<#else>18</#if></#if> });
 <#if bgTileUrl?has_content>
-L.tileLayer('${bgTileUrl}', {
-    <#if bgProj4?has_content>minZoom: 0, maxZoom: 15, </#if><#if settings.tileAttribution??>attribution: '${settings.tileAttribution}'</#if>
+L.tileLayer(${jsonString(bgTileUrl)}, {
+    <#if bgProj4?has_content>minZoom: 0, maxZoom: 15, </#if><#if settings.tileAttribution??>attribution: ${jsonString(settings.tileAttribution)}</#if>
 }).addTo(map);
 <#else>
 document.getElementById('map').style.background = '#fff';
 map.attributionControl.addAttribution('No background map for this coordinate system');
 </#if>
 
-var data = [
-<#list features as feature>
-<#if feature.geometry??>
-{
-  "type": "Feature",
-  "id": "${feature.id}",
-  "geometry": ${feature.geometry}
-},
-<#else>
-{
-  "type": "Feature",
-  "id": "${feature.id}",
-  "geometry": null
-},
-</#if>
-</#list>
-];
+var data = ${dataJson?no_esc};
 
 const singleFeatureLinkParams = new URLSearchParams(window.location.search);
 // todo: refactor 
@@ -204,7 +188,7 @@ singleFeatureLinkParams.delete("next");
 singleFeatureLinkParams.delete("limit");
 const singleFeatureLinkQuery = singleFeatureLinkParams.size === 0 ? "" : "?" + singleFeatureLinkParams.toString();
 
-data.forEach(f => document.getElementById("feature-link-" + f.id).href = "items/" + f.id + singleFeatureLinkQuery);
+data.forEach(f => document.getElementById("feature-link-" + f.id).href = "items/" + encodeURIComponent(f.id) + singleFeatureLinkQuery);
 
 var layer = L.geoJSON(data, {
   <#if bgProjected>
@@ -214,7 +198,11 @@ var layer = L.geoJSON(data, {
   },
   </#if>
   onEachFeature: function (feature, layer) {
-    layer.bindPopup('<a href="./items/' + feature.id + singleFeatureLinkQuery + '">' + feature.id + '</a>');
+    // Built as a node: Leaflet would read a string as HTML
+    const link = document.createElement('a');
+    link.href = "./items/" + encodeURIComponent(feature.id) + singleFeatureLinkQuery;
+    link.textContent = feature.id;
+    layer.bindPopup(link);
   }
 }).addTo(map);
 

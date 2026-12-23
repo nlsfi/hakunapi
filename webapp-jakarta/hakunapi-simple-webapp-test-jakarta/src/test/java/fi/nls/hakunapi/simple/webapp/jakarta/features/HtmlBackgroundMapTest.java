@@ -18,7 +18,7 @@ import fi.nls.hakunapi.simple.webapp.jakarta.SimpleFeaturesApplication;
 
 public class HtmlBackgroundMapTest extends JerseyTest {
 
-    private static final String OSM = "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png'";
+    private static final String OSM = "L.tileLayer(\"https://tile.openstreetmap.org/{z}/{x}/{y}.png\"";
     private static final String CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84";
     private static final String CRS_PREFIX = "http://www.opengis.net/def/crs/EPSG/0/";
 
@@ -41,7 +41,7 @@ public class HtmlBackgroundMapTest extends JerseyTest {
 
         // Configured service for the CRS replaces the default
         String geographic = items("84");
-        assertTrue(geographic.contains("L.tileLayer('https://example.org/WGS84_Pseudo-Mercator/{z}/{y}/{x}.png'"));
+        assertTrue(geographic.contains("L.tileLayer(\"https://example.org/WGS84_Pseudo-Mercator/{z}/{y}/{x}.png\""));
         assertFalse(geographic.contains(OSM));
 
         // TM35FIN without a configured service: OpenStreetMap does not serve it, geometries only

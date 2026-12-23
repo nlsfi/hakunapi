@@ -10,8 +10,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.tiles.DefaultTileMatrixSetRegistry;
@@ -20,6 +23,9 @@ import fi.nls.hakunapi.tiles.VectorTileLayer;
 
 public class PMTilesVectorTileSourceTest {
     private static final String TMS = "WebMercatorQuad";
+
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
 
     private Path fixture() throws Exception {
         return Paths.get(getClass().getResource("/test_fixture_1.pmtiles").toURI());
@@ -85,6 +91,42 @@ public class PMTilesVectorTileSourceTest {
                     "application/vnd.mapbox-vector-tile", Map.of());
             assertFalse(tile.isPresent());
         }
+    }
+
+    @Test
+    public void layerNameComesFromSettingElseFromSingleLayerMetadata() throws Exception {
+        Path archive = archive("{\"vector_layers\":[{\"id\":\"data\"}]}");
+        Properties p = baseProps(archive);
+        try (PMTilesVectorTileSource source = new PMTilesVectorTileSource()) {
+            assertEquals(Set.of("data"), parse(source, p, archive).getPublicLayers(TMS).keySet());
+            p.setProperty("tiles.layers.pm_layer.pmtiles.layer", "roads");
+            assertEquals(Set.of("roads"), parse(source, p, archive).getPublicLayers(TMS).keySet());
+        }
+    }
+
+    @Test
+    public void unusableMetadataFallsBackToCollectionId() throws Exception {
+        String[] unusable = {
+                "not json",
+                "{}",
+                "{\"vector_layers\":[{\"id\":\"a\"},{\"id\":\"b\"}]}",
+                "{\"vector_layers\":[{\"id\":\"data\"}],\"pad\":\"" + "x".repeat(16 << 20) + "\"}" };
+        for (String metadata : unusable) {
+            Path archive = archive(metadata);
+            try (PMTilesVectorTileSource source = new PMTilesVectorTileSource()) {
+                VectorTileLayer layer = parse(source, baseProps(archive), archive);
+                assertEquals(Set.of("pm_layer"), layer.getPublicLayers(TMS).keySet());
+            }
+        }
+    }
+
+    private Path archive(String metadata) throws Exception {
+        Path archive = tmp.newFile().toPath();
+        try (PMTilesWriter writer = new PMTilesWriter(archive, Compression.NONE, (byte) 1)) {
+            writer.add(0, 0, 0, new byte[] { 0 });
+            writer.finish(metadata, new int[4], new int[2], 0);
+        }
+        return archive;
     }
 
 }

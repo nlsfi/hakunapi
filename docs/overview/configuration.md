@@ -145,7 +145,7 @@ A format whose factory is not on the classpath, or that rejects its keys, is ski
 | `formats.<n>.formatter.degrees` | `0,5,0,8,0,7` | Six integers: min and max decimals for float, double and ordinate values, for degree coordinates |
 | `formats.<n>.formatter.meters` | `0,5,0,8,0,3` | Same, for metre coordinates |
 | `formats.json.forceLonLat` | `false` | Write coordinates lon,lat whatever the CRS axis order |
-| `formats.html.dir` | - | Directory of Freemarker templates; they override the built-in ones, which remain the fallback. Must be an existing directory or the format is skipped |
+| `formats.html.dir` | - | Directory of Freemarker templates; they override the built-in ones, which remain the fallback. Must be an existing directory or the format is skipped. `${...}` is HTML-escaped; print a value inside a `<script>` with `${jsonString(value)}`, and make a link of a value only if `isSafeUrl(value)` (http, https, mailto or relative). `?html` and `<#escape>` are syntax errors, and a template with an error fails the request |
 | `formats.html.tileUrl` | OpenStreetMap | Background tile URL template with `{z}/{x}/{y}` |
 | `formats.html.tileAttribution` | OpenStreetMap credit | HTML attribution. The OSM defaults apply only if none of the four tile keys is set |
 | `formats.html.tileOriginX`, `formats.html.tileOriginY` | - | Origin of a non-WebMercator tile grid |
@@ -312,7 +312,7 @@ These keys are read by both sources unless noted. `<p>` is the property name as 
 | `collections.<id>.geometry.table` | the table | `pg` |
 | `collections.<id>.srid.storage` | `0` | SRID of the stored geometry, used only when the database reports none (0), as for a view or an untyped column. If the database knows the SRID it wins, and a different value here only logs a warning. If neither knows it, startup fails (`srid is unknown`). For `pg` the result must also be in the collection's `srid`; `gpkg` reads the key too |
 | `collections.<id>.properties` | all columns except the id and geometry columns | Published properties. Unset or `*` discovers the columns; `*,~col` leaves one out (`~col` is honoured only after a leading `*`). Discovery always skips the geometry column. `pg`: the id column is skipped only with a single `id.mapping`, a composite id is not excluded. `gpkg`: the primary key is always skipped |
-| `collections.<id>.properties.<p>.mapping` | `<p>` | Column. A single-quoted value (`'text'`) is a constant instead of a column |
+| `collections.<id>.properties.<p>.mapping` | `<p>` | Column name, not an SQL expression. A single-quoted value (`'text'`) is a constant instead of a column |
 | `collections.<id>.properties.<p>.table` | the table | `pg` only |
 | `collections.<id>.properties.<p>.enum` | - | Allowed values; `INT`, `LONG` and `STRING` properties only. Published as an enumeration |
 | `collections.<id>.properties.<p>.transformer` | - | `ValueTransformer` class |

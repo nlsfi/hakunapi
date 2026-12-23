@@ -5,8 +5,10 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.not;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 
 import java.io.File;
 import java.util.Map;
@@ -80,6 +82,21 @@ public class TilesOnlyServiceTest extends JerseyTest {
         Response tile = target("/tiles/WebMercatorQuad/0/0/0").request().get();
         assertEquals(200, tile.getStatus());
         assertEquals("application/vnd.mapbox-vector-tile", tile.getMediaType().toString());
+    }
+
+    @Test
+    public void testPrecomputedTileNotGzipped() {
+        Response tile = target("/tiles/WebMercatorQuad/0/0/0").request().acceptEncoding("gzip").get();
+        assertEquals(200, tile.getStatus());
+        assertNull(tile.getHeaderString("Content-Encoding"));
+        assertEquals("3", tile.getHeaderString("Content-Length"));
+        assertArrayEquals(new byte[] { 1, 2, 3 }, tile.readEntity(byte[].class));
+    }
+
+    @Test
+    public void testJsonStillGzipped() {
+        Response conformance = target("/conformance").request().acceptEncoding("gzip").get();
+        assertEquals("gzip", conformance.getHeaderString("Content-Encoding"));
     }
 
     @Test

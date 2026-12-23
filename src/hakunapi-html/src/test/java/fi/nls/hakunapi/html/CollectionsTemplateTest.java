@@ -19,6 +19,7 @@ import io.swagger.v3.oas.models.info.Info;
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.OutputFormat;
+import fi.nls.hakunapi.core.schemas.CollectionInfo;
 import fi.nls.hakunapi.core.schemas.CollectionsContent;
 import fi.nls.hakunapi.core.schemas.Link;
 import fi.nls.hakunapi.html.model.HTMLContext;
@@ -53,11 +54,41 @@ public class CollectionsTemplateTest {
         assertFalse(html.contains("Additional Resources"));
     }
 
+    @Test
+    public void testCollectionInfoLinksOnlyForFeatures() throws Exception {
+        String feature = renderInfo("feature");
+        assertTrue(feature.contains("collections/c1/items"));
+        assertTrue(feature.contains("collections/c1/queryables"));
+        assertTrue(feature.contains("collections/c1/schema"));
+
+        String map = renderInfo("map");
+        assertFalse(map.contains("collections/c1/items"));
+        assertFalse(map.contains("collections/c1/queryables"));
+        assertFalse(map.contains("collections/c1/schema"));
+    }
+
+    private String renderInfo(String itemType) throws Exception {
+        CollectionInfo info = new CollectionInfo("c1", "C1", "d", Collections.emptyList(), null, null, null);
+        info.setItemType(itemType);
+        Configuration cfg = new Configuration(Configuration.DEFAULT_INCOMPATIBLE_IMPROVEMENTS);
+        cfg.setDefaultEncoding("UTF-8");
+        cfg.setLocale(Locale.US);
+        cfg.setTemplateLoader(new ClassTemplateLoader(OutputFormatFactoryHTML.class, ""));
+        cfg.setURLEscapingCharset("UTF-8");
+        cfg.setSharedVariable(SafeUrl.NAME, SafeUrl.INSTANCE);
+        TestServiceConfig service = new TestServiceConfig();
+        service.setInfo(new Info().title("Test service"));
+        StringWriter out = new StringWriter();
+        cfg.getTemplate("collectionInfo.ftl").process(new HTMLContext<>(service, "https://example.org", info), out);
+        return out.toString();
+    }
+
     private String render(CollectionsContent content) throws Exception {
         Configuration cfg = new Configuration(Configuration.DEFAULT_INCOMPATIBLE_IMPROVEMENTS);
         cfg.setDefaultEncoding("UTF-8");
         cfg.setLocale(Locale.US);
         cfg.setTemplateLoader(new ClassTemplateLoader(OutputFormatFactoryHTML.class, ""));
+        cfg.setSharedVariable(SafeUrl.NAME, SafeUrl.INSTANCE);
 
         Template template = cfg.getTemplate("collections.ftl");
         TestServiceConfig service = new TestServiceConfig();

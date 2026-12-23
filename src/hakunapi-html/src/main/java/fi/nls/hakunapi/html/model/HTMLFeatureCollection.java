@@ -57,6 +57,18 @@ public class HTMLFeatureCollection {
         return features;
     }
 
+    /** @return the features as a GeoJSON array, safe to print inside a script element */
+    public String getDataJson() {
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < features.size(); i++) {
+            if (i > 0) {
+                json.append(',');
+            }
+            features.get(i).appendDataJson(json);
+        }
+        return json.append(']').toString();
+    }
+
     public void setTimestamp(String timestamp) {
         this.timestamp = timestamp;
     }

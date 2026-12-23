@@ -9,13 +9,14 @@ import java.util.List;
 import fi.nls.hakunapi.core.filter.Filter;
 import fi.nls.hakunapi.core.property.HakunaProperty;
 import fi.nls.hakunapi.core.property.HakunaPropertyArray;
+import fi.nls.hakunapi.simple.postgis.SQLUtil;
 
 public class PostgresArrayOverlaps implements SQLFilter {
 
     @Override
     public String toSQL(Filter filter) {
         HakunaProperty prop = filter.getProp();
-        return String.format("\"%s\".\"%s\" && ?", prop.getTable(), prop.getColumn());
+        return SQLUtil.toSQL(prop) + " && ?";
     }
 
     @Override

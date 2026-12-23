@@ -150,7 +150,9 @@ public class GetCollectionTilesetsImpl implements DynamicPathOperation, DynamicR
         }
         String base = service.getCurrentServerURL(headers::getHeaderString);
         String tilesetPath = base + "/collections/" + collectionId + "/tiles/" + tileMatrixSetId;
-        PublicLayer publicLayer = new PublicLayer(ft.getName(), ft, layer.getTileMatrixIds(tms, ft.getName()));
+        // a collection tileset has one public layer, but it need not be named after the collection
+        String name = layer.getPublicLayers(tms.getId()).keySet().iterator().next();
+        PublicLayer publicLayer = new PublicLayer(name, ft, layer.getTileMatrixIds(tms, name));
         return Response.ok(TileJSONBuilder.build(layer.getTitle(), layer.getDescription(),
                 tilesetPath, tms, List.of(publicLayer), List.of(ft))).build();
     }

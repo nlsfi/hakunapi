@@ -32,7 +32,7 @@ img[alt="Swagger UI"] { display: none; }
 window.onload = function() {
 window.ui = SwaggerUIBundle({
 dom_id: '#swagger-ui',
-url: "${basePathTrailingSlash}api.json",
+url: ${jsonString(basePathTrailingSlash + "api.json")},
 deepLinking: true,
 presets: [SwaggerUIBundle.presets.apis],
 plugins: [],

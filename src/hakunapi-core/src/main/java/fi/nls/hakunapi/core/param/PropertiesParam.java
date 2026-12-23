@@ -51,6 +51,7 @@ public class PropertiesParam implements GetFeatureParam {
             }
             c.setProperties(properties);
         }
+        request.addQueryParam(getParamName(), value);
     }
 
 }

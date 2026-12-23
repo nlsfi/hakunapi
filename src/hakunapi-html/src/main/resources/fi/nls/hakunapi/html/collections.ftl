@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
   <title>${service.title!""} - Collections</title>
-  <base href="${basePathTrailingSlash}">
+  <#if isSafeUrl(basePathTrailingSlash)><base href="${basePathTrailingSlash}"></#if>
 </head>
 <body>
 <main>
   <div class="container-lg py-4">
     <nav class="nav justify-content-between" aria-label="breadcrumb">
       <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a class="d-flex align-items-center text-dark text-decoration-none" href="${basePathTrailingSlash}${langQuery}">Home</a></li>
+        <li class="breadcrumb-item"><#if isSafeUrl(basePathTrailingSlash)><a class="d-flex align-items-center text-dark text-decoration-none" href="${basePathTrailingSlash}${langQuery}">Home</a><#else>Home</#if></li>
         <li class="breadcrumb-item active" aria-current="page">Collections</li>
       </ol>
       <ul class="nav">
@@ -44,7 +44,7 @@
     
     <ul>
       <#list model.collections as collection>
-      <li><a href="collections/${collection.id}${langQuery}">${collection.id}<#if collection.title??> (${collection.title})</#if></a></li>
+      <li><a href="collections/${collection.id?url}${langQuery}">${collection.id}<#if collection.title??> (${collection.title})</#if></a></li>
       </#list>
     </ul>
 
@@ -54,7 +54,7 @@
     <div class="row">
       <h2>Additional Resources</h2>
 <#list additionalLinks as link>
-      <p><a href="${link.href}" target="_blank">${link.title}</a></p>
+      <p><#if isSafeUrl(link.href)><a href="${link.href}" target="_blank">${link.title}</a><#else>${link.title}</#if></p>
 </#list>
     </div>
 </#if>

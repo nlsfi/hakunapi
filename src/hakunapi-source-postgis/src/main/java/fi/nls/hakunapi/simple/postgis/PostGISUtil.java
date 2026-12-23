@@ -129,18 +129,18 @@ public class PostGISUtil {
 
     public static void from(StringBuilder query, String dbSchema, String table) {
         query.append(" FROM ");
-        query.append('"').append(dbSchema).append('"').append('.');
-        query.append('"').append(table).append('"');
+        query.append(SQLUtil.quote(dbSchema)).append('.');
+        query.append(SQLUtil.quote(table));
     }
 
     public static void join(StringBuilder queryBuilder, String dbSchema, Join join) {
         String[] c1SplitCast = join.getLeftColumn().split("::");
         String[] c2SplitCast = join.getRightColumn().split("::");
 
-        String t1 = quote(dbSchema) + '.' + quote(join.getLeftTable());
-        String c1 = quote(c1SplitCast[0]);
-        String t2 = quote(dbSchema) + '.' + quote(join.getRightTable());
-        String c2 = quote(c2SplitCast[0]);
+        String t1 = SQLUtil.quote(dbSchema) + '.' + SQLUtil.quote(join.getLeftTable());
+        String c1 = SQLUtil.quote(c1SplitCast[0]);
+        String t2 = SQLUtil.quote(dbSchema) + '.' + SQLUtil.quote(join.getRightTable());
+        String c2 = SQLUtil.quote(c2SplitCast[0]);
 
         queryBuilder.append(" JOIN ").append(t2);
         queryBuilder.append(" ON ");
@@ -167,10 +167,6 @@ public class PostGISUtil {
         }
     }
 
-    private static String quote(String s) {
-        return '"' + s + '"';
-    }
-
     public static void where(StringBuilder q, List<Filter> filters) {
         boolean first = true;
         for (Filter filter : filters) {
@@ -190,13 +186,7 @@ public class PostGISUtil {
 
     public static void orderBy(StringBuilder queryBuilder, HakunaProperty prop, boolean asc) {
         queryBuilder.append(" ORDER BY ");
-        queryBuilder.append('"');
-        queryBuilder.append(prop.getTable());
-        queryBuilder.append('"');
-        queryBuilder.append('.');
-        queryBuilder.append('"');
-        queryBuilder.append(prop.getColumn());
-        queryBuilder.append('"');
+        queryBuilder.append(SQLUtil.toSQL(prop));
         queryBuilder.append(asc ? " ASC" : " DESC");
     }
 
@@ -211,13 +201,7 @@ public class PostGISUtil {
             if (i > 0) {
                 queryBuilder.append(',');
             }
-            queryBuilder.append('"');
-            queryBuilder.append(prop.getTable());
-            queryBuilder.append('"');
-            queryBuilder.append('.');
-            queryBuilder.append('"');
-            queryBuilder.append(prop.getColumn());
-            queryBuilder.append('"');
+            queryBuilder.append(SQLUtil.toSQL(prop));
             queryBuilder.append(asc ? " ASC" : " DESC");
         }
     }

@@ -9,16 +9,14 @@ public class SQLUtil {
     }
     
     public static String toSQL(String table, String column) {
-        StringBuilder sb = new StringBuilder();
-        if (table != null && !table.isEmpty()) {
-            sb.append('"').append(table).append('"').append('.');
+        if (table == null || table.isEmpty()) {
+            return quote(column);
         }
-        if (column.contains("(")) {
-            sb.append(column);
-        } else {
-            sb.append('"').append(column).append('"');
-        }
-        return sb.toString();
+        return quote(table) + '.' + quote(column);
+    }
+
+    public static String quote(String identifier) {
+        return '"' + identifier.replace("\"", "\"\"") + '"';
     }
 
 }

@@ -13,11 +13,18 @@ public class RtreeIndexExtension extends GPKGExtension {
     public static final String SCOPE = "write-only";
     public static final String DEFINITION = "https://www.geopackage.org/spec121/index.html#extension_rtree";
 
-    private final String idColumn;
+    // Quoted once here, the SQL below only places them
+    private final String qTable;
+    private final String qColumn;
+    private final String qId;
+    private final String qRtree;
 
     public RtreeIndexExtension(String tableName, String columnName, String idColumn) {
         super(Objects.requireNonNull(tableName), Objects.requireNonNull(columnName), EXTENSION_NAME, DEFINITION, SCOPE);
-        this.idColumn = Objects.requireNonNull(idColumn);
+        this.qTable = GPKG.quote(tableName);
+        this.qColumn = GPKG.quote(columnName);
+        this.qId = GPKG.quote(Objects.requireNonNull(idColumn));
+        this.qRtree = GPKG.quote(getRtreeName(tableName, columnName));
     }
 
     @Override
@@ -32,17 +39,21 @@ public class RtreeIndexExtension extends GPKGExtension {
         return String.format("rtree_%s_%s", tableName, columnName);
     }
 
+    private String qTriggerName(String suffix) {
+        return GPKG.quote(getRtreeName(tableName, columnName) + suffix);
+    }
+
     private void createVirtualTable(Connection c) throws SQLException {
-        String sql = String.format("CREATE VIRTUAL TABLE rtree_%s_%s USING rtree(id, minx, maxx, miny, maxy)",
-                tableName, columnName);
+        String sql = String.format("CREATE VIRTUAL TABLE %s USING rtree(id, minx, maxx, miny, maxy)",
+                qRtree);
         execute(c, sql);
     }
 
     private void load(Connection c) throws SQLException {
-        String sql = String.format("INSERT OR REPLACE INTO rtree_%s_%s" + 
+        String sql = String.format("INSERT OR REPLACE INTO %s" +
                 " SELECT %s, st_minx(%s), st_maxx(%s), st_miny(%s), st_maxy(%s) FROM %s",
-                tableName, columnName,
-                idColumn, columnName, columnName, columnName, columnName, tableName);
+                qRtree,
+                qId, qColumn, qColumn, qColumn, qColumn, qTable);
         execute(c, sql);
     }
 
@@ -58,21 +69,21 @@ public class RtreeIndexExtension extends GPKGExtension {
     private void createTriggerInsert(Connection c) throws SQLException {
         /* Conditions: Insertion of non-empty geometry
            Actions   : Insert record into rtree */
-        String sql = String.format("CREATE TRIGGER rtree_%s_%s_insert AFTER INSERT ON %s"
+        String sql = String.format("CREATE TRIGGER %s AFTER INSERT ON %s"
                 + " WHEN (new.%s NOT NULL AND NOT ST_IsEmpty(NEW.%s))"
                 + "BEGIN"
-                + " INSERT OR REPLACE INTO rtree_%s_%s VALUES ("
+                + " INSERT OR REPLACE INTO %s VALUES ("
                 + " NEW.%s,"
                 + " ST_MinX(NEW.%s), ST_MaxX(NEW.%s),"
                 + " ST_MinY(NEW.%s), ST_MaxY(NEW.%s)"
                 + ");"
                 + "END;",
-                tableName, columnName, tableName,
-                columnName, columnName,
-                tableName, columnName,
-                idColumn,
-                columnName, columnName,
-                columnName, columnName);
+                qTriggerName("_insert"), qTable,
+                qColumn, qColumn,
+                qRtree,
+                qId,
+                qColumn, qColumn,
+                qColumn, qColumn);
         execute(c, sql);
     }
 
@@ -81,23 +92,23 @@ public class RtreeIndexExtension extends GPKGExtension {
                        No row ID change
            Actions   : Update record in rtree */
         String sql = String.format(""
-                + "CREATE TRIGGER rtree_%s_%s_update1 AFTER UPDATE OF %s ON %s\r\n"
+                + "CREATE TRIGGER %s AFTER UPDATE OF %s ON %s\r\n"
                 + "  WHEN OLD.%s = NEW.%s AND\r\n"
                 + "       (NEW.%s NOTNULL AND NOT ST_IsEmpty(NEW.%s))\r\n"
                 + "BEGIN\r\n"
-                + "  INSERT OR REPLACE INTO rtree_%s_%s VALUES (\r\n"
+                + "  INSERT OR REPLACE INTO %s VALUES (\r\n"
                 + "    NEW.%s,\r\n"
                 + "    ST_MinX(NEW.%s), ST_MaxX(NEW.%s),\r\n"
                 + "    ST_MinY(NEW.%s), ST_MaxY(NEW.%s)\r\n"
                 + "  );\r\n"
                 + "END;",
-                tableName, columnName, columnName, tableName,
-                idColumn, idColumn,
-                columnName, columnName,
-                tableName, columnName,
-                idColumn,
-                columnName, columnName,
-                columnName, columnName);
+                qTriggerName("_update1"), qColumn, qTable,
+                qId, qId,
+                qColumn, qColumn,
+                qRtree,
+                qId,
+                qColumn, qColumn,
+                qColumn, qColumn);
         execute(c, sql);
     }
 
@@ -105,16 +116,16 @@ public class RtreeIndexExtension extends GPKGExtension {
         /* Conditions: Update of geometry column to empty geometry
                        No row ID change
            Actions   : Remove record from rtree */
-        String sql = String.format("CREATE TRIGGER rtree_%s_%s_update2 AFTER UPDATE OF %s ON %s"
+        String sql = String.format("CREATE TRIGGER %s AFTER UPDATE OF %s ON %s"
                 + " WHEN OLD.%s = NEW.%s AND"
                 + " (NEW.%s ISNULL OR ST_IsEmpty(NEW.%s))"
                 + "BEGIN"
-                + " DELETE FROM rtree_%s_%s WHERE id = OLD.%s;"
+                + " DELETE FROM %s WHERE id = OLD.%s;"
                 + "END;",
-                tableName, columnName, columnName, tableName,
-                idColumn, idColumn,
-                columnName, columnName,
-                tableName, columnName, idColumn);
+                qTriggerName("_update2"), qColumn, qTable,
+                qId, qId,
+                qColumn, qColumn,
+                qRtree, qId);
         execute(c, sql);
     }
 
@@ -124,25 +135,25 @@ public class RtreeIndexExtension extends GPKGExtension {
                        Non-empty geometry
            Actions   : Remove record from rtree for old <i>
                        Insert record into rtree for new <i> */
-        String sql = String.format("CREATE TRIGGER rtree_%s_%s_update3 AFTER UPDATE ON %s"
+        String sql = String.format("CREATE TRIGGER %s AFTER UPDATE ON %s"
                 + " WHEN OLD.%s != NEW.%s AND"
                 + " (NEW.%s NOTNULL AND NOT ST_IsEmpty(NEW.%s))"
                 + "BEGIN"
-                + " DELETE FROM rtree_%s_%s WHERE id = OLD.%s;"
-                + " INSERT OR REPLACE INTO rtree_%s_%s VALUES ("
+                + " DELETE FROM %s WHERE id = OLD.%s;"
+                + " INSERT OR REPLACE INTO %s VALUES ("
                 + " NEW.%s,"
                 + " ST_MinX(NEW.%s), ST_MaxX(NEW.%s),"
                 + " ST_MinY(NEW.%s), ST_MaxY(NEW.%s)"
                 + " );"
                 + "END;",
-                tableName, columnName, tableName,
-                idColumn, idColumn,
-                columnName, columnName,
-                tableName, columnName, idColumn,
-                tableName, columnName,
-                idColumn,
-                columnName, columnName,
-                columnName, columnName);
+                qTriggerName("_update3"), qTable,
+                qId, qId,
+                qColumn, qColumn,
+                qRtree, qId,
+                qRtree,
+                qId,
+                qColumn, qColumn,
+                qColumn, qColumn);
         execute(c, sql);
 
     }
@@ -152,26 +163,26 @@ public class RtreeIndexExtension extends GPKGExtension {
                        Row ID change
                        Empty geometry
            Actions   : Remove record from rtree for old and new <i> */
-        String sql = String.format("CREATE TRIGGER rtree_%s_%s_update4 AFTER UPDATE ON %s"
+        String sql = String.format("CREATE TRIGGER %s AFTER UPDATE ON %s"
                 + " WHEN OLD.%s != NEW.%s AND"
                 + " (NEW.%s ISNULL OR ST_IsEmpty(NEW.%s))"
                 + "BEGIN"
-                + "  DELETE FROM rtree_%s_%s WHERE id IN (OLD.%s, NEW.%s);"
+                + "  DELETE FROM %s WHERE id IN (OLD.%s, NEW.%s);"
                 + "END;",
-                tableName, columnName, tableName,
-                idColumn, idColumn,
-                columnName, columnName,
-                tableName, columnName, idColumn, idColumn);
+                qTriggerName("_update4"), qTable,
+                qId, qId,
+                qColumn, qColumn,
+                qRtree, qId, qId);
         execute(c, sql);
     }
 
     private void createTriggerDelete(Connection c) throws SQLException {
         /* Conditions: Row deleted
            Actions   : Remove record from rtree for old <i> */
-        String sql = String.format("CREATE TRIGGER rtree_%s_%s_delete AFTER DELETE ON %s WHEN old.%s NOT NULL"
-                + " BEGIN DELETE FROM rtree_%s_%s WHERE id = OLD.%s; END;",
-                tableName, columnName, tableName, columnName,
-                tableName, columnName, idColumn);
+        String sql = String.format("CREATE TRIGGER %s AFTER DELETE ON %s WHEN old.%s NOT NULL"
+                + " BEGIN DELETE FROM %s WHERE id = OLD.%s; END;",
+                qTriggerName("_delete"), qTable, qColumn,
+                qRtree, qId);
         execute(c, sql);
     }
 

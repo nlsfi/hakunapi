@@ -198,17 +198,17 @@ public class GPKGFeatureCollectionWriter extends GPKGFeatureWriter implements Fe
     private void createTable(String tableName, HakunaProperty id, HakunaPropertyGeometry geom, List<HakunaProperty> properties) throws SQLException {
         StringBuilder sb = new StringBuilder();
 
-        sb.append("CREATE TABLE ").append(tableName).append(" (");
+        sb.append("CREATE TABLE ").append(GPKG.quote(tableName)).append(" (");
         if (isPropertyIntegerType(id)) {
-            sb.append('"').append(id.getName()).append('"');
+            sb.append(GPKG.quote(id.getName()));
             sb.append(" INTEGER PRIMARY KEY");
         } else {
-            sb.append(FALLBACK_ID_FIELD).append(" INTEGER PRIMARY KEY");
+            sb.append(GPKG.quote(FALLBACK_ID_FIELD)).append(" INTEGER PRIMARY KEY");
             sb.append(',');
-            sb.append(id.getName()).append(' ').append(getGeoPackageDataType(id.getType())).append(" NOT NULL");
+            sb.append(GPKG.quote(id.getName())).append(' ').append(getGeoPackageDataType(id.getType())).append(" NOT NULL");
         }
         sb.append(',');
-        sb.append('"').append(geom.getName()).append('"').append(' ').append(geom.getGeometryType().toString());
+        sb.append(GPKG.quote(geom.getName())).append(' ').append(geom.getGeometryType().toString());
         if (!geom.nullable()) {
             sb.append(" NOT NULL");
         }
@@ -223,7 +223,7 @@ public class GPKGFeatureCollectionWriter extends GPKGFeatureWriter implements Fe
     }
 
     private void appendColumnDefinition(StringBuilder sb, HakunaProperty p) {
-        sb.append('"').append(p.getName()).append('"');
+        sb.append(GPKG.quote(p.getName()));
         sb.append(' ');
         sb.append(getGeoPackageDataType(p.getType()));
         if (!p.nullable()) {
@@ -236,14 +236,11 @@ public class GPKGFeatureCollectionWriter extends GPKGFeatureWriter implements Fe
 
     private PreparedStatement prepareInsert(String tableName, HakunaProperty id, HakunaPropertyGeometry geom, List<HakunaProperty> properties) throws SQLException {
         StringBuilder sb = new StringBuilder();
-        sb.append("INSERT INTO ").append(tableName).append(" (");
-        sb.append('"').append(id.getName()).append('"');
-        sb.append(',').append('"').append(geom.getName()).append('"');
+        sb.append("INSERT INTO ").append(GPKG.quote(tableName)).append(" (");
+        sb.append(GPKG.quote(id.getName()));
+        sb.append(',').append(GPKG.quote(geom.getName()));
         for (HakunaProperty p : properties) {
-            sb.append(',');
-            sb.append('"');
-            sb.append(p.getName());
-            sb.append('"');
+            sb.append(',').append(GPKG.quote(p.getName()));
         }
         sb.append(") VALUES (");
         sb.append('?');

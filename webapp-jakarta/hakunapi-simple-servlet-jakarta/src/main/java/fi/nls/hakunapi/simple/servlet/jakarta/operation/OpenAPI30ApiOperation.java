@@ -22,25 +22,26 @@ public class OpenAPI30ApiOperation {
 
     
     private final FeatureServiceConfig service;
-    private final OpenAPI30Generator api;
+    private final List<OperationImpl> opToImpl;
 
     public OpenAPI30ApiOperation(FeatureServiceConfig service, List<OperationImpl> opToImpl) {
         this.service = service;
-        this.api = new OpenAPI30Generator(service, opToImpl);
+        this.opToImpl = opToImpl;
     }
 
+    // The generator collects parameters and schemas into the document it builds, so each request gets its own
     @GET
     @Path("/api")
     @Produces(MediaTypes.APPLICATION_OPENAPI_V3)
     public OpenAPI json(@Context HttpHeaders headers) {
-        return api.create(headers);
+        return new OpenAPI30Generator(service, opToImpl).create(headers);
     }
 
     @GET
     @Path("/api.json")
     @Produces(MediaTypes.APPLICATION_OPENAPI_V3)
     public OpenAPI jsonExt(@Context HttpHeaders headers) {
-        return api.create(headers);
+        return new OpenAPI30Generator(service, opToImpl).create(headers);
     }
     
     @GET
