@@ -194,7 +194,13 @@ public class TilesApiExtension implements ApiExtension {
         return hasCollectionVectorTilesets() || tiles.hasMapLayers();
     }
 
-    private boolean hasCollectionVectorTilesets() {
+    /**
+     * Whether some vector layer is a collection tileset, which registers the collection tile
+     * resources. Decided once, from the layers at startup: a subclass whose
+     * {@link TilesServiceConfig} resolves its layers at request time overrides this (and
+     * {@link #servesMvt()}) to declare what it will serve.
+     */
+    protected boolean hasCollectionVectorTilesets() {
         for (VectorTileLayer layer : tiles.getVectorLayers()) {
             if (layer.isCollectionTileset()) {
                 return true;
@@ -203,7 +209,8 @@ public class TilesApiExtension implements ApiExtension {
         return false;
     }
 
-    private boolean servesMvt() {
+    /** Whether some vector layer serves MVT, which adds the MVT conformance class and f=mvt. */
+    protected boolean servesMvt() {
         for (VectorTileLayer layer : tiles.getVectorLayers()) {
             if (layer.getMediaTypes().contains(GetCollectionTileOperation.VECTOR_TILE)) {
                 return true;
