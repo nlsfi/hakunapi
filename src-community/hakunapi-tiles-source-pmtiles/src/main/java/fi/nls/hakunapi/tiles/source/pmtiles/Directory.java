@@ -3,6 +3,9 @@ package fi.nls.hakunapi.tiles.source.pmtiles;
 import java.io.IOException;
 
 public final class Directory {
+    /** Limit for a directory as stored and as inflated; parse allocates 32 bytes per entry. */
+    public static final int MAX_BYTES = 4 << 20;
+
     private final long[] tileIds;
     private final long[] runLengths;
     private final long[] offsets;
@@ -16,6 +19,9 @@ public final class Directory {
     }
 
     public static Directory parse(byte[] bytes) throws IOException {
+        if (bytes.length > MAX_BYTES) {
+            throw new IOException("PMTiles directory exceeds " + MAX_BYTES + " bytes: " + bytes.length);
+        }
         Varint v = new Varint(bytes);
         long count = v.next();
         if (count < 0 || count > bytes.length / 4) {
@@ -77,6 +83,10 @@ public final class Directory {
 
     public int size() {
         return tileIds.length;
+    }
+
+    long heapBytes() {
+        return 4L * Long.BYTES * tileIds.length;
     }
 
     public Entry get(int i) {

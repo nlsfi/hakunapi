@@ -12,8 +12,6 @@ public final class Compression {
     public static final byte BROTLI = 3;
     public static final byte ZSTD = 4;
 
-    private static final int MAX_DECOMPRESSED = 64 << 20;
-
     private Compression() {
     }
 
@@ -49,8 +47,8 @@ public final class Compression {
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) != -1) {
-                if (out.size() + n > MAX_DECOMPRESSED) {
-                    throw new IOException("PMTiles gzip data inflates past " + MAX_DECOMPRESSED + " bytes");
+                if (out.size() + n > Directory.MAX_BYTES) {
+                    throw new IOException("PMTiles directory inflates past " + Directory.MAX_BYTES + " bytes");
                 }
                 out.write(buf, 0, n);
             }

@@ -13,6 +13,8 @@ public final class DirectoryWriter {
 
     public static byte[] encode(List<Directory.Entry> entries, byte compression) throws IOException {
         byte[] plain = encode(entries);
+        // The reader refuses a directory over the limit, inflated or stored: never write one.
+        requireWithinLimit(plain.length);
         if (compression == Compression.NONE || compression == Compression.UNKNOWN) {
             return plain;
         }
@@ -23,7 +25,14 @@ public final class DirectoryWriter {
         try (GZIPOutputStream gz = new GZIPOutputStream(out)) {
             gz.write(plain);
         }
+        requireWithinLimit(out.size());
         return out.toByteArray();
+    }
+
+    private static void requireWithinLimit(int size) throws IOException {
+        if (size > Directory.MAX_BYTES) {
+            throw new IOException("PMTiles directory exceeds " + Directory.MAX_BYTES + " bytes: " + size);
+        }
     }
 
     public static byte[] encode(List<Directory.Entry> entries) throws IOException {

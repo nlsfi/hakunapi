@@ -7,8 +7,8 @@ map tiles, under `/collections/{collectionId}/map/tiles`.
 PMTiles is a single-file tile archive addressed by byte range, so an archive is
 read in place — from a local file, or from a remote HTTPS URL using HTTP range
 requests, with no download or extraction step. The root directory is parsed at
-startup and leaf directories are cached (LRU, 64 entries); a tile read is then a
-range read plus a relay of the stored bytes.
+startup and leaf directories are cached (LRU, at most 64 entries and 32 MiB); a tile read is then
+a range read plus a relay of the stored bytes.
 
 ## Configuration
 

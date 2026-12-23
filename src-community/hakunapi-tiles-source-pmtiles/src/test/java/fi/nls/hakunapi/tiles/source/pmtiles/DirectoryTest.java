@@ -15,6 +15,12 @@ public class DirectoryTest {
     }
 
     @Test
+    public void rejectsDirectoryBytesPastTheLimit() {
+        byte[] bytes = new byte[(4 << 20) + 1];
+        assertThrows(IOException.class, () -> Directory.parse(bytes));
+    }
+
+    @Test
     public void parsesOneEntryWhenTheBytesHoldIt() throws IOException {
         Directory dir = Directory.parse(new byte[] { 1, 0, 1, 1, 1 });
         assertEquals(1, dir.size());
