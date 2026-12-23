@@ -1,10 +1,16 @@
 package fi.nls.hakunapi.tiles.source.pmtiles;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Iterator;
+import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.zip.GZIPInputStream;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 public class PMTilesArchive implements AutoCloseable {
     private static final int MAX_LEAF_DEPTH = 4;
@@ -12,6 +18,8 @@ public class PMTilesArchive implements AutoCloseable {
     private static final int LEAF_CACHE_SIZE = 64;
     // 64 entries alone could hold 64 directories of the largest size, 32 MiB each.
     private static final long LEAF_CACHE_BYTES = 32L << 20;
+    private static final int MAX_METADATA_LENGTH = 4 << 20;
+    private static final int MAX_METADATA_INFLATED = 16 << 20;
 
     private final RangeReader reader;
     private final PMTilesHeader header;
@@ -41,6 +49,29 @@ public class PMTilesArchive implements AutoCloseable {
 
     public PMTilesHeader getHeader() {
         return header;
+    }
+
+    /** The layer name inside the tiles when the JSON metadata lists exactly one vector layer. */
+    public Optional<String> singleVectorLayerName() throws Exception {
+        long length = header.metadataLength();
+        if (length <= 0 || length > MAX_METADATA_LENGTH) {
+            throw new IOException("PMTiles metadata length out of range: " + length);
+        }
+        byte[] json = reader.readRange(header.metadataOffset(), (int) length);
+        if (header.internalCompression() == Compression.GZIP) {
+            try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(json))) {
+                json = in.readNBytes(MAX_METADATA_INFLATED + 1);
+            }
+            if (json.length > MAX_METADATA_INFLATED) {
+                throw new IOException("PMTiles metadata inflates past " + MAX_METADATA_INFLATED + " bytes");
+            }
+        }
+        JsonNode layers = new ObjectMapper().readTree(json).path("vector_layers");
+        JsonNode id = layers.path(0).path("id");
+        if (layers.size() != 1 || !id.isString() || id.stringValue().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(id.stringValue());
     }
 
     public Optional<byte[]> getTile(int z, long x, long y) throws Exception {

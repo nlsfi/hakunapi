@@ -37,7 +37,15 @@ tiles.layers.basemap.pmtiles.url=https://example.org/basemap.pmtiles
 | `pmtiles.path` | local archive file |
 | `pmtiles.url` | remote archive over HTTPS, read with range requests |
 | `pmtiles.format` | media type advertised; taken from the archive header when unset |
+| `pmtiles.layer` | `pmtiles-vector` only; name of the layer inside the tiles, as advertised in TileJSON and tileset metadata |
 | `pmtiles.sendfile` | `pmtiles-vector` only; `true` has the container send tile ranges from the archive file; needs `pmtiles.path` |
+
+A map client picks a layer from a vector tile by its name, which in a ready-made
+archive often differs from the collection id (for example `data`). Without
+`pmtiles.layer` the name is read at startup from `vector_layers[].id` of the
+archive's JSON metadata, if it lists exactly one layer. If it lists several, or
+the metadata is missing, broken or larger than 4 MiB (16 MiB inflated), the
+collection id is used and a line is logged.
 
 `pmtiles.sendfile` builds an in-memory index of tile locations at startup.
 
