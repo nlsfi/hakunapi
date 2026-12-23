@@ -312,7 +312,7 @@ These keys are read by both sources unless noted. `<p>` is the property name as 
 | `collections.<id>.geometry.table` | the table | `pg` |
 | `collections.<id>.srid.storage` | `0` | SRID of the stored geometry, used only when the database reports none (0), as for a view or an untyped column. If the database knows the SRID it wins, and a different value here only logs a warning. If neither knows it, startup fails (`srid is unknown`). For `pg` the result must also be in the collection's `srid`; `gpkg` reads the key too |
 | `collections.<id>.properties` | all columns except the id and geometry columns | Published properties. Unset or `*` discovers the columns; `*,~col` leaves one out (`~col` is honoured only after a leading `*`). Discovery always skips the geometry column. `pg`: the id column is skipped only with a single `id.mapping`, a composite id is not excluded. `gpkg`: the primary key is always skipped |
-| `collections.<id>.properties.<p>.mapping` | `<p>` | Column. A single-quoted value (`'text'`) is a constant instead of a column |
+| `collections.<id>.properties.<p>.mapping` | `<p>` | Column name, not an SQL expression. A single-quoted value (`'text'`) is a constant instead of a column |
 | `collections.<id>.properties.<p>.table` | the table | `pg` only |
 | `collections.<id>.properties.<p>.enum` | - | Allowed values; `INT`, `LONG` and `STRING` properties only. Published as an enumeration |
 | `collections.<id>.properties.<p>.transformer` | - | `ValueTransformer` class |

@@ -63,6 +63,7 @@ import fi.nls.hakunapi.gpkg.function.ST_MaxX;
 import fi.nls.hakunapi.gpkg.function.ST_MaxY;
 import fi.nls.hakunapi.gpkg.function.ST_MinX;
 import fi.nls.hakunapi.gpkg.function.ST_MinY;
+import fi.nls.hakunapi.source.gpkg.filter.SQLUtil;
 
 public class GpkgSimpleSource implements SimpleSource {
 
@@ -247,8 +248,9 @@ public class GpkgSimpleSource implements SimpleSource {
         List<String> columns = new ArrayList<>();
         columns.add(idMapping);
         for (String property : properties) {
-            String mapping = cfg.get(p + "properties." + property + ".mapping", property);
-            mapping = mapping.replace("\"", "");
+            // Only a configured mapping is unquoted; a discovered or default name is used exactly
+            String mapping = cfg.get(p + "properties." + property + ".mapping");
+            mapping = mapping == null ? property : mapping.replace("\"", "");
             if (!HakunaConfigParser.isStaticMapping(mapping)) {
                 columns.add(mapping);
             }
@@ -427,8 +429,8 @@ public class GpkgSimpleSource implements SimpleSource {
             Map<String, HakunaPropertyType> propertyTypes,
             Map<String, Boolean> propertyNullability) throws Exception {
         String propertyPrefix = p + "properties." + property + ".";
-        String mapping = cfg.get(propertyPrefix + "mapping", property);
-        mapping = mapping.replace("\"", "");
+        String mapping = cfg.get(propertyPrefix + "mapping");
+        mapping = mapping == null ? property : mapping.replace("\"", "");
         String[] enumeration = cfg.getMultiple(propertyPrefix + "enum");
         String transformerClass = cfg.get(propertyPrefix + "transformer");
         String transformerArg = cfg.get(propertyPrefix + "transformer.arg");
@@ -476,12 +478,12 @@ public class GpkgSimpleSource implements SimpleSource {
         StringBuilder sb = new StringBuilder();
         sb.append("SELECT ");
         for (String col : columns) {
-            sb.append('"').append(col).append('"');
+            sb.append(SQLUtil.quote(col));
             sb.append(',');
         }
         sb.setLength(sb.length() - 1);
         sb.append(" FROM ");
-        sb.append('"').append(table).append('"');
+        sb.append(SQLUtil.quote(table));
         sb.append(" LIMIT 1");
         return sb.toString();
     }
