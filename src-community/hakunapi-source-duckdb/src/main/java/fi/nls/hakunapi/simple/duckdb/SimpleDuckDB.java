@@ -33,8 +33,11 @@ public class SimpleDuckDB implements FeatureProducer {
 
     private final DuckDBDatabase db;
 
-    public SimpleDuckDB(DuckDBDatabase db) {
+    private final QueryTimeout timeout;
+
+    public SimpleDuckDB(DuckDBDatabase db, QueryTimeout timeout) {
         this.db = db;
+        this.timeout = timeout;
     }
 
     @Override
@@ -66,17 +69,23 @@ public class SimpleDuckDB implements FeatureProducer {
         DuckDBConnection c = null;
         DuckDBPreparedStatement ps = null;
         DuckDBResult rs = null;
+        QueryTimeout.Deadline deadline = null;
         try {
             c = db.connect();
+            deadline = timeout.start(c);
             ps = c.prepare(query);
             DuckDBUtil.bind(ps, filters);
             LOG.debug("{}", ps);
             rs = ps.executeStreaming();
-            return new DuckDBFeatureStream(c, ps, rs, mappers);
+            return new DuckDBFeatureStream(c, ps, rs, mappers, deadline);
         } catch (Exception e) {
+            U.closeSilent(deadline);
             U.closeSilent(rs);
             U.closeSilent(ps);
             U.closeSilent(c);
+            if (deadline != null && deadline.isExpired()) {
+                throw deadline.exceeded(e);
+            }
             throw e;
         }
     }
@@ -92,16 +101,23 @@ public class SimpleDuckDB implements FeatureProducer {
         String query = q.toString();
 
         try (DuckDBConnection c = db.connect();
-                DuckDBPreparedStatement ps = c.prepare(query)) {
-            DuckDBUtil.bind(ps, filters);
-            LOG.debug("{}", ps);
-            try (DuckDBResult rs = ps.execute()) {
-                MemorySegment chunk = rs.fetchChunk();
-                if (chunk == null) {
-                    return -1;
+                QueryTimeout.Deadline deadline = timeout.start(c)) {
+            try (DuckDBPreparedStatement ps = c.prepare(query)) {
+                DuckDBUtil.bind(ps, filters);
+                LOG.debug("{}", ps);
+                try (DuckDBResult rs = ps.execute()) {
+                    MemorySegment chunk = rs.fetchChunk();
+                    if (chunk == null) {
+                        return -1;
+                    }
+                    // COUNT(*) is a BIGINT
+                    return (int) DuckDBVectors.ALL.get(ValueLayout.JAVA_LONG, rs.getData(chunk, 0));
                 }
-                // COUNT(*) is a BIGINT
-                return (int) DuckDBVectors.ALL.get(ValueLayout.JAVA_LONG, rs.getData(chunk, 0));
+            } catch (Exception e) {
+                if (deadline.isExpired()) {
+                    throw deadline.exceeded(e);
+                }
+                throw e;
             }
         }
     }

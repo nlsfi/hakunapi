@@ -71,6 +71,23 @@ server whose working directory is not writable, point it elsewhere:
 duckdb.temp_directory=/var/tmp/hakunapi-duckdb
 ```
 
+## Query timeout
+
+```properties
+# seconds, default 60; 0 = no limit
+duckdb.query_timeout=60
+```
+
+The limit covers a query's whole life, not only the time DuckDB works: a client that reads slowly
+counts too, so raise it (or use 0) if large downloads over slow links are expected. A running query
+is interrupted; a reader that is just slow fails when the next batch of rows (2048) is asked for.
+Neither can cut a write to the client that is blocked, that is the servlet container's timeout, and
+an interrupt takes effect only between DuckDB's units of work, not inside a hanging remote read.
+
+A query that runs out of time before anything has been sent is an error response (500). After that
+the status is already 200 and the response is left unfinished: a GeoJSON document is not closed,
+while in formats without an end marker, such as CSV, the cut does not show in the body.
+
 ## S3
 
 A collection's `table` may be an `s3://bucket/key.parquet` URL (or glob). A public bucket on AWS

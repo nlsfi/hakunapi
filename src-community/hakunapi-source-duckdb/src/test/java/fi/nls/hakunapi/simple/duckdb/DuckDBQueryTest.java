@@ -2,6 +2,7 @@ package fi.nls.hakunapi.simple.duckdb;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.nio.file.Files;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -41,6 +43,7 @@ import fi.nls.hakunapi.core.request.GetFeatureRequest;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBConnection;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBDatabase;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBLibrary;
+import fi.nls.hakunapi.simple.duckdb.capi.DuckDBPreparedStatement;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBTestLibrary;
 
 /**
@@ -346,6 +349,53 @@ public class DuckDBQueryTest {
                     // id, geometry, then the properties
                     assertEquals(second[i], fs.next().getString(i + 2));
                 }
+            }
+        }
+    }
+
+    @Test
+    public void testRunningQueryIsInterrupted() throws Exception {
+        // Rows at first, so executing returns, then a fetch that never finds another one
+        String endless = "SELECT i FROM range(1000000000000) t(i) WHERE i < 1000000 OR hash(i) = 0";
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
+                QueryTimeout timeout = new QueryTimeout(1)) {
+            DuckDBConnection c = db.connect();
+            QueryTimeout.Deadline deadline = timeout.start(c);
+            DuckDBPreparedStatement ps = c.prepare(endless);
+            long start = System.nanoTime();
+            try (FeatureStream fs = new DuckDBFeatureStream(c, ps, ps.executeStreaming(), List.of(), deadline)) {
+                assertThrows(IllegalStateException.class, () -> {
+                    while (fs.hasNext()) {
+                        fs.next();
+                    }
+                });
+            }
+            assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(3));
+            assertEquals(0, timeout.getPendingCount());
+            try (DuckDBConnection next = db.connect()) {
+                assertEquals("1", next.queryStrings("SELECT '1'").get(0)[0]);
+            }
+        }
+    }
+
+    /** A slow reader runs out of time too, and closing a stream in time leaves nothing scheduled */
+    @Test
+    public void testTimeoutCoversTheWholeStream() throws Exception {
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
+                QueryTimeout timeout = new QueryTimeout(1)) {
+            SimpleDuckDB producer = new SimpleDuckDB(db, timeout);
+            GetFeatureCollection col = new GetFeatureCollection(many);
+            producer.getFeatures(request(LimitParam.UNLIMITED), col).close();
+            assertEquals(0, timeout.getPendingCount());
+
+            try (FeatureStream fs = producer.getFeatures(request(LimitParam.UNLIMITED), col)) {
+                assertTrue(fs.hasNext());
+                Thread.sleep(1100);
+                assertThrows(IllegalStateException.class, () -> {
+                    while (fs.hasNext()) {
+                        fs.next();
+                    }
+                });
             }
         }
     }

@@ -23,6 +23,7 @@ public class SQLFeatureType extends SimpleFeatureType {
     private String bboxColumn;
 
     private DuckDBDatabase db;
+    private QueryTimeout queryTimeout;
     private CaseInsensitiveStrategy caseInsensitiveStrategy;
     private boolean sourceWillProject;
 
@@ -58,9 +59,13 @@ public class SQLFeatureType extends SimpleFeatureType {
         this.db = db;
     }
 
+    public void setQueryTimeout(QueryTimeout queryTimeout) {
+        this.queryTimeout = queryTimeout;
+    }
+
     @Override
     public FeatureProducer getFeatureProducer() {
-        return new SimpleDuckDB(db);
+        return new SimpleDuckDB(db, queryTimeout);
     }
 
     public CaseInsensitiveStrategy getCaseInsensitiveStrategy() {

@@ -11,13 +11,15 @@ import java.util.List;
  * A duckdb_connection and the native memory of everything done through it: statements,
  * bound values, results. All of it is released by {@link #close()}.
  *
- * <p>Confined to the thread that opened it.
+ * <p>Confined to the thread that opened it, {@link #interrupt()} excepted.
  */
 public class DuckDBConnection implements AutoCloseable {
 
     private final DuckDBLibrary lib;
     private final Arena arena;
     private final MemorySegment holder;
+    // The duckdb_connection itself: unlike the holder, readable from any thread
+    private final MemorySegment handle;
 
     private boolean closed;
 
@@ -36,6 +38,7 @@ public class DuckDBConnection implements AutoCloseable {
             arena.close();
             throw new SQLException("Failed to connect to DuckDB");
         }
+        this.handle = holder.get(ValueLayout.ADDRESS, 0);
     }
 
     public DuckDBPreparedStatement prepare(String sql) throws SQLException {
@@ -90,8 +93,23 @@ public class DuckDBConnection implements AutoCloseable {
         return rows;
     }
 
+    /**
+     * Makes the running query fail. Safe to call from any thread, also after {@link #close()}:
+     * the two are synchronized so that a disconnected connection is never touched.
+     */
+    public synchronized void interrupt() {
+        if (closed) {
+            return;
+        }
+        try {
+            lib.interrupt.invokeExact(handle);
+        } catch (Throwable t) {
+            throw new IllegalStateException(t);
+        }
+    }
+
     @Override
-    public void close() {
+    public synchronized void close() {
         if (closed) {
             return;
         }

@@ -95,6 +95,7 @@ public class DuckDBLibrary {
     public final MethodHandle close;
     public final MethodHandle connect;
     public final MethodHandle disconnect;
+    public final MethodHandle interrupt;
 
     public final MethodHandle query;
     public final MethodHandle destroy_result;
@@ -175,6 +176,7 @@ public class DuckDBLibrary {
         close = fnVoid(lookup, "duckdb_close", C_PTR);
         connect = fn(lookup, "duckdb_connect", C_INT, C_PTR, C_PTR);
         disconnect = fnVoid(lookup, "duckdb_disconnect", C_PTR);
+        interrupt = fnVoid(lookup, "duckdb_interrupt", C_PTR);
 
         query = fn(lookup, "duckdb_query", C_INT, C_PTR, C_PTR, C_PTR);
         destroy_result = fnVoid(lookup, "duckdb_destroy_result", C_PTR);

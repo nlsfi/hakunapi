@@ -53,6 +53,8 @@ import fi.nls.hakunapi.simple.duckdb.capi.DuckDBResult;
 public class DuckDBSimpleSource implements SimpleSource {
 
     public static final String DEFAULT_MEMORY_LIMIT = "1GB";
+    /** Seconds; longer than a client waits for a page, short enough to free a stuck query */
+    public static final int DEFAULT_QUERY_TIMEOUT = 60;
     public static final String DEFAULT_BBOX_COLUMN = "bbox";
     private static final String[] S3_OPTIONS = { "key_id", "secret", "region", "endpoint", "url_style", "use_ssl" };
 
@@ -65,6 +67,7 @@ public class DuckDBSimpleSource implements SimpleSource {
     public static final String NULLABILITY_SCHEMA = "schema";
 
     private DuckDBDatabase database;
+    private QueryTimeout queryTimeout;
 
     @Override
     public String getType() {
@@ -73,6 +76,8 @@ public class DuckDBSimpleSource implements SimpleSource {
 
     private synchronized DuckDBDatabase getDatabase(HakunaConfigParser cfg) throws SQLException {
         if (database == null) {
+            String seconds = cfg.get("duckdb.query_timeout");
+            queryTimeout = new QueryTimeout(seconds == null ? DEFAULT_QUERY_TIMEOUT : Integer.parseInt(seconds.trim()));
             DuckDBLibrary lib = new DuckDBLibrary(cfg.get("duckdb.library"));
             DuckDBDatabase db = new DuckDBDatabase(lib, getOptions(cfg));
             try {
@@ -220,6 +225,7 @@ public class DuckDBSimpleSource implements SimpleSource {
     public void close() throws Exception {
         if (database != null) {
             database.close();
+            queryTimeout.close();
         }
     }
 
@@ -242,6 +248,7 @@ public class DuckDBSimpleSource implements SimpleSource {
         ft.setParquetPath(parquetPath);
         ft.setPrimaryTable(table);
         ft.setDatabase(ds);
+        ft.setQueryTimeout(queryTimeout);
         Map<String, String> columnTypes = describe(ds, parquetPath);
         String bboxColumn = getBboxColumn(columnTypes, parquetPath, cfg.get(p + "geometry.bbox"));
         ft.setBboxColumn(bboxColumn);

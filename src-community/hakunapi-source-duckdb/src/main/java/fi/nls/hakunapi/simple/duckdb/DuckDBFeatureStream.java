@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.simple.duckdb;
 
 import java.lang.foreign.MemorySegment;
+import java.sql.SQLException;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -26,6 +27,9 @@ import fi.nls.hakunapi.simple.duckdb.capi.DuckDBResult;
  *
  * <p>Owns the connection and everything opened through it, and is confined to the thread that
  * opened them.
+ *
+ * <p>Running out of {@link QueryTimeout} is thrown, not logged as the end of the stream, so that a
+ * cut off result is not written out as a complete one.
  */
 public class DuckDBFeatureStream implements FeatureStream {
 
@@ -37,6 +41,7 @@ public class DuckDBFeatureStream implements FeatureStream {
     private final DuckDBChunkValueProvider valueProvider;
     private final List<ValueMapper> mappers;
     private final ValueContainer container;
+    private final QueryTimeout.Deadline deadline;
 
     // Row within the current chunk, and the number of rows in it
     private int row;
@@ -45,12 +50,13 @@ public class DuckDBFeatureStream implements FeatureStream {
     private boolean closed;
 
     public DuckDBFeatureStream(DuckDBConnection c, DuckDBPreparedStatement ps, DuckDBResult rs,
-            List<ValueMapper> mappers) {
+            List<ValueMapper> mappers, QueryTimeout.Deadline deadline) {
         this.c = c;
         this.ps = ps;
         this.rs = rs;
         this.valueProvider = new DuckDBChunkValueProvider(rs);
         this.mappers = mappers;
+        this.deadline = deadline;
         this.container = new ObjectArrayValueContainer(mappers.size());
     }
 
@@ -65,6 +71,10 @@ public class DuckDBFeatureStream implements FeatureStream {
         try {
             if (++row >= size) {
                 MemorySegment chunk = rs.fetchChunk();
+                // Checked even without an error: nothing was running to interrupt if the reader was slow
+                if (deadline.isExpired()) {
+                    throw new SQLException("Out of time");
+                }
                 if (chunk == null) {
                     close();
                     return false;
@@ -80,8 +90,12 @@ public class DuckDBFeatureStream implements FeatureStream {
             ready = true;
             return true;
         } catch (Exception e) {
-            LOG.error("Failed to retrieve more features", e);
+            boolean expired = deadline.isExpired();
             close();
+            if (expired) {
+                throw deadline.exceeded(e);
+            }
+            LOG.error("Failed to retrieve more features", e);
             return false;
         }
     }
@@ -98,6 +112,7 @@ public class DuckDBFeatureStream implements FeatureStream {
             return;
         }
         closed = true;
+        deadline.close();
         rs.close();
         ps.close();
         c.close();
