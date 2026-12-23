@@ -5,6 +5,8 @@ import java.util.List;
 
 import jakarta.ws.rs.core.CacheControl;
 import jakarta.ws.rs.core.EntityTag;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.core.StreamingOutput;
@@ -12,10 +14,12 @@ import jakarta.ws.rs.core.StreamingOutput;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import fi.nls.hakunapi.core.schemas.FeaturesException;
 import fi.nls.hakunapi.simple.servlet.jakarta.PreEncodedBytes;
 import fi.nls.hakunapi.simple.servlet.jakarta.PreEncodedOutput;
 import fi.nls.hakunapi.simple.servlet.jakarta.ResponseUtil;
 import fi.nls.hakunapi.tiles.Tile;
+import fi.nls.hakunapi.tiles.TileUpstreamException;
 
 /** Streams a {@link Tile} as the HTTP response. */
 public final class TileResponse {
@@ -33,6 +37,30 @@ public final class TileResponse {
     }
 
     private TileResponse() {}
+
+    /**
+     * A tile source's failure: a {@link TileUpstreamException} keeps its status (with {@code Retry-After} when
+     * given), anything else is 500. The body never carries the exception's message, which may name the upstream.
+     */
+    public static Response error(Exception e) {
+        if (e instanceof TileUpstreamException u) {
+            LOG.warn("Tile upstream failed ({}): {}", u.getStatus(), u.getMessage());
+            String description = switch (u.getStatus()) {
+                case 404 -> "Tile not found";
+                case 504 -> "Upstream tile service timed out";
+                default -> "Upstream tile service failed";
+            };
+            Response.ResponseBuilder rb = Response.status(u.getStatus())
+                    .entity(new FeaturesException(u.getStatus(), description))
+                    .type(MediaType.APPLICATION_JSON);
+            if (u.getRetryAfterSeconds() != null) {
+                rb.header(HttpHeaders.RETRY_AFTER, u.getRetryAfterSeconds());
+            }
+            return rb.build();
+        }
+        LOG.warn(e.getMessage(), e);
+        return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, "Internal server error");
+    }
 
     public static Response ok(Tile tile, String defaultMediaType) {
         boolean preEncoded = tile.getContentEncoding() != null;
@@ -70,7 +98,7 @@ public final class TileResponse {
         Object body = preEncoded ? new PreEncodedBytes(bytes) : bytes;
         Response.ResponseBuilder rb = Response.ok(body).type(mediaType);
 
-        rb.header(jakarta.ws.rs.core.HttpHeaders.CONTENT_LENGTH, bytes.length);
+        rb.header(HttpHeaders.CONTENT_LENGTH, bytes.length);
         if (preEncoded) {
             rb.header("Content-Encoding", tile.getContentEncoding());
         }

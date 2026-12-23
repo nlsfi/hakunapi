@@ -9,7 +9,10 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.ConnectException;
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Map;
@@ -28,6 +31,7 @@ import fi.nls.hakunapi.core.config.HakunaConfigParser;
 import fi.nls.hakunapi.tiles.DefaultTileMatrixSetRegistry;
 import fi.nls.hakunapi.tiles.Tile;
 import fi.nls.hakunapi.tiles.MapTileLayer;
+import fi.nls.hakunapi.tiles.TileUpstreamException;
 
 public class WmtsTileSourceTest {
 
@@ -55,6 +59,12 @@ public class WmtsTileSourceTest {
         lastRequest.set(uri);
         if (uri.contains("/99/")) {
             ex.sendResponseHeaders(404, -1);
+            ex.close();
+            return;
+        }
+        if (uri.contains("TILEROW=302")) {
+            ex.getResponseHeaders().add("Location", baseUrl + "/redirected");
+            ex.sendResponseHeaders(302, -1);
             ex.close();
             return;
         }
@@ -140,9 +150,76 @@ public class WmtsTileSourceTest {
             HakunaConfigParser cfg = new HakunaConfigParser(p);
             MapTileLayer layer = source.parse(cfg, Path.of("."), new DefaultTileMatrixSetRegistry(), "wmts_layer");
 
-            IllegalStateException e = assertThrows(IllegalStateException.class,
+            TileUpstreamException e = assertThrows(TileUpstreamException.class,
                     () -> source.getTile(layer, "WebMercatorQuad", "5", 500, 7, "image/png", Map.of()));
+            assertEquals(502, e.getStatus());
             assertFalse(e.getMessage(), e.getMessage().contains("s3cret-key"));
+        }
+    }
+
+    @Test
+    public void redirectIsNotFollowed() throws Exception {
+        try (WmtsTileSource source = new WmtsTileSource()) {
+            MapTileLayer layer = source.parse(new HakunaConfigParser(baseProps()), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer");
+
+            TileUpstreamException e = assertThrows(TileUpstreamException.class,
+                    () -> source.getTile(layer, "WebMercatorQuad", "5", 302, 7, "image/png", Map.of()));
+            assertEquals(502, e.getStatus());
+            assertTrue(lastRequest.get(), lastRequest.get().contains("TILEROW=302"));
+        }
+    }
+
+    @Test
+    public void suppliedUpstreamIsUsed() throws Exception {
+        AtomicReference<URI> seen = new AtomicReference<>();
+        WmtsUpstream upstream = (uri, timeout) -> {
+            seen.set(uri);
+            return new WmtsUpstream.Response(200, "image/png", PNG_BYTES);
+        };
+        try (WmtsTileSource source = new WmtsTileSource(upstream)) {
+            MapTileLayer layer = source.parse(new HakunaConfigParser(baseProps()), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer");
+
+            Optional<Tile> tile = source.getTile(layer, "WebMercatorQuad", "5", 12, 7, "image/png", Map.of());
+
+            assertArrayEquals(PNG_BYTES, tile.get().getBytes());
+            assertTrue(seen.get().toString(), seen.get().toString().contains("TILEROW=12"));
+            assertNull(lastRequest.get());
+        }
+    }
+
+    @Test
+    public void upstreamFailuresMapToStatuses() throws Exception {
+        assertEquals(504, failure((uri, timeout) -> {
+            throw new HttpTimeoutException("timed out");
+        }));
+        assertEquals(502, failure((uri, timeout) -> {
+            throw new ConnectException("refused");
+        }));
+        assertEquals(502, failure((uri, timeout) -> new WmtsUpstream.Response(503, null, new byte[0])));
+        assertEquals(429, failure((uri, timeout) -> new WmtsUpstream.Response(429, null, new byte[0])));
+        assertEquals(502, failure((uri, timeout) -> new WmtsUpstream.Response(200, "text/xml", new byte[0])));
+        assertEquals(424, failure((uri, timeout) -> {
+            throw new TileUpstreamException(424, "auth");
+        }));
+    }
+
+    @Test
+    public void missingUpstreamTileIsEmpty() throws Exception {
+        try (WmtsTileSource source = new WmtsTileSource((uri, timeout) -> new WmtsUpstream.Response(404, null, null))) {
+            MapTileLayer layer = source.parse(new HakunaConfigParser(baseProps()), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer");
+            assertFalse(source.getTile(layer, "WebMercatorQuad", "5", 12, 7, "image/png", Map.of()).isPresent());
+        }
+    }
+
+    private int failure(WmtsUpstream upstream) throws Exception {
+        try (WmtsTileSource source = new WmtsTileSource(upstream)) {
+            MapTileLayer layer = source.parse(new HakunaConfigParser(baseProps()), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer");
+            return assertThrows(TileUpstreamException.class,
+                    () -> source.getTile(layer, "WebMercatorQuad", "5", 12, 7, "image/png", Map.of())).getStatus();
         }
     }
 }

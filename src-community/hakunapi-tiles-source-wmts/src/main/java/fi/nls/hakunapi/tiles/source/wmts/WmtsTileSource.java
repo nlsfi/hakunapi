@@ -1,10 +1,12 @@
 package fi.nls.hakunapi.tiles.source.wmts;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -28,6 +30,7 @@ import fi.nls.hakunapi.tiles.BytesTile;
 import fi.nls.hakunapi.tiles.Tile;
 import fi.nls.hakunapi.tiles.MapTileLayer;
 import fi.nls.hakunapi.tiles.TileMatrixSetRegistry;
+import fi.nls.hakunapi.tiles.TileUpstreamException;
 import fi.nls.hakunapi.tiles.MapTileSource;
 import fi.nls.hakunapi.tiles.config.TilesConfigParser;
 
@@ -43,10 +46,28 @@ public class WmtsTileSource implements MapTileSource {
     private static final Set<String> FIXED_KVP_KEYS = Set.of("SERVICE", "REQUEST", "VERSION", "LAYER", "STYLE",
             "FORMAT", "TILEMATRIXSET", "TILEMATRIX", "TILEROW", "TILECOL");
 
-    private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
+    /** The default upstream's client, null when the embedding application supplies its own. */
+    private final HttpClient http;
+    private final WmtsUpstream upstream;
+
+    /** Fetches with its own {@link HttpClient}, which does not follow redirects. */
+    public WmtsTileSource() {
+        this.http = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+        this.upstream = (uri, timeout) -> {
+            HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(uri).timeout(timeout).GET().build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            return new WmtsUpstream.Response(r.statusCode(), r.headers().firstValue("Content-Type").orElse(null),
+                    r.body());
+        };
+    }
+
+    public WmtsTileSource(WmtsUpstream upstream) {
+        this.http = null;
+        this.upstream = upstream;
+    }
 
     @Override
     public String getType() {
@@ -137,37 +158,39 @@ public class WmtsTileSource implements MapTileSource {
                 ? buildKvpUri(cfg, upstreamTms, tileMatrix, tileRow, tileCol, params)
                 : buildRestUri(cfg, upstreamTms, tileMatrix, tileRow, tileCol, params);
 
-        HttpRequest req = HttpRequest.newBuilder(uri)
-                .timeout(cfg.readTimeout())
-                .GET()
-                .build();
-        HttpResponse<byte[]> resp;
+        WmtsUpstream.Response resp;
         try {
-            resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
+            resp = upstream.get(uri, cfg.readTimeout());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw e;
+        } catch (HttpTimeoutException e) {
+            throw new TileUpstreamException(504, "Upstream WMTS GetTile timed out: " + withoutQuery(uri), null, e);
+        } catch (IOException e) {
+            throw new TileUpstreamException(502, "Upstream WMTS GetTile failed: " + withoutQuery(uri), null, e);
         }
-        int status = resp.statusCode();
+        int status = resp.status();
         if (status == 400 || status == 404 || status == 204) {
             return Optional.empty();
         }
         if (status != 200) {
-            LOG.warn("Upstream WMTS GetTile failed: HTTP {} for {}", status, withoutQuery(uri));
-            throw new IllegalStateException("Upstream WMTS GetTile failed: HTTP " + status);
+            // a redirect is a failure too: the upstream is fetched only at the configured address
+            throw new TileUpstreamException(status == 429 || status == 504 ? status : 502,
+                    "Upstream WMTS GetTile failed: HTTP " + status + " for " + withoutQuery(uri));
         }
-        String contentType = resp.headers().firstValue("Content-Type").orElse(null);
+        String contentType = resp.contentType();
         if (contentType != null && !contentType.split(";", 2)[0].trim().equalsIgnoreCase(cfg.format())) {
-            LOG.warn("Upstream WMTS GetTile returned Content-Type {} instead of {} for {}",
-                    contentType, cfg.format(), withoutQuery(uri));
-            return Optional.empty();
+            throw new TileUpstreamException(502, "Upstream WMTS GetTile returned Content-Type " + contentType
+                    + " instead of " + cfg.format() + " for " + withoutQuery(uri));
         }
         return Optional.of(new BytesTile(tileMatrixSetId, tileMatrix, tileRow, tileCol, cfg.format(), resp.body()));
     }
 
     @Override
     public void close() throws Exception {
-        http.close();
+        if (http != null) {
+            http.close();
+        }
     }
 
     private static URI buildKvpUri(WmtsConfig cfg, String upstreamTms, String tileMatrix,

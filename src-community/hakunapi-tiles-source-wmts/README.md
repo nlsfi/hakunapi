@@ -59,6 +59,16 @@ dropped rather than proxied.
 |-----|---------|---------|
 | `tiles.layers.<id>.wmts.readTimeout` | `30` | Seconds allowed for one upstream request (connecting is capped at 10) |
 
+### Upstream errors and fetching
+
+Redirects are not followed. A missing tile (upstream 204, 400 or 404) is 404; an upstream timeout is 504, a 429
+stays 429, and any other failure (other status, redirect, wrong Content-Type, connection error) is 502. The
+response body never names the upstream.
+
+An embedding application can fetch the tiles itself (credentials, address checks, limits) by constructing the
+source with `new WmtsTileSource(WmtsUpstream)`; the upstream may throw `TileUpstreamException` to choose the
+status (e.g. 424 for refused credentials, 429 with `Retry-After`).
+
 ## Usage
 
 ```xml

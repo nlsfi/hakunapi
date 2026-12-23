@@ -144,9 +144,7 @@ public class GetDatasetTileImpl implements DynamicResponseOperation {
             }
             return TileResponse.ok(parts, mediaType);
         } catch (Exception e) {
-            LOG.warn(e.getMessage(), e);
-            return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR,
-                    "Error occured, message: " + e.getMessage());
+            return TileResponse.error(e);
         }
     }
 
