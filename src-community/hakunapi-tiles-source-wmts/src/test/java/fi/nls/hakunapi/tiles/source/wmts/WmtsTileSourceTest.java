@@ -75,6 +75,22 @@ public class WmtsTileSourceTest {
             ex.close();
             return;
         }
+        if (uri.contains("TILEROW=600")) {
+            // headers and the first byte, then nothing
+            ex.sendResponseHeaders(200, PNG_BYTES.length);
+            ex.getResponseBody().write(PNG_BYTES, 0, 1);
+            ex.getResponseBody().flush();
+            return;
+        }
+        if (uri.contains("TILEROW=601")) {
+            ex.sendResponseHeaders(200, 0);
+            try (OutputStream os = ex.getResponseBody()) {
+                os.write(new byte[5 * 1024 * 1024 + 1]);
+            } catch (IOException ignore) {
+                // the client stops reading at its cap
+            }
+            return;
+        }
         ex.getResponseHeaders().add("Content-Type", "image/png");
         ex.sendResponseHeaders(200, PNG_BYTES.length);
         try (OutputStream os = ex.getResponseBody()) {
@@ -271,6 +287,36 @@ public class WmtsTileSourceTest {
                     () -> source.getTile(layer, "WebMercatorQuad", "5", 12, 7, "image/png", Map.of()));
             assertEquals(429, e.getStatus());
             assertEquals(Long.valueOf(7), e.getRetryAfterSeconds());
+        }
+    }
+
+    @Test(timeout = 20_000)
+    public void stalledBodyTimesOut() throws Exception {
+        try (WmtsTileSource source = new WmtsTileSource()) {
+            Properties p = baseProps();
+            p.setProperty("tiles.layers.wmts_layer.wmts.readTimeout", "0");
+            assertThrows(IllegalArgumentException.class, () -> source.parse(new HakunaConfigParser(p), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer"));
+            p.setProperty("tiles.layers.wmts_layer.wmts.readTimeout", "1");
+            MapTileLayer layer = source.parse(new HakunaConfigParser(p), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer");
+
+            TileUpstreamException e = assertThrows(TileUpstreamException.class,
+                    () -> source.getTile(layer, "WebMercatorQuad", "10", 600, 7, "image/png", Map.of()));
+            assertEquals(504, e.getStatus());
+        }
+    }
+
+    @Test(timeout = 20_000)
+    public void oversizedTileIsRefused() throws Exception {
+        try (WmtsTileSource source = new WmtsTileSource()) {
+            MapTileLayer layer = source.parse(new HakunaConfigParser(baseProps()), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer");
+
+            TileUpstreamException e = assertThrows(TileUpstreamException.class,
+                    () -> source.getTile(layer, "WebMercatorQuad", "10", 601, 7, "image/png", Map.of()));
+            assertEquals(502, e.getStatus());
+            assertTrue(e.getMessage(), e.getMessage().contains("exceeds"));
         }
     }
 

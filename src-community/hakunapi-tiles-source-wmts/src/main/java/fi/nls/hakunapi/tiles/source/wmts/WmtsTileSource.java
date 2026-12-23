@@ -1,5 +1,6 @@
 package fi.nls.hakunapi.tiles.source.wmts;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -19,6 +20,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,6 +44,8 @@ public class WmtsTileSource implements MapTileSource {
     private static final Logger LOG = LoggerFactory.getLogger(WmtsTileSource.class);
 
     public static final String TYPE = "wmts";
+    /** Largest tile the default upstream reads. */
+    private static final int MAX_TILE_BYTES = 5 * 1024 * 1024;
     /** Cache-Control of a tile whose upstream sent none: short, the upstream may change it any time. */
     public static final String DEFAULT_CACHE_CONTROL = "max-age=60";
 
@@ -58,12 +65,7 @@ public class WmtsTileSource implements MapTileSource {
                 .connectTimeout(Duration.ofSeconds(10))
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
-        this.upstream = (uri, timeout) -> {
-            HttpResponse<byte[]> r = http.send(HttpRequest.newBuilder(uri).timeout(timeout).GET().build(),
-                    HttpResponse.BodyHandlers.ofByteArray());
-            return new WmtsUpstream.Response(r.statusCode(), r.headers().firstValue("Content-Type").orElse(null),
-                    r.body(), r.headers());
-        };
+        this.upstream = this::fetch;
     }
 
     public WmtsTileSource(WmtsUpstream upstream) {
@@ -124,6 +126,9 @@ public class WmtsTileSource implements MapTileSource {
         }
 
         Duration readTimeout = Duration.ofSeconds(Long.parseLong(cfg.get(w + "readTimeout", "30")));
+        if (readTimeout.isZero() || readTimeout.isNegative()) {
+            throw new IllegalArgumentException("tile layer " + layerId + ": wmts.readTimeout must be positive");
+        }
 
         WmtsConfig config = new WmtsConfig(baseUrl, upstreamLayer, style, format, kvp, urlTemplate,
                 tmsNames, queryParams, passthrough, readTimeout);
@@ -208,6 +213,44 @@ public class WmtsTileSource implements MapTileSource {
                 return etag;
             }
         });
+    }
+
+    /** The default upstream: {@code timeout} covers the whole response and at most MAX_TILE_BYTES are read. */
+    private WmtsUpstream.Response fetch(URI uri, Duration timeout) throws Exception {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        HttpResponse.BodyHandler<Void> handler = info -> info.statusCode() != 200
+                ? HttpResponse.BodySubscribers.discarding()
+                : HttpResponse.BodySubscribers.ofByteArrayConsumer(chunk -> chunk.ifPresent(b -> {
+                    body.write(b, 0, Math.min(b.length, MAX_TILE_BYTES + 1 - body.size()));
+                    if (body.size() > MAX_TILE_BYTES) {
+                        // thrown to cancel the download
+                        throw new IllegalStateException("Tile too large");
+                    }
+                }));
+        CompletableFuture<HttpResponse<Void>> future = http.sendAsync(HttpRequest.newBuilder(uri).GET().build(),
+                handler);
+        HttpResponse<Void> r;
+        try {
+            // HttpRequest.timeout would stop counting at the response headers
+            r = future.get(TimeUnit.NANOSECONDS.convert(timeout), TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            throw new HttpTimeoutException("request timed out");
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            throw e;
+        } catch (ExecutionException e) {
+            if (body.size() > MAX_TILE_BYTES) {
+                throw new TileUpstreamException(502, "Upstream WMTS GetTile response exceeds " + MAX_TILE_BYTES
+                        + " bytes: " + withoutQuery(uri));
+            }
+            if (e.getCause() instanceof IOException io) {
+                throw io;
+            }
+            throw e;
+        }
+        return new WmtsUpstream.Response(r.statusCode(), r.headers().firstValue("Content-Type").orElse(null),
+                body.toByteArray(), r.headers());
     }
 
     @Override
