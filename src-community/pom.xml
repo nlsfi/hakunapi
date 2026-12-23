@@ -21,6 +21,7 @@
 		<module>hakunapi-tiles-source-gpkg</module>
 		<module>hakunapi-tiles-source-pmtiles</module>
 		<module>hakunapi-tiles-generator</module>
+		<module>hakunapi-tiles-source-wmts</module>
 	</modules>
 
 	<profiles>
