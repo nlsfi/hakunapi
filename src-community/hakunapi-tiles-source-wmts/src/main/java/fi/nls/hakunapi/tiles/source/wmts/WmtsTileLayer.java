@@ -11,7 +11,13 @@ public class WmtsTileLayer extends MapTileLayer {
 
     public WmtsTileLayer(String id, String title, String description, MapTileSource source,
             List<String> tileMatrixSetIds, List<String> mediaTypes, double[] bbox, WmtsConfig wmtsConfig) {
-        super(id, title, description, source, tileMatrixSetIds, mediaTypes, bbox);
+        this(id, title, description, source, tileMatrixSetIds, mediaTypes, bbox, wmtsConfig, null);
+    }
+
+    public WmtsTileLayer(String id, String title, String description, MapTileSource source,
+            List<String> tileMatrixSetIds, List<String> mediaTypes, double[] bbox, WmtsConfig wmtsConfig,
+            String attribution) {
+        super(id, title, description, source, tileMatrixSetIds, mediaTypes, bbox, attribution);
         this.wmtsConfig = wmtsConfig;
     }
 

@@ -92,9 +92,9 @@ public class GetCollectionMapTilesetsImpl implements DynamicPathOperation, Dynam
             tsLinks.add(new Link(base + "/tileMatrixSets/" + tmsId, TilesLinkRel.TILING_SCHEME,
                     MediaType.APPLICATION_JSON, "Definition of " + tmsId));
             tilesets.add(new TileSetItem(layer.getTitle(), "map", tms.getCrs(), tmsId,
-                    TMS_URI_PREFIX + tmsId, tsLinks));
+                    TMS_URI_PREFIX + tmsId, tsLinks, layer.getAttribution()));
         }
-        return Response.ok(new TileSetsList(links, tilesets)).build();
+        return Response.ok(new TileSetsList(links, tilesets, layer.getAttribution())).build();
     }
 
     @GET
@@ -122,7 +122,7 @@ public class GetCollectionMapTilesetsImpl implements DynamicPathOperation, Dynam
         links.add(new Link(tileTemplate, TilesLinkRel.ITEM, mediaType, "Tiles"));
 
         TileSet tileSet = new TileSet(layer.getTitle(), "map", tms.getCrs(),
-                TMS_URI_PREFIX + tileMatrixSetId, links);
+                TMS_URI_PREFIX + tileMatrixSetId, links, null, layer.getAttribution());
         return Response.ok(tileSet).build();
     }
 }

@@ -12,9 +12,16 @@ public class MapTileLayer {
     private final List<String> mediaTypes;
     /** Optional WGS84 bounding box [minLon, minLat, maxLon, maxLat]; may be null. */
     private final double[] bbox;
+    /** Optional credit line the source requires (OGC API Tiles tileset attribution); may be null. */
+    private final String attribution;
 
     public MapTileLayer(String id, String title, String description, MapTileSource source,
             List<String> tileMatrixSetIds, List<String> mediaTypes, double[] bbox) {
+        this(id, title, description, source, tileMatrixSetIds, mediaTypes, bbox, null);
+    }
+
+    public MapTileLayer(String id, String title, String description, MapTileSource source,
+            List<String> tileMatrixSetIds, List<String> mediaTypes, double[] bbox, String attribution) {
         this.id = id;
         this.title = title;
         this.description = description;
@@ -22,6 +29,7 @@ public class MapTileLayer {
         this.tileMatrixSetIds = List.copyOf(tileMatrixSetIds);
         this.mediaTypes = List.copyOf(mediaTypes);
         this.bbox = bbox;
+        this.attribution = attribution;
     }
 
     public String getId() {
@@ -54,6 +62,10 @@ public class MapTileLayer {
 
     public double[] getBbox() {
         return bbox;
+    }
+
+    public String getAttribution() {
+        return attribution;
     }
 
 }

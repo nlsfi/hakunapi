@@ -128,7 +128,8 @@ public class WmtsTileSource implements MapTileSource {
         WmtsConfig config = new WmtsConfig(baseUrl, upstreamLayer, style, format, kvp, urlTemplate,
                 tmsNames, queryParams, passthrough, readTimeout);
         LOG.info("wmts tile layer {} -> {} layer={}", layerId, baseUrl, upstreamLayer);
-        return new WmtsTileLayer(layerId, title, description, this, tmsIds, List.of(format), null, config);
+        return new WmtsTileLayer(layerId, title, description, this, tmsIds, List.of(format), null, config,
+                cfg.get(p + "attribution"));
     }
 
     @Override

@@ -117,6 +117,18 @@ public class WmtsTileSourceTest {
     }
 
     @Test
+    public void attributionIsOptionalLayerConfig() throws Exception {
+        try (WmtsTileSource source = new WmtsTileSource()) {
+            Properties p = baseProps();
+            assertNull(source.parse(new HakunaConfigParser(p), Path.of("."), new DefaultTileMatrixSetRegistry(),
+                    "wmts_layer").getAttribution());
+            p.setProperty("tiles.layers.wmts_layer.attribution", "© MML");
+            assertEquals("© MML", source.parse(new HakunaConfigParser(p), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer").getAttribution());
+        }
+    }
+
+    @Test
     public void missingTileReturnsEmpty() throws Exception {
         try (WmtsTileSource source = new WmtsTileSource()) {
             Properties p = baseProps();
