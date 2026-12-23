@@ -22,9 +22,11 @@ public final class LocalizableKeys {
             // service metadata
             "api.title",
             "api.description",
+            "api.attribution",
             // collection metadata
             "collections.<id>.title",
-            "collections.<id>.description");
+            "collections.<id>.description",
+            "collections.<id>.attribution");
 
     private static final List<Pattern> PATTERNS = KEYS.stream()
             .map(LocalizableKeys::toPattern)
@@ -78,12 +80,20 @@ public final class LocalizableKeys {
         return "api.description";
     }
 
+    public static String apiAttribution() {
+        return "api.attribution";
+    }
+
     public static String collectionTitle(String collectionId) {
         return "collections." + collectionId + ".title";
     }
 
     public static String collectionDescription(String collectionId) {
         return "collections." + collectionId + ".description";
+    }
+
+    public static String collectionAttribution(String collectionId) {
+        return "collections." + collectionId + ".attribution";
     }
 
 }

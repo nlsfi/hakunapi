@@ -62,6 +62,16 @@ public class LocalizedFeatureServiceConfig extends FeatureServiceConfig {
     }
 
     @Override
+    public String getAttribution() {
+        return l10n.get(lang, LocalizableKeys.apiAttribution(), service.getAttribution());
+    }
+
+    @Override
+    public void setAttribution(String attribution) {
+        service.setAttribution(attribution);
+    }
+
+    @Override
     public Collection<FeatureType> getCollections() {
         Collection<FeatureType> collections = service.getCollections();
         List<FeatureType> localized = new ArrayList<>(collections.size());

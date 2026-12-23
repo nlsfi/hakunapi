@@ -39,6 +39,9 @@
     <header class="pb-2 mb-2">
       <h1>${model.title!"Home"}</h1>
       <p>${model.description!"This is an OGC API Features service"}</p>
+<#if model.attribution??>
+      <p class="small text-secondary"><#outputformat "HTML">${model.attribution}</#outputformat></p>
+</#if>
     </header>
     
     <div class="row">

@@ -19,6 +19,7 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.UriInfo;
 
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.FeatureType;
@@ -48,13 +49,15 @@ public class GetDatasetTilesetsImpl {
     @GET
     @Produces(MediaType.APPLICATION_JSON)
     @ResponseClass(TileSetsList.class)
-    public Response list(@Context HttpHeaders headers) {
+    public Response list(@Context HttpHeaders headers,
+            @Context UriInfo uriInfo) {
         String base = service.getCurrentServerURL(headers::getHeaderString);
         String tilesPath = base + "/tiles";
 
         List<Link> links = new ArrayList<>();
         links.add(new Link(tilesPath, TilesLinkRel.SELF, MediaType.APPLICATION_JSON, "This document"));
 
+        String attribution = TilesLocalization.localized(service, uriInfo, headers).getAttribution();
         List<TileSetItem> tilesets = new ArrayList<>();
         for (String tmsId : datasetTileMatrixSetIds()) {
             TileMatrixSet tms = tiles.getTileMatrixSets().get(tmsId).orElse(null);
@@ -68,9 +71,9 @@ public class GetDatasetTilesetsImpl {
             tsLinks.add(new Link(base + "/tileMatrixSets/" + tmsId, TilesLinkRel.TILING_SCHEME,
                     MediaType.APPLICATION_JSON, "Definition of " + tmsId));
             tilesets.add(new TileSetItem(service.getTitle(), "vector", tms.getCrs(), tmsId,
-                    TMS_URI_PREFIX + tmsId, tsLinks));
+                    TMS_URI_PREFIX + tmsId, tsLinks, attribution));
         }
-        return Response.ok(new TileSetsList(links, tilesets)).build();
+        return Response.ok(new TileSetsList(links, tilesets, attribution)).build();
     }
 
     @GET
@@ -78,7 +81,8 @@ public class GetDatasetTilesetsImpl {
     @Produces(MediaType.APPLICATION_JSON)
     @ResponseClass(TileSet.class)
     public Response tileset(@PathParam("tileMatrixSetId") String tileMatrixSetId,
-            @Context HttpHeaders headers) {
+            @Context HttpHeaders headers,
+            @Context UriInfo uriInfo) {
         TileMatrixSet tms = datasetTileMatrixSetIds().contains(tileMatrixSetId)
                 ? tiles.getTileMatrixSets().get(tileMatrixSetId).orElse(null) : null;
         if (tms == null) {
@@ -98,7 +102,8 @@ public class GetDatasetTilesetsImpl {
                 MediaType.APPLICATION_JSON, "TileJSON description of this tileset"));
 
         TileSet tileSet = new TileSet(service.getTitle(), "vector", tms.getCrs(),
-                TMS_URI_PREFIX + tileMatrixSetId, links, layers(tms));
+                TMS_URI_PREFIX + tileMatrixSetId, links, layers(tms),
+                TilesLocalization.localized(service, uriInfo, headers).getAttribution());
         return Response.ok(tileSet).build();
     }
 
@@ -107,7 +112,8 @@ public class GetDatasetTilesetsImpl {
     @Produces(MediaType.APPLICATION_JSON)
     @ResponseClass(TileJSON.class)
     public Response tilejson(@PathParam("tileMatrixSetId") String tileMatrixSetId,
-            @Context HttpHeaders headers) {
+            @Context HttpHeaders headers,
+            @Context UriInfo uriInfo) {
         TileMatrixSet tms = datasetTileMatrixSetIds().contains(tileMatrixSetId)
                 ? tiles.getTileMatrixSets().get(tileMatrixSetId).orElse(null) : null;
         if (tms == null) {
@@ -117,7 +123,8 @@ public class GetDatasetTilesetsImpl {
         String tilesetPath = base + "/tiles/" + tileMatrixSetId;
         return Response.ok(TileJSONBuilder.build(service.getTitle(), service.getDescription(),
                 tilesetPath, tms, publicLayers(tms),
-                datasetCollections(tileMatrixSetId))).build();
+                datasetCollections(tileMatrixSetId),
+                TilesLocalization.localized(service, uriInfo, headers).getAttribution())).build();
     }
 
     private Set<String> datasetTileMatrixSetIds() {

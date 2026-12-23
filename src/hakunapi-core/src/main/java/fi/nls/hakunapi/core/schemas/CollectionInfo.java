@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
+
 import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
@@ -18,6 +21,7 @@ public class CollectionInfo extends ExtendableComponent {
     private final List<Link> links;
     private final Extent extent;
     private String itemType = "feature";
+    private String attribution;
     private final String[] crs;
     private final String storageCrs;
 
@@ -56,6 +60,7 @@ public class CollectionInfo extends ExtendableComponent {
                     .addProperty("id", new StringSchema().description("identifier of the collection used, for example, in URIs"))
                     .addProperty("title", new StringSchema().description("human readable title of the collection"))
                     .addProperty("description", new StringSchema().description("a description of the features in the collection"))
+                    .addProperty("attribution", new StringSchema().description("credit to the source of the data, may contain HTML"))
                     .addProperty("links", new ArraySchema().items(new Link().toSchema(components)))
                     .addProperty("extent", new Extent().toSchema(components))
                     .addProperty("itemType", new StringSchema()._default("feature").description("indicator about the type of the items in the collection"))
@@ -79,6 +84,15 @@ public class CollectionInfo extends ExtendableComponent {
 
     public String getDescription() {
         return description;
+    }
+
+    @JsonInclude(Include.NON_NULL)
+    public String getAttribution() {
+        return attribution;
+    }
+
+    public void setAttribution(String attribution) {
+        this.attribution = attribution;
     }
 
     public List<Link> getLinks() {

@@ -42,6 +42,9 @@
       <h1 class="mb-0">${(model.title)!(model.id)}</h1>
       <small class="text-secondary">${model.id}</small>
       <p class="mt-2">${model.description!""}</p>
+<#if model.attribution??>
+      <p class="small text-secondary"><#outputformat "HTML">${model.attribution}</#outputformat></p>
+</#if>
     </header>
 
     <h2>Items</h2>

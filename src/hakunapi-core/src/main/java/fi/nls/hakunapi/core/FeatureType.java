@@ -20,6 +20,8 @@ public interface FeatureType {
     public String getSchemaLocation();
     public String getTitle();
     public String getDescription();
+    /** Source credit, may contain HTML; null if not set. */
+    public default String getAttribution() { return null; }
     public Map<String, Object> getMetadata();
 
     public HakunaProperty getId();

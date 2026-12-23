@@ -346,6 +346,10 @@
             "description" : "a description of the features in the collection",
             "type" : "string"
           },
+          "attribution" : {
+            "description" : "credit to the source of the data, may contain HTML",
+            "type" : "string"
+          },
           "links" : {
             "items" : {
               "$ref" : "#/components/schemas/link"
@@ -555,6 +559,9 @@
             "type" : "string"
           },
           "description" : {
+            "type" : "string"
+          },
+          "attribution" : {
             "type" : "string"
           },
           "links" : {

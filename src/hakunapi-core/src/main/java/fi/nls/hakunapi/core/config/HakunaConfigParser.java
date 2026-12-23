@@ -349,6 +349,7 @@ public class HakunaConfigParser {
 
         ft.setTitle(title);
         ft.setDescription(description);
+        ft.setAttribution(get(p + "attribution"));
         ft.setMetadata(parseMetadata(p, path));
         ft.setProjectionTransformerFactory(getProjection(p));
         ft.setCacheSettings(parseCacheConfig(collectionId));

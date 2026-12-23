@@ -40,6 +40,7 @@ Tried in this order. A property is looked up as an environment variable first (n
 | `api.title` | `hakunapi OGC API Features Server` | Title in OpenAPI and on the landing page |
 | `api.version` | `0.0.1` | API version |
 | `api.description` | `hakunapi OGC API Features Server` | Description |
+| `api.attribution` | - | Credit to the source of the data, may contain HTML. See [Attribution](#attribution) |
 | `api.termsOfService` | - | URL |
 | `api.contact.name`, `api.contact.email`, `api.contact.url` | - | Contact is published if at least one is set |
 | `api.license.name`, `api.license.url` | - | License is published only if `name` is set |
@@ -52,6 +53,12 @@ servers=dev
 servers.dev.url=http://localhost:8080/features
 servers.dev.description=Development server
 ```
+
+### Attribution
+
+`api.attribution` is published on the landing page and on the dataset tilesets and TileJSON; `collections.<id>.attribution` on the collection and on its tilesets and TileJSON. A tileset of a collection without its own falls back to `api.attribution` (the collection itself does not). A map tile layer's `tiles.layers.<id>.attribution` wins over both. Both settings can be translated in a `locale` catalog; tile resources take the language from `lang` or `Accept-Language` for the attribution only.
+
+The value may contain HTML. JSON documents carry it as is; the HTML pages show it as text.
 
 ### Links
 
@@ -77,7 +84,7 @@ api.links.about.title=About the service
 | Key | Description |
 | --- | --- |
 | `locale` | Languages served, comma-separated; the first is the default. Enables `lang` / `Accept-Language` negotiation |
-| `locale.<n>.path` | Optional UTF-8 properties catalog overlaying the main config; path relative to the config file. Only title and description keys are accepted (`api.title`, `api.description`, `api.links.<n>.title`, `collections.<id>.title`, `collections.<id>.description`, `collections.<id>.links.<n>.title`, `default.collections.links.<n>.title`) |
+| `locale.<n>.path` | Optional UTF-8 properties catalog overlaying the main config; path relative to the config file. Only title, description and attribution keys are accepted (`api.title`, `api.description`, `api.attribution`, `api.links.<n>.title`, `collections.<id>.title`, `collections.<id>.description`, `collections.<id>.attribution`, `collections.<id>.links.<n>.title`, `default.collections.links.<n>.title`) |
 | `locale.<n>.lang` | Language tag; default `<n>`, lowercased. Declaring the same language twice fails startup |
 
 When `locale` is set every `schema.<n>` must resolve (through `schema.<n>.lang`, default `<n>`) to a language listed in `locale`, or startup fails.
@@ -200,6 +207,7 @@ schema.fi.path=addresses_schema_fi.json
 | `collections` | - | Comma-separated collection ids. With none the service starts collectionless (useful with API extensions) |
 | `collections.<id>.title` | from the source, else `<id>` | Title. A `title` in a `schema` file overrides it |
 | `collections.<id>.description` | from the source, else the title | Description. A `description` in a `schema` file overrides it |
+| `collections.<id>.attribution` | - | Credit to the source of the collection's data. See [Attribution](#attribution) |
 | `collections.<id>.type` | `default.collections.type`, else `pg` | Source type: `pg` or `gpkg`. Only consulted when more than one source is loaded |
 | `collections.<id>.srid` | `default.collections.srid` | Comma-separated SRIDs the collection can be served in. Must all be in the global `srid`. In practice required for a geometry collection: the storage SRID must be in this list |
 | `collections.<id>.proj` | `fi.nls.hakunapi.proj.gt.GeoToolsProjectionTransformerFactory` | `ProjectionTransformerFactory` class. A class that fails to load is logged and ignored |

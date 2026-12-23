@@ -22,7 +22,7 @@ public final class TileJSONBuilder {
 
     /** The top level zoom range spans the public layers; without any, the whole tile matrix set. */
     public static TileJSON build(String name, String description, String tilesetPath,
-            TileMatrixSet tms, List<PublicLayer> publicLayers, List<FeatureType> boundsCollections) {
+            TileMatrixSet tms, List<PublicLayer> publicLayers, List<FeatureType> boundsCollections, String attribution) {
         int minzoom = Integer.MAX_VALUE;
         int maxzoom = Integer.MIN_VALUE;
         List<VectorLayerJSON> layers = new ArrayList<>(publicLayers.size());
@@ -49,7 +49,7 @@ public final class TileJSONBuilder {
 
         List<String> tiles = List.of(tilesetPath + "/{z}/{y}/{x}");
         return new TileJSON(name, description, tiles, minzoom, maxzoom,
-                bounds(boundsCollections), layers);
+                bounds(boundsCollections), layers, attribution);
     }
 
     // TileJSON {z} is the tile matrix id, so only a TMS with integer ids is usable from TileJSON at all

@@ -70,6 +70,11 @@ public class LocalizedFeatureType implements FeatureType {
         return wrapped.getDescription();
     }
 
+    @Override
+    public String getAttribution() {
+        return l10n.get(lang, LocalizableKeys.collectionAttribution(getName()), wrapped.getAttribution());
+    }
+
     private Schema<?> getSchema() {
         Map<String, Schema<?>> langToSchema = getLangToSchema();
         if (langToSchema.isEmpty()) {
