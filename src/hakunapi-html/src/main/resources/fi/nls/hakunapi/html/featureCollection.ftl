@@ -49,6 +49,7 @@
       <h1 class="mb-0">${featureType.title!featureType.name}</h1>
       <small class="text-secondary">${featureType.name}</small>
       <#if featureType.description??><p class="mt-2">${featureType.description}</p></#if>
+      <#if featureType.geom??>
       <label for="crs">Switch CRS:</label>
       <select name="crs" id="crs" onchange="var p = new URLSearchParams(window.location.search); p.set('crs', this.options[this.selectedIndex].value); window.location.search = p.toString()">
         <#list featureType.geom.srid as availableSRID>
@@ -67,13 +68,16 @@
         </#if>
         </#list>
       </select>
+      </#if>
     </header>
     
+    <#if featureType.geom??>
     <div id="map" class="border pb-3 mb-3" style="height: 360px;">
       <div class="leaflet-bottom leaflet-left">
         <button class="leaflet-control" onClick="bboxToMapBounds()">Set bbox to current view</button>
       </div>
     </div>
+    </#if>
 
     <h2>Features</h2>
     <#if features?has_content>
@@ -150,6 +154,7 @@ if (langSelect) {
 </script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
 <script>
+<#if featureType.geom??>
 <#if bgProj4?has_content>
 var crsConfig = {
   resolutions: [
@@ -175,6 +180,7 @@ L.tileLayer(${jsonString(bgTileUrl)}, {
 document.getElementById('map').style.background = '#fff';
 map.attributionControl.addAttribution('No background map for this coordinate system');
 </#if>
+</#if>
 
 var data = ${dataJson?no_esc};
 
@@ -190,6 +196,7 @@ const singleFeatureLinkQuery = singleFeatureLinkParams.size === 0 ? "" : "?" + s
 
 data.forEach(f => document.getElementById("feature-link-" + f.id).href = "items/" + encodeURIComponent(f.id) + singleFeatureLinkQuery);
 
+<#if featureType.geom??>
 var layer = L.geoJSON(data, {
   <#if bgProjected>
   coordsToLatLng: function(coords) {
@@ -258,6 +265,7 @@ function bboxToMapBounds() {
   </#if>
   window.location.search = urlParams.toString();
 }
+</#if>
 </script>
 </body>
 </html>

@@ -65,6 +65,11 @@ public class CollectionsTemplateTest {
         assertFalse(map.contains("collections/c1/items"));
         assertFalse(map.contains("collections/c1/queryables"));
         assertFalse(map.contains("collections/c1/schema"));
+
+        // A collection of links only has no item type
+        String none = renderInfo(null);
+        assertTrue(none.contains("C1"));
+        assertFalse(none.contains("collections/c1/items"));
     }
 
     private String renderInfo(String itemType) throws Exception {

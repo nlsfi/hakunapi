@@ -50,7 +50,7 @@
 </#if>
     </header>
 
-<#if model.itemType == "feature">
+<#if (model.itemType!"") == "feature">
     <h2>Items</h2>
     <p><a href="collections/${model.id?url}/items${langQuery}">Browse features in the collection</a></p>
 </#if>
@@ -88,7 +88,7 @@
     </#if>
     </#if>
 
-<#if model.itemType == "feature">
+<#if (model.itemType!"") == "feature">
     <h3>Queryable properties</h3>
     <p><a href="collections/${model.id?url}/queryables${langQuery}">Find out properties usable in filters</a></p>
 
