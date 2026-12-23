@@ -372,6 +372,28 @@ public class WmtsTileSourceTest {
         }
     }
 
+    @Test
+    public void apiKeyStaysOutOfStartupErrorsAndLoggedCauses() throws Exception {
+        try (WmtsTileSource source = new WmtsTileSource((uri, timeout) -> {
+            throw new IOException("HTTP 403 for URL: " + uri);
+        })) {
+            Properties p = baseProps();
+            p.setProperty("tiles.layers.wmts_layer.wmts.param.api-key", "s3cret-key");
+            MapTileLayer layer = source.parse(new HakunaConfigParser(p), Path.of("."),
+                    new DefaultTileMatrixSetRegistry(), "wmts_layer");
+            TileUpstreamException e = assertThrows(TileUpstreamException.class,
+                    () -> source.getTile(layer, "WebMercatorQuad", "5", 12, 7, "image/png", Map.of()));
+            assertFalse(e.getCause().getMessage(), e.getCause().getMessage().contains("s3cret-key"));
+
+            p.setProperty("tiles.layers.wmts_layer.wmts.baseUrl", baseUrl + "?api-key=s3cret key");
+            IllegalArgumentException startup = assertThrows(IllegalArgumentException.class,
+                    () -> source.parse(new HakunaConfigParser(p), Path.of("."), new DefaultTileMatrixSetRegistry(),
+                            "wmts_layer"));
+            assertFalse(startup.getMessage(), startup.getMessage().contains("s3cret"));
+            assertNull(startup.getCause());
+        }
+    }
+
     private int failure(WmtsUpstream upstream) throws Exception {
         try (WmtsTileSource source = new WmtsTileSource(upstream)) {
             MapTileLayer layer = source.parse(new HakunaConfigParser(baseProps()), Path.of("."),

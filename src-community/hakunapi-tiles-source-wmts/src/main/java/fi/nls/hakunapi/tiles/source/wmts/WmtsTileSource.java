@@ -24,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -137,7 +138,14 @@ public class WmtsTileSource implements MapTileSource {
 
         WmtsConfig config = new WmtsConfig(baseUrl, upstreamLayer, style, format, kvp, urlTemplate,
                 tmsNames, matrixSets, queryParams, passthrough, readTimeout);
-        LOG.info("wmts tile layer {} -> {} layer={}", layerId, baseUrl, upstreamLayer);
+        requireHttpUrl(layerId, "wmts.baseUrl", () -> URI.create(baseUrl));
+        if (!kvp) {
+            for (String upstream : tmsNames.values()) {
+                requireHttpUrl(layerId, "wmts.urlTemplate",
+                        () -> buildRestUri(config, upstream, "0", 0, 0, Map.of()));
+            }
+        }
+        LOG.info("wmts tile layer {} -> {} layer={}", layerId, withoutQuery(baseUrl), upstreamLayer);
         return new WmtsTileLayer(layerId, title, description, this, tmsIds, List.of(format), null, config,
                 cfg.get(p + "attribution"));
     }
@@ -181,11 +189,17 @@ public class WmtsTileSource implements MapTileSource {
             Thread.currentThread().interrupt();
             throw e;
         } catch (HttpTimeoutException e) {
-            throw new TileUpstreamException(504, "Upstream WMTS GetTile timed out: " + withoutQuery(uri), null, e);
+            throw new TileUpstreamException(504, "Upstream WMTS GetTile timed out: " + withoutQuery(uri), null,
+                    loggable(e));
         } catch (IOException e) {
-            throw new TileUpstreamException(502, "Upstream WMTS GetTile failed: " + withoutQuery(uri), null, e);
+            throw new TileUpstreamException(502, "Upstream WMTS GetTile failed: " + withoutQuery(uri), null,
+                    loggable(e));
         }
         int status = resp.status();
+        if (status == 400) {
+            // answered as a missing tile, but it is also what a mistyped wmts.layer or wmts.style gets
+            LOG.warn("wmts tile layer {}: upstream answered HTTP 400 for {}", layer.getId(), withoutQuery(uri));
+        }
         if (status == 400 || status == 404 || status == 204) {
             return Optional.empty();
         }
@@ -317,10 +331,40 @@ public class WmtsTileSource implements MapTileSource {
         return URLEncoder.encode(s, StandardCharsets.UTF_8);
     }
 
+    private static void requireHttpUrl(String layerId, String key, Supplier<URI> url) {
+        boolean valid = false;
+        try {
+            URI uri = url.get();
+            valid = uri.getHost() != null
+                    && ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()));
+        } catch (IllegalArgumentException ignore) {
+            // its message quotes the URL, query and all
+        }
+        if (!valid) {
+            throw new IllegalArgumentException("tile layer " + layerId + ": " + key + " is not a valid http(s) URL");
+        }
+    }
+
+    /** The cause to log: a custom upstream's exception may quote the URL, and the query may hold an API key. */
+    private static Throwable loggable(IOException e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (String.valueOf(t.getMessage()).indexOf('?') >= 0) {
+                IOException withheld = new IOException(t.getClass().getName() + ", message withheld: it has a query");
+                withheld.setStackTrace(t.getStackTrace());
+                return withheld;
+            }
+        }
+        return e;
+    }
+
     private static String withoutQuery(URI uri) {
-        String s = uri.toString();
-        int q = s.indexOf('?');
-        return q < 0 ? s : s.substring(0, q);
+        return withoutQuery(uri.toString());
+    }
+
+    /** Without the query and any user:password, for logs. */
+    private static String withoutQuery(String url) {
+        int q = url.indexOf('?');
+        return (q < 0 ? url : url.substring(0, q)).replaceFirst("//[^/]*@", "//");
     }
 
 }

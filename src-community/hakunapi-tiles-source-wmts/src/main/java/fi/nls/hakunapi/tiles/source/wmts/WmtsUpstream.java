@@ -10,6 +10,9 @@ import java.util.Map;
  * size limits) with {@link WmtsTileSource#WmtsTileSource(WmtsUpstream)}. Must not follow redirects: a 3xx is
  * returned as is. May throw {@link fi.nls.hakunapi.tiles.TileUpstreamException} to choose the response status
  * itself; an {@link java.net.http.HttpTimeoutException} becomes 504 and any other {@link java.io.IOException} 502.
+ * The cause of a {@code TileUpstreamException} is logged, so its message must not carry credentials.
+ * <p>
+ * {@code timeout} is for the whole response, body included; limiting the size of the body is the upstream's job too.
  */
 @FunctionalInterface
 public interface WmtsUpstream {

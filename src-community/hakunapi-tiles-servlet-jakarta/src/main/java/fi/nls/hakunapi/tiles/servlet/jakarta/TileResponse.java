@@ -44,7 +44,8 @@ public final class TileResponse {
      */
     public static Response error(Exception e) {
         if (e instanceof TileUpstreamException u) {
-            LOG.warn("Tile upstream failed ({}): {}", u.getStatus(), u.getMessage());
+            // a source's cause must be safe to log: no URL with credentials in its message
+            LOG.warn("Tile upstream failed ({}): {}", u.getStatus(), u.getMessage(), u.getCause());
             String description = switch (u.getStatus()) {
                 case 404 -> "Tile not found";
                 case 504 -> "Upstream tile service timed out";
