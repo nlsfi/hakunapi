@@ -44,8 +44,10 @@
       <p class="mt-2">${model.description!""}</p>
     </header>
 
+<#if model.itemType == "feature">
     <h2>Items</h2>
     <p><a href="collections/${model.id?url}/items${langQuery}">Browse features in the collection</a></p>
+</#if>
 
     <#if model.crs??>
     <h3>Supported Coordinate Reference Systems</h3>
@@ -80,11 +82,13 @@
     </#if>
     </#if>
 
+<#if model.itemType == "feature">
     <h3>Queryable properties</h3>
     <p><a href="collections/${model.id?url}/queryables${langQuery}">Find out properties usable in filters</a></p>
 
     <h3>Schema</h3>
     <p><a href="collections/${model.id?url}/schema${langQuery}">JSON Schema describing the features</a></p>
+</#if>
 
 <#assign additionalLinks = model.links?filter(link ->
   link.rel != "alternate" &&
