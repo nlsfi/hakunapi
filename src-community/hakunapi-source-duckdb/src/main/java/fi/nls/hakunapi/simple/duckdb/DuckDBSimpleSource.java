@@ -53,8 +53,8 @@ import fi.nls.hakunapi.simple.duckdb.capi.DuckDBResult;
 public class DuckDBSimpleSource implements SimpleSource {
 
     public static final String DEFAULT_MEMORY_LIMIT = "1GB";
-    /** Seconds; longer than a client waits for a page, short enough to free a stuck query */
-    public static final int DEFAULT_QUERY_TIMEOUT = 60;
+    /** Seconds; room for a large download, since the time a client reads counts too, but a stuck query is freed */
+    public static final int DEFAULT_QUERY_TIMEOUT = 300;
     public static final String DEFAULT_BBOX_COLUMN = "bbox";
     private static final String[] S3_OPTIONS = { "key_id", "secret", "region", "endpoint", "url_style", "use_ssl" };
 

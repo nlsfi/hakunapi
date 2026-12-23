@@ -74,8 +74,8 @@ duckdb.temp_directory=/var/tmp/hakunapi-duckdb
 ## Query timeout
 
 ```properties
-# seconds, default 60; 0 = no limit
-duckdb.query_timeout=60
+# seconds, default 300; 0 = no limit
+duckdb.query_timeout=300
 ```
 
 The limit covers a query's whole life, not only the time DuckDB works: a client that reads slowly
