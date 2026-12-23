@@ -114,10 +114,10 @@ var crsConfig = {
   ]
 };
 <#if settings.tileOriginX?? && settings.tileOriginY??>
-crsConfig.origin = [${settings.tileOriginX}, ${settings.tileOriginY}];
+crsConfig.origin = [${settings.tileOriginX?trim?number?c}, ${settings.tileOriginY?trim?number?c}];
 </#if>
 var crs = new L.Proj.CRS("EPSG:${srid?c}",
-  "${bgProj4}",
+  ${jsonString(bgProj4)},
   crsConfig)
 <#elseif bgWebMercator>
 var crs = L.CRS.EPSG3857;
@@ -125,8 +125,8 @@ var crs = L.CRS.EPSG3857;
 // Without a tile layer Leaflet has no max zoom, which breaks fitBounds for a single point
 var map = L.map('map', { <#if bgProjected>crs: crs, </#if><#if !bgTileUrl?has_content>maxZoom: <#if bgProj4?has_content>15<#else>18</#if></#if> });
 <#if bgTileUrl?has_content>
-L.tileLayer('${bgTileUrl}', {
-    <#if bgProj4?has_content>minZoom: 0, maxZoom: 15, </#if><#if settings.tileAttribution??>attribution: '${settings.tileAttribution}'</#if>
+L.tileLayer(${jsonString(bgTileUrl)}, {
+    <#if bgProj4?has_content>minZoom: 0, maxZoom: 15, </#if><#if settings.tileAttribution??>attribution: ${jsonString(settings.tileAttribution)}</#if>
 }).addTo(map);
 <#else>
 document.getElementById('map').style.background = '#fff';
@@ -134,11 +134,7 @@ map.attributionControl.addAttribution('No background map for this coordinate sys
 </#if>
 
 <#if geometry??>
-var data = {
-  "type": "Feature",
-  "id": "${id}",
-  "geometry": ${geometry}
-};
+var data = ${dataJson?no_esc};
 var layer = L.geoJSON(data, {
   <#if bgProjected>
   coordsToLatLng: function(coords) {
@@ -147,7 +143,10 @@ var layer = L.geoJSON(data, {
   },
   </#if>
   onEachFeature: function (feature, layer) {
-    layer.bindPopup(feature.id);
+    // Built as a node: Leaflet would read a string as HTML
+    const popup = document.createElement('span');
+    popup.textContent = feature.id;
+    layer.bindPopup(popup);
   }
 }).addTo(map);
 map.fitBounds(layer.getBounds());

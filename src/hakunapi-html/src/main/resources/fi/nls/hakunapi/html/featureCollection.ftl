@@ -157,10 +157,10 @@ var crsConfig = {
   ]
 };
 <#if settings.tileOriginX?? && settings.tileOriginY??>
-crsConfig.origin = [${settings.tileOriginX}, ${settings.tileOriginY}];
+crsConfig.origin = [${settings.tileOriginX?trim?number?c}, ${settings.tileOriginY?trim?number?c}];
 </#if>
 var crs = new L.Proj.CRS("EPSG:${srid?c}",
-  "${bgProj4}",
+  ${jsonString(bgProj4)},
   crsConfig)
 <#elseif bgWebMercator>
 var crs = L.CRS.EPSG3857;
@@ -168,31 +168,15 @@ var crs = L.CRS.EPSG3857;
 // Without a tile layer Leaflet has no max zoom, which breaks fitBounds for a single point
 var map = L.map('map', { <#if bgProjected>crs: crs, </#if><#if !bgTileUrl?has_content>maxZoom: <#if bgProj4?has_content>15<#else>18</#if></#if> });
 <#if bgTileUrl?has_content>
-L.tileLayer('${bgTileUrl}', {
-    <#if bgProj4?has_content>minZoom: 0, maxZoom: 15, </#if><#if settings.tileAttribution??>attribution: '${settings.tileAttribution}'</#if>
+L.tileLayer(${jsonString(bgTileUrl)}, {
+    <#if bgProj4?has_content>minZoom: 0, maxZoom: 15, </#if><#if settings.tileAttribution??>attribution: ${jsonString(settings.tileAttribution)}</#if>
 }).addTo(map);
 <#else>
 document.getElementById('map').style.background = '#fff';
 map.attributionControl.addAttribution('No background map for this coordinate system');
 </#if>
 
-var data = [
-<#list features as feature>
-<#if feature.geometry??>
-{
-  "type": "Feature",
-  "id": "${feature.id}",
-  "geometry": ${feature.geometry}
-},
-<#else>
-{
-  "type": "Feature",
-  "id": "${feature.id}",
-  "geometry": null
-},
-</#if>
-</#list>
-];
+var data = ${dataJson?no_esc};
 
 const singleFeatureLinkParams = new URLSearchParams(window.location.search);
 // todo: refactor 
@@ -204,7 +188,7 @@ singleFeatureLinkParams.delete("next");
 singleFeatureLinkParams.delete("limit");
 const singleFeatureLinkQuery = singleFeatureLinkParams.size === 0 ? "" : "?" + singleFeatureLinkParams.toString();
 
-data.forEach(f => document.getElementById("feature-link-" + f.id).href = "items/" + f.id + singleFeatureLinkQuery);
+data.forEach(f => document.getElementById("feature-link-" + f.id).href = "items/" + encodeURIComponent(f.id) + singleFeatureLinkQuery);
 
 var layer = L.geoJSON(data, {
   <#if bgProjected>
@@ -214,7 +198,11 @@ var layer = L.geoJSON(data, {
   },
   </#if>
   onEachFeature: function (feature, layer) {
-    layer.bindPopup('<a href="./items/' + feature.id + singleFeatureLinkQuery + '">' + feature.id + '</a>');
+    // Built as a node: Leaflet would read a string as HTML
+    const link = document.createElement('a');
+    link.href = "./items/" + encodeURIComponent(feature.id) + singleFeatureLinkQuery;
+    link.textContent = feature.id;
+    layer.bindPopup(link);
   }
 }).addTo(map);
 

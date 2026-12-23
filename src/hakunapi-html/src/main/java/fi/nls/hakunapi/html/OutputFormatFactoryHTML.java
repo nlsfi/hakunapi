@@ -14,6 +14,7 @@ import freemarker.cache.ClassTemplateLoader;
 import freemarker.cache.FileTemplateLoader;
 import freemarker.cache.MultiTemplateLoader;
 import freemarker.cache.TemplateLoader;
+import freemarker.core.HTMLOutputFormat;
 import freemarker.template.Configuration;
 
 public class OutputFormatFactoryHTML implements OutputFormatFactorySpi {
@@ -61,6 +62,9 @@ public class OutputFormatFactoryHTML implements OutputFormatFactorySpi {
         cfg.setDefaultEncoding("UTF-8");
         cfg.setLocale(Locale.US);
         cfg.setTemplateLoader(loader);
+        // Autoescaping in every template, custom ones included: .ftl names do not imply an output format
+        cfg.setOutputFormat(HTMLOutputFormat.INSTANCE);
+        cfg.setSharedVariable(ScriptJson.NAME, ScriptJson.INSTANCE);
 
         OutputFormatHTMLSettings settings;
         Field[] fields = OutputFormatHTMLSettings.class.getDeclaredFields();
