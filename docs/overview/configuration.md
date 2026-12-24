@@ -115,6 +115,7 @@ This only describes the scheme in the API definition; Hakunapi does not enforce 
 | `hakuna.cors` | `true` | Register the CORS filter |
 | `hakuna.features` | `true` | Publish the OGC API - Features endpoints and conformance classes. With `false` the collections are still read for the API extensions, but only the extensions are served, for example OGC API - Tiles (see [hakunapi-tiles-servlet-jakarta](../../src-community/hakunapi-tiles-servlet-jakarta/README.md)); without any collections nothing of Features is published either. `/collections` is then published only if an extension declares the `common-2` collections conformance class |
 | `hakuna.gzip` | `true` | Register gzip response/request filters |
+| `hakuna.gzip.level` | `5` | 1 (fastest) - 9 (smallest), anything else fails startup. Compressing is most of the CPU time of a large GeoJSON response: 4 takes about a third less of it than 5 for a few percent more bytes |
 | `hakuna.content-length-buffer` | `8192` | Jersey `OUTBOUND_CONTENT_LENGTH_BUFFER`, in bytes |
 
 A response that fails after its beginning has been sent ends in a cut connection. A client of HTTP/1.0 cannot tell that from the end of the response, so a proxy in front of Hakunapi should use HTTP/1.1 (nginx: `proxy_http_version 1.1`).

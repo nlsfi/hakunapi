@@ -91,7 +91,8 @@ public class SimpleFeaturesApplication extends ResourceConfig {
         }
         if (Boolean.parseBoolean(parser.get("hakuna.gzip", "true"))) {
             register(GzipFilter.class);
-            register(GzipInterceptor.class);
+            register(new GzipInterceptor(Integer.parseInt(
+                    parser.get("hakuna.gzip.level", Integer.toString(GzipInterceptor.DEFAULT_LEVEL)))));
             register(PreEncodedBytesWriter.class);
             register(GunzipInterceptor.class);
         }
