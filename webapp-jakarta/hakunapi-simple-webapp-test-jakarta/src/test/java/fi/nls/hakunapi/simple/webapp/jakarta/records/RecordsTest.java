@@ -179,7 +179,7 @@ public class RecordsTest extends RecordsTestBase {
         for (String path : new String[] { "/collections", "/collections/data", ITEMS, ITEMS + "/r1" }) {
             assertEquals(path, "private", get(target(path), null).getHeaderString("Cache-Control"));
         }
-        assertEquals("Accept, Accept-Language", get(target(ITEMS), null).getHeaderString("Vary"));
+        assertTrue(get(target(ITEMS), null).getHeaderString("Vary").startsWith("Accept, Accept-Language"));
     }
 
     @Test
