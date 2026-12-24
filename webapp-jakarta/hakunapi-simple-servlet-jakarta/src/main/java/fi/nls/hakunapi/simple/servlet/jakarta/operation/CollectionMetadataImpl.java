@@ -5,6 +5,7 @@ import java.util.Map;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.NotAcceptableException;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -27,6 +28,7 @@ import fi.nls.hakunapi.core.schemas.CollectionInfo;
 import fi.nls.hakunapi.core.schemas.Link;
 import fi.nls.hakunapi.core.util.Links;
 import fi.nls.hakunapi.html.model.HTMLContext;
+import fi.nls.hakunapi.simple.servlet.jakarta.MediaTypes;
 
 @Path("/collections")
 public class CollectionMetadataImpl {
@@ -36,7 +38,7 @@ public class CollectionMetadataImpl {
 
     @GET
     @Path("/{collectionId}")
-    @Produces(MediaType.APPLICATION_JSON)
+    @Produces({ MediaType.APPLICATION_JSON, MediaTypes.APPLICATION_OGC_CATALOG })
     @ResponseClass(CollectionInfo.class)
     public Response handle(
             @PathParam("collectionId") String collectionId,
@@ -50,7 +52,12 @@ public class CollectionMetadataImpl {
             return OperationUtil.unknownCollection(service);
         }
 
-        Response.ResponseBuilder rb = Response.ok(localized.info);
+        MediaType json = getJsonType(localized.info, headers);
+        if (json == null) {
+            return handleHTML(collectionId, langParam, uriInfo, headers, security);
+        }
+
+        Response.ResponseBuilder rb = Response.ok(localized.info, json);
         if (localized.lang != null) {
             rb.header("Content-Language", localized.lang);
         }
@@ -86,7 +93,7 @@ public class CollectionMetadataImpl {
         // Response.ok(html) erases it and no writer matches.
         Response.ResponseBuilder rb = Response.ok(
                 new GenericEntity<HTMLContext<CollectionInfo>>(html) {
-                });
+                }, MediaType.TEXT_HTML_TYPE);
         if (localized.lang != null) {
             rb.header("Content-Language", localized.lang);
         }
@@ -94,6 +101,28 @@ public class CollectionMetadataImpl {
             rb.header("Cache-Control", "private");
         }
         return rb.build();
+    }
+
+    /**
+     * OGC API - Records has a media type of its own, only for a collection of records. JAX-RS negotiates before the
+     * collection is known, so a request for another collection may get here with it.
+     *
+     * @return null if the client would rather have HTML
+     */
+    private static MediaType getJsonType(CollectionInfo info, HttpHeaders headers) throws NotAcceptableException {
+        MediaType catalog = MediaType.valueOf(MediaTypes.APPLICATION_OGC_CATALOG);
+        for (MediaType acceptable : headers.getAcceptableMediaTypes()) {
+            if (acceptable.isCompatible(MediaType.APPLICATION_JSON_TYPE)) {
+                return MediaType.APPLICATION_JSON_TYPE;
+            }
+            if (acceptable.isCompatible(catalog) && "record".equals(info.getItemType())) {
+                return catalog;
+            }
+            if (acceptable.isCompatible(MediaType.TEXT_HTML_TYPE)) {
+                return null;
+            }
+        }
+        throw new NotAcceptableException();
     }
 
     /**
