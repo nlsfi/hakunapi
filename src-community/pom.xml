@@ -39,6 +39,7 @@
 				<module>hakunapi-bytes</module>
 				<module>hakunapi-source-flatgeobuf</module>
 				<module>hakunapi-source-duckdb</module>
+				<module>hakunapi-encoding-zstd-jakarta</module>
 			</modules>
 		</profile>
 	</profiles>

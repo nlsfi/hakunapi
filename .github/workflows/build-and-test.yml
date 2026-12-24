@@ -47,5 +47,7 @@ jobs:
           unzip -o -q /tmp/libduckdb.zip libduckdb.so -d "$HOME/libduckdb"
           echo "LD_LIBRARY_PATH=$HOME/libduckdb" >> "$GITHUB_ENV"
           echo "DUCKDB_REQUIRED=1" >> "$GITHUB_ENV"
+          # hakunapi-encoding-zstd-jakarta: libzstd1 is in every Ubuntu
+          echo "ZSTD_REQUIRED=1" >> "$GITHUB_ENV"
       - name: Build with Maven
         run: mvn --batch-mode --update-snapshots verify
