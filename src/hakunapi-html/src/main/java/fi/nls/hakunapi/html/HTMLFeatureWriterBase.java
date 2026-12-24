@@ -109,11 +109,7 @@ public abstract class HTMLFeatureWriterBase implements FeatureWriter {
             jsonWriter.close();
         }
         if (environment != null) {
-            try {
-                environment.process();
-            } catch (IOException e) {
-                // Ignore
-            }
+            environment.process();
         }
         if (out != null) {
             try {

@@ -116,6 +116,8 @@ This only describes the scheme in the API definition; Hakunapi does not enforce 
 | `hakuna.gzip` | `true` | Register gzip response/request filters |
 | `hakuna.content-length-buffer` | `8192` | Jersey `OUTBOUND_CONTENT_LENGTH_BUFFER`, in bytes |
 
+A response that fails after its beginning has been sent ends in a cut connection. A client of HTTP/1.0 cannot tell that from the end of the response, so a proxy in front of Hakunapi should use HTTP/1.1 (nginx: `proxy_http_version 1.1`).
+
 ### Coordinate reference systems
 
 CRS:84 (`84`) and EPSG:4326 (`4326`) are always known, and `srid.84.*` / `srid.4326.*` keys are ignored. Every SRID used by a collection must be listed in `srid`, otherwise startup fails.

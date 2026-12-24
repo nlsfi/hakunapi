@@ -73,7 +73,7 @@ public class CustomTemplatesTest extends JerseyTest {
         assertTrue(page, page.contains("400 Invalid value for param"));
         // An exception without a message: a cursor for a collection paged by offset
         page = page(ITEMS, "next", "MTA6", 500);
-        assertTrue(page, page.contains("500 Internal Server Error"));
+        assertTrue(page, page.contains("500 Unexpected error occured"));
         // The header is the error, so there is no language to render a page in
         Response r = target(ITEMS + "/99").request(BROWSER).header("Accept-Language", "!!;q=z").get();
         assertEquals("application/json", r.getMediaType().toString());

@@ -45,6 +45,7 @@ import fi.nls.hakunapi.core.schemas.Link;
 import fi.nls.hakunapi.core.util.GetCollectionItemsUtil;
 import fi.nls.hakunapi.core.util.Links;
 import fi.nls.hakunapi.geojson.FeatureCollectionGeoJSON;
+import fi.nls.hakunapi.simple.servlet.jakarta.AbandonableOutputStream;
 import fi.nls.hakunapi.simple.servlet.jakarta.ResponseUtil;
 import fi.nls.hakunapi.simple.servlet.jakarta.SimpleFeatureWriter;
 
@@ -113,12 +114,14 @@ public class GetItemsOperation implements ParametrizedOperation, DynamicResponse
         StreamingOutput output = new StreamingOutput() {
             @Override
             public void write(OutputStream out) throws IOException, WebApplicationException {
-                try (FeatureCollectionWriter writer = request.getFormat().getFeatureCollectionWriter()) {
+                AbandonableOutputStream body = new AbandonableOutputStream(out);
+                try (FeatureCollectionWriter writer = request.getFormat().getFeatureCollectionWriter();
+                        AutoCloseable cut = body::abandonUnlessWritten) {
                     final int totalLimit = request.getLimit();
                     int written = 0;
                     WriteReport report = null;
                     
-                    writer.init(out, srid);
+                    writer.init(body, srid);
                     OperationUtil.setPageContext(writer, service, request);
 
                     List<GetFeatureCollection> collections = request.getCollections();
@@ -147,9 +150,10 @@ public class GetItemsOperation implements ParametrizedOperation, DynamicResponse
                         links.add(GetCollectionItemsUtil.getNextLink(collections.get(i), report.next, links, collections.subList(i, collections.size())));
                     }
                     writer.end(true, links, written);
+                    body.setWritten();
                 } catch (Exception e) {
                     LOG.warn(e.getMessage(), e);
-                    throw new WebApplicationException("Unexpected error occured");
+                    throw new WebApplicationException("Unexpected error occured", e);
                 }
             }
         };

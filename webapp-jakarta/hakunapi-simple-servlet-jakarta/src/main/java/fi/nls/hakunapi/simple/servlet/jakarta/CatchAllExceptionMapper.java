@@ -1,5 +1,6 @@
 package fi.nls.hakunapi.simple.servlet.jakarta;
 
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -14,7 +15,11 @@ public class CatchAllExceptionMapper implements ExceptionMapper<Exception> {
     @Override
     public Response toResponse(Exception exception) {
         LOG.error("Exception occured", exception);
-        return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, exception.getMessage());
+        Response failure = ResponseUtil.failure(exception);
+        // The message of any other exception may have what is only for the log
+        return exception instanceof WebApplicationException && failure.getStatus() == Status.INTERNAL_SERVER_ERROR.getStatusCode()
+                ? ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, exception.getMessage())
+                : failure;
     }
 
 }

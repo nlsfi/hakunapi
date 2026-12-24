@@ -36,6 +36,10 @@ public class HakunaTestSource implements SimpleSource {
 
 	protected final WKTReader wktReader = new WKTReader();
 
+	protected HakunaTestSourceFeatureType createFeatureType() {
+		return new HakunaTestSourceFeatureType();
+	}
+
 	@Override
 	public SimpleFeatureType parse(HakunaConfigParser cfg, Path path, String collectionId, int[] srids)
 			throws IOException {
@@ -48,7 +52,7 @@ public class HakunaTestSource implements SimpleSource {
 
 			int storageSrid = Integer.parseInt(cfg.get(p + ".storage.srid", defaultStorageSrid), 10);
 
-			final HakunaTestSourceFeatureType ft = new HakunaTestSourceFeatureType();
+			final HakunaTestSourceFeatureType ft = createFeatureType();
 			ft.setStorageSrid(storageSrid);
 
 			final FeatureTypeSchema schema = schemaParser.parseSchema(cfg, p, ft, collectionId);

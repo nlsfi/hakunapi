@@ -151,8 +151,7 @@ public class GetCollectionItemByIdOperation implements DynamicPathOperation, Dyn
             return getResponse(writer, ft.getFeatureProducer(), request, c, ftt);
         } catch (Exception e) {
             LOG.warn(e.getMessage(), e);
-            return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR,
-                    "Error occured, message: " + e.getMessage());
+            return ResponseUtil.failure(e);
         }
     }
 

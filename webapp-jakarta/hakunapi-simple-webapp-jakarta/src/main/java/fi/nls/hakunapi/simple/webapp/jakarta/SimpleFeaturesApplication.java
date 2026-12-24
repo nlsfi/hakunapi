@@ -34,6 +34,7 @@ import fi.nls.hakunapi.html.OutputFormatHTML;
 import fi.nls.hakunapi.simple.servlet.jakarta.CacheManager;
 import fi.nls.hakunapi.simple.servlet.jakarta.CatchAllExceptionMapper;
 import fi.nls.hakunapi.simple.servlet.jakarta.CorsFilter;
+import fi.nls.hakunapi.simple.servlet.jakarta.FailedResponseFilter;
 import fi.nls.hakunapi.simple.servlet.jakarta.GlobalFQueryParamFilter;
 import fi.nls.hakunapi.simple.servlet.jakarta.HtmlErrorFilter;
 import fi.nls.hakunapi.simple.servlet.jakarta.GzipFilter;
@@ -80,6 +81,7 @@ public class SimpleFeaturesApplication extends ResourceConfig {
         register(NotFoundExceptionMapper.class);
         register(NotAcceptableExceptionMapper.class);
         register(CatchAllExceptionMapper.class);
+        register(FailedResponseFilter.class);
 
         final GlobalFQueryParamFilter fParamFilter = new GlobalFQueryParamFilter(service);
         register(GlobalFQueryParamFilter.class);

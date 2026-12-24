@@ -59,6 +59,7 @@ import fi.nls.hakunapi.core.telemetry.TelemetrySpan;
 import fi.nls.hakunapi.core.util.GetCollectionItemsUtil;
 import fi.nls.hakunapi.core.util.Links;
 import fi.nls.hakunapi.geojson.FeatureCollectionGeoJSON;
+import fi.nls.hakunapi.simple.servlet.jakarta.AbandonableOutputStream;
 import fi.nls.hakunapi.simple.servlet.jakarta.CacheManager;
 import fi.nls.hakunapi.simple.servlet.jakarta.ResponseUtil;
 import fi.nls.hakunapi.simple.servlet.jakarta.SimpleFeatureWriter;
@@ -122,7 +123,8 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
         } catch (IllegalArgumentException e) {
             return ResponseUtil.exception(Status.BAD_REQUEST, e.getMessage());
         } catch (Exception e) {
-            return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, e.getMessage());
+            LOG.warn(e.getMessage(), e);
+            return ResponseUtil.failure(e);
         }
     }
 
@@ -154,9 +156,12 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
         if (ft.getCacheSettings() != null) {
             LoadingCache<CacheKey, byte[]> cache = cacheManager.getCache(ft.getName(), () -> getFeatureCache(ft, links, ftt));
             CacheKey key = new CacheKey(request);
-            output = cache.get(key);
-            if (output == null) {
-                return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, "Unexpected error occured");
+            try {
+                output = cache.get(key);
+            } catch (RuntimeException e) {
+                // The checked ones are wrapped into a CompletionException
+                LOG.warn(e.getMessage(), e);
+                return ResponseUtil.failure(e);
             }
         } else {
             output = new StreamingOutput() {
@@ -166,7 +171,7 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
                         writeResponseBody(request, service, links, out, ftt);
                     } catch (Exception e) {
                         LOG.warn(e.getMessage(), e);
-                        throw new WebApplicationException("Unexpected error occured");
+                        throw new WebApplicationException("Unexpected error occured", e);
                     }
                 }
             };
@@ -190,9 +195,6 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
                         ByteArrayOutputStream baos = new ByteArrayOutputStream();
                         writeResponseBody(cacheKey.request, service, links, baos, ftt);
                         return baos.toByteArray();
-                    } catch (Exception e) {
-                        LOG.warn(e.getMessage(), e);
-                        return null;
                     }
                 });
     }
@@ -240,13 +242,15 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
 
         SRIDCode srid = service.getSridCode(request.getSRID()).orElseThrow();
 
+        AbandonableOutputStream body = new AbandonableOutputStream(out);
         try (FeatureStream features = producer.getFeatures(request, c);
                 FeatureCollectionWriter writer = request.getFormat().getFeatureCollectionWriter();
-                TelemetrySpan span = ftt.span()) {
+                TelemetrySpan span = ftt.span();
+                AutoCloseable cut = body::abandonUnlessWritten) {
             // Buffer some features here so there's higher chance of not being committed to 200 OK response if something goes wrong
             features.hasNext();
 
-            writer.init(out, srid);
+            writer.init(body, srid);
 
             OperationUtil.setPageContext(writer, service, request);
 
@@ -257,6 +261,7 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
                 links.add(GetCollectionItemsUtil.getNextLink(c, report.next, links));
             }
             writer.end(true, links, report.numberReturned);
+            body.setWritten();
 
             span.counts(report);
         }
