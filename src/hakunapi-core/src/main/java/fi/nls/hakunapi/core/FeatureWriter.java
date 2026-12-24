@@ -27,6 +27,10 @@ public interface FeatureWriter extends AutoCloseable {
     public void writeAttribute(String name, String value) throws Exception;
 
     public void writeGeometry(String name, HakunaGeometry geometry) throws Exception;
+    /** Only the bounding box of the geometry, see {@link OutputFormat#isGeometryModeSupported()} */
+    public default void writeGeometryBbox(String name, HakunaGeometry geometry) throws Exception {
+        throw new UnsupportedOperationException();
+    }
     public void writeProperty(String name, HakunaGeometry geometry) throws Exception;
     public void writeProperty(String name, String value) throws Exception;
     public void writeProperty(String name, LocalDate value) throws Exception;

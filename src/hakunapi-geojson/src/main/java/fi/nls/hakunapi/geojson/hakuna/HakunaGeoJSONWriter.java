@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import org.locationtech.jts.geom.Envelope;
+
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.FeatureWriter;
 import fi.nls.hakunapi.core.FloatingPointFormatter;
@@ -25,6 +27,7 @@ import fi.nls.hakunapi.geojson.hakuna.PreparedProperties.Property;
 
 public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     
+    protected static final byte[] BBOX = "bbox".getBytes(StandardCharsets.UTF_8);
     protected static final byte[] GEOMETRY = "geometry".getBytes(StandardCharsets.UTF_8);
 
     protected static final byte[] TIMESTAMP = "timeStamp".getBytes(StandardCharsets.UTF_8);
@@ -57,6 +60,8 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
     protected boolean geometryCached = false;
     protected boolean geometryWritten = false;
     protected HakunaGeometry cachedGeometry;
+    private HakunaGeometry cachedForBbox;
+    private final EnvelopeGeometryWriter envelopeWriter = new EnvelopeGeometryWriter();
     
     public void setFormatterFactory(Function<Boolean, FloatingPointFormatter> formatterFactory) {
         this.formatterFactory = formatterFactory;
@@ -190,6 +195,30 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
             } else {
                 geometry.write(geometryJson);
             }
+        }
+    }
+
+    /** The "geometry" itself is written null at the end of the feature, as it is when there is none */
+    @Override
+    public void writeGeometryBbox(String name, HakunaGeometry geometry) throws Exception {
+        if (propertiesOpen) {
+            cachedForBbox = geometry;
+            return;
+        }
+        if (geometry == null) {
+            return;
+        }
+        geometry.write(envelopeWriter);
+        Envelope e = envelopeWriter.getEnvelope();
+        if (e.isNull()) {
+            return;
+        }
+        json.writeFieldName(BBOX);
+        FloatingPointFormatter f = formatterFactory.apply(srid.isDegrees());
+        if (forceLonLat || !srid.isLatLon()) {
+            json.writeCoordinate(e.getMinX(), e.getMinY(), e.getMaxX(), e.getMaxY(), f);
+        } else {
+            json.writeCoordinate(e.getMinY(), e.getMinX(), e.getMaxY(), e.getMaxX(), f);
         }
     }
 
@@ -349,6 +378,10 @@ public abstract class HakunaGeoJSONWriter implements FeatureWriter {
             json.writeNull();
         }
         geometryWritten = false;
+        if (cachedForBbox != null) {
+            writeGeometryBbox(null, cachedForBbox);
+            cachedForBbox = null;
+        }
     }
 
     @Override

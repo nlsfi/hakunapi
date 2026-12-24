@@ -83,8 +83,17 @@ public class GetCollectionItemByIdOperation implements DynamicPathOperation, Dyn
     public List<APIParam> getParameters(String path, FeatureServiceConfig service) {
         List<APIParam> parameters = new ArrayList<>();
         parameters.add(new SimplePathParam("featureId"));
-        parameters.addAll(NON_DYNAMIC);
+        parameters.addAll(getParameters(service, service.getCollection(path.split("/")[2])));
         return parameters;
+    }
+
+    private static List<GetFeatureParam> getParameters(FeatureServiceConfig service, FeatureType ft) {
+        if (!service.isGeometryModeParamEnabled() || ft.getGeom() == null) {
+            return NON_DYNAMIC;
+        }
+        List<GetFeatureParam> params = new ArrayList<>(NON_DYNAMIC);
+        params.add(ParamUtil.GEOMETRY_MODE_PARAM);
+        return params;
     }
 
     @Override
@@ -133,9 +142,10 @@ public class GetCollectionItemByIdOperation implements DynamicPathOperation, Dyn
             request.addQueryParam(LangParam.PARAM_NAME, lang);
         }
 
-            GetFeaturesUtil.modify(service, request, NON_DYNAMIC, uriInfo.getQueryParameters());
+            List<GetFeatureParam> params = getParameters(service, ft);
+            GetFeaturesUtil.modify(service, request, params, uriInfo.getQueryParameters());
 
-            GetCollectionItemsOperation.checkUnknownParameters(service, NON_DYNAMIC, uriInfo.getQueryParameters());
+            GetCollectionItemsOperation.checkUnknownParameters(service, params, uriInfo.getQueryParameters());
             GetCollectionItemsOperation.checkUnknownOutputFormat(request);
         } catch (IllegalArgumentException e) {
             return ResponseUtil.exception(Status.BAD_REQUEST, e.getMessage());

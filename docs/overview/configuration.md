@@ -111,6 +111,7 @@ This only describes the scheme in the API definition; Hakunapi does not enforce 
 | --- | --- | --- |
 | `getfeatures.limit.default` | `1000` | `limit` when the request has none. An unparsable value falls back to the default |
 | `getfeatures.limit.max` | `10000` | Largest accepted `limit` |
+| `getfeatures.geometry-mode` | `false` | Take the parameter `geometry-mode` on the items and the single items of a collection: `full` (default), `bbox` (`"geometry": null` and a `bbox` in the CRS and axis order of the response) or `none` (the geometry is not read from the source either). For the GeoJSON formats, others ignore it. Not part of an OGC standard |
 | `hakuna.cors` | `true` | Register the CORS filter |
 | `hakuna.features` | `true` | Publish the OGC API - Features endpoints and conformance classes. With `false` the collections are still read for the API extensions, but only the extensions are served, for example OGC API - Tiles (see [hakunapi-tiles-servlet-jakarta](../../src-community/hakunapi-tiles-servlet-jakarta/README.md)); without any collections nothing of Features is published either. `/collections` is then published only if an extension declares the `common-2` collections conformance class |
 | `hakuna.gzip` | `true` | Register gzip response/request filters |
