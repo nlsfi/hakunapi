@@ -49,7 +49,6 @@ import fi.nls.hakunapi.core.param.GetFeatureParam;
 import fi.nls.hakunapi.core.param.LangParam;
 import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.param.OffsetParam;
-import fi.nls.hakunapi.html.HTMLFeatureWriterBase;
 import fi.nls.hakunapi.core.request.GetFeatureCollection;
 import fi.nls.hakunapi.core.request.GetFeatureRequest;
 import fi.nls.hakunapi.core.request.WriteReport;
@@ -249,22 +248,7 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
 
             writer.init(out, srid);
 
-            // HTML renders chrome (html lang, the language picker, lang on
-            // outgoing links) so it needs the negotiated language; the other
-            // formats carry no chrome and ignore it. The language was resolved
-            // in parseRequest and left on the request, so nothing extra has to
-            // be threaded through to get here.
-            String lang = request.getQueryParam(LangParam.PARAM_NAME);
-            if (writer instanceof HTMLFeatureWriterBase) {
-                // The page heads itself with the collection title and
-                // description, the same descriptive elements
-                // /collections/{collectionId} localizes, so the writer is given
-                // a resolver for the type it displays. The feature data below
-                // keeps the original type: a localized wrapper has no business
-                // on the data path.
-                ((HTMLFeatureWriterBase) writer).setLanguage(lang, service.getLanguages(),
-                        t -> service.localized(lang).getCollection(t.getName()));
-            }
+            OperationUtil.setPageContext(writer, service, request);
 
             writer.startFeatureCollection(ft, c.getName());
             WriteReport report = SimpleFeatureWriter.writeFeatureCollection(writer, ft, c.getProperties(), features, request, c);

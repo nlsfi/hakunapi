@@ -36,6 +36,7 @@ import fi.nls.hakunapi.core.operation.DynamicResponseOperation;
 import fi.nls.hakunapi.core.operation.ParametrizedOperation;
 import fi.nls.hakunapi.core.param.FParam;
 import fi.nls.hakunapi.core.param.GetFeatureParam;
+import fi.nls.hakunapi.core.param.LangParam;
 import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.request.GetFeatureCollection;
 import fi.nls.hakunapi.core.request.GetFeatureRequest;
@@ -80,6 +81,10 @@ public class GetItemsOperation implements ParametrizedOperation, DynamicResponse
             MultivaluedMap<String, String> queryParams = uriInfo.getQueryParameters();
             GetFeaturesUtil.modify(service, request, ParamUtil.ITEMS_PARAMS, queryParams);
             OperationUtil.getQueryParams(service, uriInfo).forEach((k, v) -> request.addQueryParam(k, v));
+            String lang = OperationUtil.resolveLang(service, queryParams.getFirst(LangParam.PARAM_NAME), headers);
+            if (lang != null) {
+                request.addQueryParam(LangParam.PARAM_NAME, lang);
+            }
             request.getCollections().stream()
                     .map(fc -> fc.getFt().getParameters())
                     .forEach(param -> GetFeaturesUtil.modify(service, request, param, queryParams));
@@ -114,6 +119,7 @@ public class GetItemsOperation implements ParametrizedOperation, DynamicResponse
                     WriteReport report = null;
                     
                     writer.init(out, srid);
+                    OperationUtil.setPageContext(writer, service, request);
 
                     List<GetFeatureCollection> collections = request.getCollections();
                     int i = 0;

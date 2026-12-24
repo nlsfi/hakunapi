@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 
+import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.FeatureWriter;
 import fi.nls.hakunapi.core.FloatingPointFormatter;
@@ -49,6 +50,8 @@ public abstract class HTMLFeatureWriterBase implements FeatureWriter {
     protected String lang;
     protected List<String> availableLanguages = Collections.emptyList();
     protected Function<FeatureType, FeatureType> localizer = ft -> ft;
+    protected FeatureServiceConfig service;
+    protected String basePath;
 
     @Deprecated
     public HTMLFeatureWriterBase(Configuration configuration) {
@@ -69,6 +72,15 @@ public abstract class HTMLFeatureWriterBase implements FeatureWriter {
         this.availableLanguages = availableLanguages == null ? Collections.emptyList()
                 : List.copyOf(availableLanguages);
         this.localizer = localizer == null ? ft -> ft : localizer;
+    }
+
+    /**
+     * @param service localized to the language of the page
+     * @param basePath absolute URL of the landing page
+     */
+    public void setService(FeatureServiceConfig service, String basePath) {
+        this.service = service;
+        this.basePath = basePath;
     }
 
     /**

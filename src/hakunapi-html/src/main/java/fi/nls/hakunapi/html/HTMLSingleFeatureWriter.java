@@ -62,6 +62,7 @@ public class HTMLSingleFeatureWriter extends HTMLFeatureWriterBase implements Si
         this.feature.setFeatureType(forDisplay(ft));
         this.feature.setLang(lang);
         this.feature.setAvailableLanguages(availableLanguages);
+        this.feature.setService(service, basePath);
         this.feature.setSrid(srid);
         this.feature.setSridCode(sridCode);
         OutputFormatHTMLSettings sridSpecific = sridSettings.getOrDefault(srid, settings);
