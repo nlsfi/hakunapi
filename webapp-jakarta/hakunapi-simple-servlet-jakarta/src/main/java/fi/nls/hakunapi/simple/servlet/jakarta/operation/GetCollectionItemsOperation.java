@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -38,6 +39,7 @@ import fi.nls.hakunapi.core.FeatureProducer;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.OutputFormat;
+import fi.nls.hakunapi.core.PaginationStrategyOffset;
 import fi.nls.hakunapi.core.SRIDCode;
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.operation.DynamicPathOperation;
@@ -45,6 +47,8 @@ import fi.nls.hakunapi.core.operation.DynamicResponseOperation;
 import fi.nls.hakunapi.core.param.FParam;
 import fi.nls.hakunapi.core.param.GetFeatureParam;
 import fi.nls.hakunapi.core.param.LangParam;
+import fi.nls.hakunapi.core.param.LimitParam;
+import fi.nls.hakunapi.core.param.OffsetParam;
 import fi.nls.hakunapi.html.HTMLFeatureWriterBase;
 import fi.nls.hakunapi.core.request.GetFeatureCollection;
 import fi.nls.hakunapi.core.request.GetFeatureRequest;
@@ -336,6 +340,14 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
             }
         }
         queryParams.put(FParam.QUERY_PARAM_NAME, fParamOriginalValue);
+
+        // Only offset pages can be walked backwards, a cursor knows just where the next page starts
+        if (request.getOffset() > 0 && request.getLimit() != LimitParam.UNLIMITED
+                && c.getPaginationStrategy() == PaginationStrategyOffset.INSTANCE) {
+            Map<String, String> prevParams = new LinkedHashMap<>(queryParams);
+            prevParams.put(OffsetParam.PARAM_NAME, Integer.toString(Math.max(0, request.getOffset() - request.getLimit())));
+            links.add(Links.getPrevLink(path, prevParams, mimeType));
+        }
 
         return links;
     }

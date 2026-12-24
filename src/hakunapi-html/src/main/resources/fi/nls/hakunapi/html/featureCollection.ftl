@@ -191,6 +191,7 @@ singleFeatureLinkParams.delete("bbox-crs");
 singleFeatureLinkParams.delete("filter");
 singleFeatureLinkParams.delete("filter-crs");
 singleFeatureLinkParams.delete("next");
+singleFeatureLinkParams.delete("offset");
 singleFeatureLinkParams.delete("limit");
 const singleFeatureLinkQuery = singleFeatureLinkParams.size === 0 ? "" : "?" + singleFeatureLinkParams.toString();
 
