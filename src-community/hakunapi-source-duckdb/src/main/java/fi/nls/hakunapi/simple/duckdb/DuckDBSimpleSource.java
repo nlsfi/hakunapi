@@ -269,7 +269,11 @@ public class DuckDBSimpleSource implements SimpleSource {
         // them tells is not asked twice
         Map<String, String> columnTypes = describe(ds, files);
         List<String[]> schema = getSchema(ds, files);
-        checkSameColumns(ds, files, getFileNames(schema));
+        List<String> fileNames = getFileNames(schema);
+        checkSameColumns(ds, files, fileNames);
+        // A glob or a directory may get more files later, those are not named as configured
+        ft.setRowNumbered(parquetPaths.length == 1 && fileNames.equals(List.of(parquetPaths[0]))
+                && getColumnType(columnTypes, DuckDBUtil.ROW_NUMBER) == null);
         String bboxColumn = getBboxColumn(columnTypes, parquetPath, cfg.get(p + "geometry.bbox"));
         ft.setBboxColumn(bboxColumn);
         Set<String> notNull = getNotNullColumns(ds, files, schema, cfg.get(p + "nullability", NULLABILITY_STATS));

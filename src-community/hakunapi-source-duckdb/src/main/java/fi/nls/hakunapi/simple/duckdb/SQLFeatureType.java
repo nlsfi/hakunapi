@@ -22,6 +22,9 @@ public class SQLFeatureType extends SimpleFeatureType {
      */
     private String bboxColumn;
 
+    /** Whether the rows can be told apart by {@code file_row_number}: one file, without a column of that name */
+    private boolean rowNumbered;
+
     private DuckDBDatabase db;
     private QueryTimeout queryTimeout;
     private CaseInsensitiveStrategy caseInsensitiveStrategy;
@@ -49,6 +52,14 @@ public class SQLFeatureType extends SimpleFeatureType {
 
     public void setBboxColumn(String bboxColumn) {
         this.bboxColumn = bboxColumn;
+    }
+
+    public boolean isRowNumbered() {
+        return rowNumbered;
+    }
+
+    public void setRowNumbered(boolean rowNumbered) {
+        this.rowNumbered = rowNumbered;
     }
 
     public DuckDBDatabase getDatabase() {
