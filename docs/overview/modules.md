@@ -145,6 +145,8 @@ graph TD
     csv[hakunapi-csv] --> core
     gml["hakunapi-gml (community)"] --> core
     fgb_format["hakunapi-flatgeobuf (community)"] --> core
+    lohko["hakunapi-lohko (community)"] --> core
+    lohko --> geojson
     jsonfg[hakunapi-jsonfg] --> core 
     jsonfg --> jackson
     jsonfg --> validator[json-schema-validator]
@@ -389,6 +391,10 @@ Common geometry types (Point, LineString, Polygon, MultiPoint, MultiLineString a
 ### FlatGeobuf
 
 The [`hakunapi-flatgeobuf`](../../src-community/hakunapi-flatgeobuf/README.md) *(community module)* writes [FlatGeobuf](https://flatgeobuf.org/) (the media type `application/flatgeobuf`), in two variants: `fgb` writes the features to temp files in a configured directory (`formats.fgb.dir`) and sends a file with a packed Hilbert R-tree spatial index once all are read, as `ogr2ogr` would; `fgb-stream` streams the file feature by feature without an index. One request writes one collection. Being binary, coordinates are copied rather than formatted. It has no dependencies beyond `hakunapi-core`.
+
+### Lohko
+
+The [`hakunapi-lohko`](../../src-community/hakunapi-lohko/README.md) *(community module)* writes the features of a GeoJSON response as binary columns, in blocks of up to 1000 features (`lohko`, the media type `application/vnd.hakunapi.lohko`). It is for applications that read features by script: smaller than GeoJSON, usable before the response has ended, and a response that was cut off can be told from a whole one. The format is described in the module's README.
 
 ### Jackson Smile (GeoJSON)
 
