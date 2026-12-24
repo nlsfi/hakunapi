@@ -1,7 +1,7 @@
 package fi.nls.hakunapi.simple.webapp.jakarta.features;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
 
 import java.io.File;
 
@@ -17,11 +17,8 @@ import fi.nls.hakunapi.simple.webapp.jakarta.HakunaTestServletContext;
 import fi.nls.hakunapi.simple.webapp.jakarta.SimpleFeaturesApplication;
 
 /**
- * The feature-data endpoints accept lang only because the metadata resources
- * propagate it into the items links they build. A service that declares no
- * languages builds no such links, so there lang is still an unknown parameter
- * and must be rejected: accepting it unconditionally would silently swallow a
- * typo on every unlocalized deployment.
+ * The metadata resources take lang from everyone, so the items do too: a client can ask every page
+ * in its own language without knowing whether the service is localized.
  *
  * hakuna_schema declares schema= but no locale=, so it is unlocalized.
  */
@@ -42,11 +39,19 @@ public class LangOnUnlocalizedTest extends JerseyTest {
     }
 
     @Test
-    public void testLangIsRejectedOnAnUnlocalizedService() {
-        Response r = target("/collections/fence/items").queryParam("lang", "fi").request().get();
+    public void testLangIsAcceptedAndHasNoEffect() {
+        for (String path : new String[] { "/collections/fence/items", "/collections/fence/items/1" }) {
+            Response r = target(path).queryParam("lang", "fi").request().get();
 
-        assertEquals(400, r.getStatus());
-        assertTrue(r.readEntity(String.class).contains("lang"));
+            assertEquals(200, r.getStatus());
+            // Not in the links either
+            assertFalse(r.readEntity(String.class).contains("lang=fi"));
+        }
+    }
+
+    @Test
+    public void testOtherUnknownParametersAreStillRejected() {
+        assertEquals(400, target("/collections/fence/items").queryParam("language", "fi").request().get().getStatus());
     }
 
     @Test

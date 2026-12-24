@@ -290,13 +290,9 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
             if (key.equals(service.getApiKeyQueryParam())) {
                 continue;
             }
-            // The metadata resources propagate lang into the items links they
-            // build, so a link handed out by /collections/{id} must not be
-            // rejected here. Feature data itself is not localized, so the
-            // parameter has no effect on the output; it is accepted only when
-            // the service declares languages at all, so an unlocalized service
-            // still reports it as unknown.
-            if (LangParam.PARAM_NAME.equals(key) && !service.getLanguages().isEmpty()) {
+            // The metadata resources take lang whether or not the service declares
+            // languages, so the items do too. Feature data is not localized.
+            if (LangParam.PARAM_NAME.equals(key)) {
                 continue;
             }
             if (isKnown(parameters, key)) {
