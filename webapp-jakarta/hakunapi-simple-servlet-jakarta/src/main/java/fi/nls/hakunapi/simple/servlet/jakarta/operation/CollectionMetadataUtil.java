@@ -22,6 +22,7 @@ import fi.nls.hakunapi.core.schemas.TemporalExtent;
 import fi.nls.hakunapi.core.schemas.Trs;
 import fi.nls.hakunapi.core.util.CrsUtil;
 import fi.nls.hakunapi.core.extension.ApiExtension;
+import fi.nls.hakunapi.core.extension.RequestContext;
 import fi.nls.hakunapi.core.util.U;
 
 public class CollectionMetadataUtil {
@@ -107,6 +108,13 @@ public class CollectionMetadataUtil {
         ci.setAttribution(ft.getAttribution());
         ci.setKeywords(ft.getKeywords());
         return ci;
+    }
+
+    public static void addExtensionProperties(CollectionInfo info, FeatureServiceConfig service, FeatureType ft,
+            RequestContext request) {
+        for (ApiExtension extension : service.getApiExtensions()) {
+            extension.getCollectionProperties(ft, request).forEach(info::setProperty);
+        }
     }
 
     @Deprecated

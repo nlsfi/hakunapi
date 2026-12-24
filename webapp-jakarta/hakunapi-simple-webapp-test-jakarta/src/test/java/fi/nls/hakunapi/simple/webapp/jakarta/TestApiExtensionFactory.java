@@ -11,6 +11,7 @@ import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.extension.ApiExtension;
 import fi.nls.hakunapi.core.extension.ApiExtensionContext;
 import fi.nls.hakunapi.core.extension.ApiExtensionFactory;
+import fi.nls.hakunapi.core.extension.RequestContext;
 import fi.nls.hakunapi.core.operation.DynamicPathOperation;
 import fi.nls.hakunapi.core.operation.DynamicResponseOperation;
 import fi.nls.hakunapi.core.operation.GetFeaturesOperation;
@@ -18,6 +19,7 @@ import fi.nls.hakunapi.core.operation.OperationImpl;
 import fi.nls.hakunapi.core.param.APIParam;
 import fi.nls.hakunapi.core.schemas.CollectionInfo;
 import fi.nls.hakunapi.core.schemas.Link;
+import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.parameters.QueryParameter;
@@ -32,6 +34,7 @@ public class TestApiExtensionFactory implements ApiExtensionFactory {
 	public static final String ITEM_TYPE = "test-item";
 	public static final String COLLECTION_ID = "test-ext-collection";
 	public static final String COLLECTION_LINK_REL = "test-ext-collection-link";
+	public static final String COLLECTION_PROPERTY = "license";
 	public static final String FORMAT_ID = "testfmt";
 
 	@Override
@@ -42,7 +45,7 @@ public class TestApiExtensionFactory implements ApiExtensionFactory {
 		return new TestApiExtension();
 	}
 
-	static final class TestApiExtension implements ApiExtension {
+	static class TestApiExtension implements ApiExtension {
 
 		@Override
 		public String getName() {
@@ -83,6 +86,22 @@ public class TestApiExtensionFactory implements ApiExtensionFactory {
 					List.of(new Link(self, "self", "application/json")), null, null, null);
 			info.setItemType(ITEM_TYPE);
 			return List.of(info);
+		}
+
+		@Override
+		public Map<String, Schema<?>> getCollectionPropertySchemas() {
+			return Map.of(COLLECTION_PROPERTY, new StringSchema());
+		}
+
+		@Override
+		public Map<String, Object> getCollectionProperties(FeatureType ft, RequestContext request) {
+			return Map.of(COLLECTION_PROPERTY, ft.getName() + " " + request.path() + " " + request.languages().get(0)
+					+ " " + request.headers().apply("X-Test"));
+		}
+
+		@Override
+		public boolean isPerRequester() {
+			return true;
 		}
 
 		@Override

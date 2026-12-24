@@ -5,7 +5,6 @@ import java.util.Map;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -15,11 +14,13 @@ import jakarta.ws.rs.core.GenericEntity;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.SecurityContext;
 import jakarta.ws.rs.core.UriInfo;
 
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.extension.ApiExtension;
+import fi.nls.hakunapi.core.extension.RequestContext;
 import fi.nls.hakunapi.core.i18n.LangNegotiation;
 import fi.nls.hakunapi.core.param.LangParam;
 import fi.nls.hakunapi.core.schemas.CollectionInfo;
@@ -41,13 +42,20 @@ public class CollectionMetadataImpl {
             @PathParam("collectionId") String collectionId,
             @QueryParam("lang") @ParamClass(LangParam.class) String langParam,
             @Context UriInfo uriInfo,
-            @Context HttpHeaders headers) {
-        Localized localized = localize(collectionId, langParam, uriInfo, headers,
+            @Context HttpHeaders headers,
+            @Context SecurityContext security) {
+        Localized localized = localize(collectionId, langParam, uriInfo, headers, security,
                 MediaType.APPLICATION_JSON);
+        if (localized == null) {
+            return OperationUtil.unknownCollection(service);
+        }
 
         Response.ResponseBuilder rb = Response.ok(localized.info);
         if (localized.lang != null) {
             rb.header("Content-Language", localized.lang);
+        }
+        if (OperationUtil.isPerRequester(service)) {
+            rb.header("Cache-Control", "private");
         }
         return rb.build();
     }
@@ -62,11 +70,15 @@ public class CollectionMetadataImpl {
             @PathParam("collectionId") String collectionId,
             @QueryParam("lang") @ParamClass(LangParam.class) String langParam,
             @Context UriInfo uriInfo,
-            @Context HttpHeaders headers) {
-        Localized localized = localize(collectionId, langParam, uriInfo, headers, MediaType.TEXT_HTML);
+            @Context HttpHeaders headers,
+            @Context SecurityContext security) {
+        Localized localized = localize(collectionId, langParam, uriInfo, headers, security, MediaType.TEXT_HTML);
+        if (localized == null) {
+            return OperationUtil.unknownCollection(service);
+        }
 
         String basePath = service.getCurrentServerURL(headers::getHeaderString);
-        HTMLContext<CollectionInfo> html = new HTMLContext<>(service.localized(localized.lang), basePath, localized.info,
+        HTMLContext<CollectionInfo> html = new HTMLContext<>(service.localized(localized.serviceLang), basePath, localized.info,
                 localized.lang, localized.available);
 
         // GenericEntity preserves HTMLContext<CollectionInfo> as a ParameterizedType.
@@ -78,6 +90,9 @@ public class CollectionMetadataImpl {
         if (localized.lang != null) {
             rb.header("Content-Language", localized.lang);
         }
+        if (OperationUtil.isPerRequester(service)) {
+            rb.header("Cache-Control", "private");
+        }
         return rb.build();
     }
 
@@ -85,11 +100,11 @@ public class CollectionMetadataImpl {
      * Negotiates the language and builds the CollectionInfo.
      *
      * Kept internal so that each public method can build its own Response and
-     * set Content-Language; handleHTML used to delegate to handle(), which
+     * set Content-Language, null if there is no such collection; handleHTML used to delegate to handle(), which
      * returned a bare CollectionInfo with nowhere to hang a header.
      */
     private Localized localize(String collectionId, String langParam, UriInfo uriInfo, HttpHeaders headers,
-            String contentType) {
+            SecurityContext security, String contentType) {
         List<String> available = service.getLanguages();
         String lang = LangNegotiation.resolve(available, langParam, OperationUtil.getAcceptableLanguages(headers));
 
@@ -98,41 +113,44 @@ public class CollectionMetadataImpl {
 
         Map<String, String> queryParams = OperationUtil.getQueryParams(localizedService, uriInfo);
 
+        RequestContext request = OperationUtil.getRequestContext(service, uriInfo, headers, security);
+
         CollectionInfo info;
         if (localizedFt != null) {
             String path = service.getCurrentServerURL(headers::getHeaderString) + "/collections/" + collectionId;
             List<Link> alternates = Links.getAlternateLangLinks(path, queryParams, contentType, available, lang);
             info = CollectionMetadataUtil.toCollectionInfo(headers, localizedService, localizedFt,
                     queryParams, lang, alternates);
+            CollectionMetadataUtil.addExtensionProperties(info, service, localizedFt, request);
         } else {
-            // collections published by API extensions are not localized
-            info = findExtraCollection(headers, collectionId, queryParams);
+            info = findExtraCollection(request, collectionId, OperationUtil.getExtensionQueryParams(service, uriInfo));
             if (info == null) {
-                throw new NotFoundException("Unknown collection");
+                return null;
             }
         }
 
-        return new Localized(info, lang, available);
+        return new Localized(info, info.getLang() == null ? lang : info.getLang(), lang, available);
     }
 
 
     private static class Localized {
         private final CollectionInfo info;
         private final String lang;
+        private final String serviceLang;
         private final List<String> available;
 
-        Localized(CollectionInfo info, String lang, List<String> available) {
+        Localized(CollectionInfo info, String lang, String serviceLang, List<String> available) {
             this.info = info;
             this.lang = lang;
+            this.serviceLang = serviceLang;
             this.available = available;
         }
     }
 
-    private CollectionInfo findExtraCollection(HttpHeaders headers, String collectionId,
+    private CollectionInfo findExtraCollection(RequestContext request, String collectionId,
             Map<String, String> queryParams) {
-        String baseUrl = service.getCurrentServerURL(headers::getHeaderString);
         for (ApiExtension extension : service.getApiExtensions()) {
-            for (CollectionInfo info : extension.getCollections(baseUrl, queryParams)) {
+            for (CollectionInfo info : extension.getCollections(request, queryParams)) {
                 if (collectionId.equals(info.getId())) {
                     return info;
                 }

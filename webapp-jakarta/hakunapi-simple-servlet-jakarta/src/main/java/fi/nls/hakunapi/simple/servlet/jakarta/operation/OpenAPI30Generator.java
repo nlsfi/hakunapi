@@ -18,6 +18,7 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 
 import fi.nls.hakunapi.core.FeatureServiceConfig;
+import fi.nls.hakunapi.core.extension.ApiExtension;
 import fi.nls.hakunapi.core.MetadataFormat;
 import fi.nls.hakunapi.core.extension.OpenAPISchemaContributors;
 import fi.nls.hakunapi.core.operation.ApiOperation;
@@ -27,6 +28,7 @@ import fi.nls.hakunapi.core.operation.DynamicResponseOperation;
 import fi.nls.hakunapi.core.operation.OperationImpl;
 import fi.nls.hakunapi.core.operation.ParametrizedOperation;
 import fi.nls.hakunapi.core.param.APIParam;
+import fi.nls.hakunapi.core.schemas.CollectionInfo;
 import fi.nls.hakunapi.core.schemas.Component;
 import fi.nls.hakunapi.core.schemas.FeaturesException;
 import fi.nls.hakunapi.html.model.HTMLContext;
@@ -83,12 +85,23 @@ public class OpenAPI30Generator {
         openApi.servers(Arrays.asList(server));
         openApi.tags(getTags());
         openApi.paths(getPaths());
+        addCollectionProperties();
         openApi.components(new Components()
                 .parameters(_parameters)
                 .schemas(_components)
                 .securitySchemes(service.getSecuritySchemes()));
         openApi.setSecurity(service.getSecurityRequirements());
         return openApi;
+    }
+
+    /** The schema of a collection is in the components once some path has referred to it */
+    private void addCollectionProperties() {
+        Schema<?> collection = _components.get(new CollectionInfo().getComponentName());
+        if (collection != null) {
+            for (ApiExtension extension : service.getApiExtensions()) {
+                extension.getCollectionPropertySchemas().forEach(collection::addProperty);
+            }
+        }
     }
 
     private List<Tag> getTags() {

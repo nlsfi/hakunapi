@@ -1,10 +1,14 @@
 package fi.nls.hakunapi.core.schemas;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
+import com.fasterxml.jackson.annotation.JsonAnyGetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 
@@ -14,6 +18,9 @@ import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
 
 public class CollectionInfo extends ExtendableComponent {
+
+    private static final Set<String> OWN_PROPERTIES = Set.of("id", "title", "description", "attribution", "keywords",
+            "links", "extent", "itemType", "crs", "storageCrs", "extensions", "componentName");
 
     private final String id;
     private final String title;
@@ -25,6 +32,8 @@ public class CollectionInfo extends ExtendableComponent {
     private List<String> keywords;
     private final String[] crs;
     private final String storageCrs;
+    private Map<String, Object> properties;
+    private String lang;
 
     public CollectionInfo() {
         this.id = null;
@@ -128,6 +137,36 @@ public class CollectionInfo extends ExtendableComponent {
 
     public String getStorageCrs() {
         return storageCrs;
+    }
+
+    /** @return the language of an extension's collection, for Content-Language; null if it follows the service's */
+    @JsonIgnore
+    public String getLang() {
+        return lang;
+    }
+
+    public void setLang(String lang) {
+        this.lang = lang;
+    }
+
+    /** Other properties of the collection, written next to the ones above */
+    @JsonAnyGetter
+    public Map<String, Object> getProperties() {
+        return properties;
+    }
+
+    public void setProperty(String name, Object value) throws IllegalArgumentException {
+        checkPropertyName(name);
+        if (properties == null) {
+            properties = new LinkedHashMap<>();
+        }
+        properties.put(name, value);
+    }
+
+    public static void checkPropertyName(String name) throws IllegalArgumentException {
+        if (OWN_PROPERTIES.contains(name)) {
+            throw new IllegalArgumentException("'" + name + "' is a standard property of a collection");
+        }
     }
 
 }
