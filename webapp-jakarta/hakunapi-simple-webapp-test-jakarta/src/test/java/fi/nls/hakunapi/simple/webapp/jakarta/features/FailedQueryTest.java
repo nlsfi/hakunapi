@@ -2,6 +2,7 @@ package fi.nls.hakunapi.simple.webapp.jakarta.features;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 
 import java.io.File;
 
@@ -44,6 +45,8 @@ public class FailedQueryTest extends JerseyTest {
         // PostgreSQL's statement_timeout, and a collection whose responses are cached
         assertFailure(504, target("/collections/cached/items").request().get());
         assertFailure(504, target("/collections/timeout/items/2").request().get());
+        // It has a version, but there is nothing to keep
+        assertNull(target("/collections/broken/items").request().get().getHeaderString("ETag"));
 
         assertEquals(500, target("/collections/broken/items").request().head().getStatus());
         assertEquals(504, target("/collections/timeout/items").request().head().getStatus());

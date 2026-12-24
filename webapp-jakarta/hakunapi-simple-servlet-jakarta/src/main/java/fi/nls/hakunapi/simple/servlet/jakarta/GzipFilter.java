@@ -29,12 +29,6 @@ public class GzipFilter implements ContainerResponseFilter {
             return;
         }
 
-        List<String> acceptEncoding = request.getHeaders().get(HttpHeaders.ACCEPT_ENCODING);
-        // if empty, don't do anything
-        if (acceptEncoding == null || acceptEncoding.isEmpty()) {
-            return;
-        }
-
         // a Content-Length promises the uncompressed body, which GzipInterceptor would shorten
         if (response.getHeaders().getFirst(HttpHeaders.CONTENT_LENGTH) != null) {
             return;
@@ -44,6 +38,15 @@ public class GzipFilter implements ContainerResponseFilter {
         MediaType mediaType = response.getMediaType();
         if (mediaType != null && "image".equalsIgnoreCase(mediaType.getType())
                 && !"svg+xml".equalsIgnoreCase(mediaType.getSubtype())) {
+            return;
+        }
+
+        // Also when not compressed: a shared cache must not give this to a client that asks otherwise
+        response.getHeaders().add(HttpHeaders.VARY, HttpHeaders.ACCEPT_ENCODING);
+
+        List<String> acceptEncoding = request.getHeaders().get(HttpHeaders.ACCEPT_ENCODING);
+        // if empty, don't do anything
+        if (acceptEncoding == null || acceptEncoding.isEmpty()) {
             return;
         }
 

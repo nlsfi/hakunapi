@@ -2,7 +2,12 @@ package fi.nls.hakunapi.simple.servlet.jakarta.operation;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -18,6 +23,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.EntityTag;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Request;
@@ -145,9 +151,17 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
             return ResponseUtil.exception(Status.NOT_ACCEPTABLE, e.getMessage());
         }
 
-        List<Link> links = getLinks(service, request);
         GetFeatureCollection c = request.getCollections().get(0);
         FeatureType ft = c.getFt();
+
+        EntityTag etag = getETag(service, ft, request, uriInfo);
+        ResponseBuilder notModified = etag == null ? null : wsRequest.evaluatePreconditions(etag);
+        if (notModified != null) {
+            request.getResponseHeaders().forEach((k, v) -> notModified.header(k, v));
+            return notModified.build();
+        }
+
+        List<Link> links = getLinks(service, request);
         
         final ServiceTelemetry fst = service.getTelemetry();
         final RequestTelemetry ftt = fst.forRequest(request);
@@ -180,8 +194,39 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
         ResponseBuilder builder = Response.ok();
         request.getResponseHeaders().forEach((k, v) -> builder.header(k, v));
         request.getFormat().getResponseHeaders(request, new ArrayList<>(links)).forEach((k, v) -> builder.header(k, v));
+        builder.tag(etag);
+        if (etag != null && !service.getLanguages().isEmpty()) {
+            builder.header(HttpHeaders.VARY, HttpHeaders.ACCEPT_LANGUAGE);
+        }
         builder.entity(output);
         return builder.build();
+    }
+
+    /**
+     * Weak: the same features, but timeStamp differs, and Content-Encoding may.
+     *
+     * @return null if the version of the collection is not known, or the response may come from a cache that is older
+     */
+    protected static EntityTag getETag(FeatureServiceConfig service, FeatureType ft, GetFeatureRequest request, UriInfo uriInfo) {
+        String version = ft.getVersion();
+        if (version == null || ft.getCacheSettings() != null) {
+            return null;
+        }
+        // Links have the address of the service, and the language and the format may have been negotiated
+        String key = String.join("\n",
+                version,
+                service.getCurrentServerURL(request.getQueryHeaders()::get),
+                uriInfo.getPath(),
+                String.valueOf(uriInfo.getRequestUri().getRawQuery()),
+                request.getFormat().getId(),
+                String.valueOf(request.getQueryParam(LangParam.PARAM_NAME)));
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
+            return new EntityTag(Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(hash, 16)), true);
+        } catch (NoSuchAlgorithmException e) {
+            // Every JVM has SHA-256
+            throw new IllegalStateException(e);
+        }
     }
     
     protected LoadingCache<CacheKey, byte[]> getFeatureCache(FeatureType ft, List<Link> links, RequestTelemetry ftt) {

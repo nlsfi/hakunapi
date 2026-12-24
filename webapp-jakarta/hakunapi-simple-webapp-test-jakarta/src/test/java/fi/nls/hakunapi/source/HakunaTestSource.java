@@ -57,6 +57,7 @@ public class HakunaTestSource implements SimpleSource {
 
 			final FeatureTypeSchema schema = schemaParser.parseSchema(cfg, p, ft, collectionId);
 			ft.setName(collectionId);
+			ft.setVersion(cfg.get(p + "version"));
 			ft.setId(HakunaTestSourceSchemaParser.getFeaturesIdProperty(ft, schema));
 			final HakunaGeometryType geometryType = schema.getGeomType();
 			if (geometryType != null) {

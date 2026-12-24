@@ -9,9 +9,19 @@ public class HakunaTestSourceFeatureType extends SimpleFeatureType {
 
 	private int[] srid;
 	private int storageSrid;
+	private String version;
 
 	// testdata
 	private List<Object[]> objs;
+
+	@Override
+	public String getVersion() {
+		return version;
+	}
+
+	public void setVersion(String version) {
+		this.version = version;
+	}
 
 	public int getStorageSrid() {
 		return storageSrid;
