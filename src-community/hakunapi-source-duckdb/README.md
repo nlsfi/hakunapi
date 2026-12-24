@@ -115,6 +115,19 @@ DuckDB's [S3 secret](https://duckdb.org/docs/stable/core_extensions/httpfs/s3api
 
 Give the source a key that can only read, and only the buckets it serves.
 
+## Metadata cache of remote files
+
+DuckDB asks a remote file's size and version again for every query. When the files never change
+under their URL, it can remember them instead, which saves a request per file and query:
+
+```properties
+# default false
+duckdb.enable_http_metadata_cache=true
+```
+
+Do not set this for a file that is replaced in place: DuckDB would keep reading it by the old size
+until a restart, which fails or returns wrong data.
+
 ## File access
 
 Before the first collection is read, DuckDB is confined to the `table` of each configured collection

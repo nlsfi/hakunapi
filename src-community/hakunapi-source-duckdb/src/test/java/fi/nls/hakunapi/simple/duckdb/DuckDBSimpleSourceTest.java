@@ -7,6 +7,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -15,6 +17,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.sun.net.httpserver.HttpServer;
 
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -254,6 +259,89 @@ public class DuckDBSimpleSourceTest {
                 new String[] { "b.parquet", "n", "REQUIRED", null },
                 new String[] { "b.parquet", "name", "OPTIONAL", null });
         assertEquals(Set.of("id", "l", "n"), DuckDBSimpleSource.getRequiredColumns(rows));
+    }
+
+    @Test
+    public void testFileNames() {
+        List<String[]> rows = Arrays.asList(
+                new String[] { "a.parquet", "duckdb_schema", "REQUIRED", "2" },
+                new String[] { "a.parquet", "l", "OPTIONAL", "1" },
+                new String[] { "a.parquet", "list", "REPEATED", null },
+                new String[] { "a.parquet", "n", "OPTIONAL", null },
+                new String[] { "a.parquet", "duckdb_schema", "REQUIRED", "1" },
+                new String[] { "a.parquet", "n", "OPTIONAL", null },
+                new String[] { "b.parquet", "duckdb_schema", "REQUIRED", "1" },
+                new String[] { "b.parquet", "n", "OPTIONAL", null });
+        assertEquals(List.of("a.parquet", "a.parquet", "b.parquet"), DuckDBSimpleSource.getFileNames(rows));
+    }
+
+    /** Types whose names carry parameters or are not a single word */
+    @Test
+    public void testPropertyTypes() throws Exception {
+        Path parquet = Files.createTempDirectory("duckdb-test").resolve("types.parquet");
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of()); DuckDBConnection c = db.connect()) {
+            c.execute("COPY (SELECT 1 AS id, 1.5::DECIMAL(9,2) AS \"a b\", now() AS tz, now()::TIMESTAMP AS ts,"
+                    + " '{}'::JSON AS js, uuid() AS u, DATE '2026-01-01' AS d,"
+                    + " ST_SetCRS(ST_Point(1, 2), 'EPSG:3067') AS geom) TO '" + parquet + "' (FORMAT parquet)");
+        }
+        Properties props = roads(parquet);
+        // DuckDB identifiers are case-insensitive: the id and the geometry are not properties too
+        props.put("collections.roads.id.mapping", "ID");
+        props.put("collections.roads.geometry.mapping", "Geom");
+        try (DuckDBSimpleSource source = new DuckDBSimpleSource()) {
+            props.put("collections.roads.properties", "*");
+            SQLFeatureType ft = (SQLFeatureType) source.parse(new HakunaConfigParser(props), parquet, "roads", SRIDS);
+            assertEquals(HakunaPropertyType.INT, ft.getId().getType());
+            assertEquals(List.of(HakunaPropertyType.DOUBLE, HakunaPropertyType.TIMESTAMPTZ, HakunaPropertyType.TIMESTAMP,
+                    HakunaPropertyType.JSON, HakunaPropertyType.UUID, HakunaPropertyType.DATE),
+                    ft.getProperties().stream().map(HakunaProperty::getType).toList());
+        }
+    }
+
+    /**
+     * Each metadata query opens a remote file again, unless DuckDB may remember its metadata.
+     */
+    @Test
+    public void testRemoteFileRequests() throws Exception {
+        byte[] file = Files.readAllBytes(writeParquet(true));
+        AtomicInteger heads = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                exchange.getResponseHeaders().set("Accept-Ranges", "bytes");
+                if ("HEAD".equals(exchange.getRequestMethod())) {
+                    heads.incrementAndGet();
+                    exchange.getResponseHeaders().set("Content-Length", Integer.toString(file.length));
+                    exchange.sendResponseHeaders(200, -1);
+                    return;
+                }
+                String[] range = exchange.getRequestHeaders().getFirst("Range").substring("bytes=".length()).split("-");
+                int from = Integer.parseInt(range[0]);
+                int to = Math.min(Integer.parseInt(range[1]), file.length - 1);
+                exchange.getResponseHeaders().set("Content-Range", "bytes " + from + "-" + to + "/" + file.length);
+                exchange.sendResponseHeaders(206, to - from + 1);
+                exchange.getResponseBody().write(file, from, to - from + 1);
+            }
+        });
+        server.start();
+        try {
+            Path url = Path.of("roads.parquet");
+            Properties props = roads(url);
+            props.put("collections.roads.table", "http://localhost:" + server.getAddress().getPort() + "/roads.parquet");
+            try (DuckDBSimpleSource source = new DuckDBSimpleSource()) {
+                source.parse(new HakunaConfigParser(props), url, "roads", SRIDS);
+            }
+            // DESCRIBE, parquet_schema and parquet_metadata
+            assertEquals(3, heads.getAndSet(0));
+
+            props.put("duckdb.enable_http_metadata_cache", "true");
+            try (DuckDBSimpleSource source = new DuckDBSimpleSource()) {
+                source.parse(new HakunaConfigParser(props), url, "roads", SRIDS);
+            }
+            assertEquals(1, heads.get());
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test
