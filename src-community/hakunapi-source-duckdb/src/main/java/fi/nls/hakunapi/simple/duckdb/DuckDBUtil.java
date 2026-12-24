@@ -26,7 +26,6 @@ import fi.nls.hakunapi.simple.duckdb.filter.DuckDBCrosses;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBDisjoint;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBEquals;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBIntersects;
-import fi.nls.hakunapi.simple.duckdb.filter.DuckDBIntersectsIndex;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBOverlaps;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBTouches;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBWithin;
@@ -65,7 +64,7 @@ public class DuckDBUtil {
         FILTERS.put(FilterOp.AND, new SQLAnd(FILTERS));
         FILTERS.put(FilterOp.NOT, new SQLNot(FILTERS));
 
-        FILTERS.put(FilterOp.INTERSECTS_INDEX, new DuckDBIntersectsIndex());
+        FILTERS.put(FilterOp.INTERSECTS_INDEX, new DuckDBIntersects());
         FILTERS.put(FilterOp.INTERSECTS, new DuckDBIntersects());
         FILTERS.put(FilterOp.EQUALS, new DuckDBEquals());
         FILTERS.put(FilterOp.DISJOINT, new DuckDBDisjoint());
