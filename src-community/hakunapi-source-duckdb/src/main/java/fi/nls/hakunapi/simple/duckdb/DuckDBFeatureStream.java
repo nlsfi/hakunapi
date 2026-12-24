@@ -4,9 +4,6 @@ import java.lang.foreign.MemorySegment;
 import java.sql.SQLException;
 import java.util.List;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.ObjectArrayValueContainer;
 import fi.nls.hakunapi.core.ValueContainer;
@@ -28,12 +25,10 @@ import fi.nls.hakunapi.simple.duckdb.capi.DuckDBResult;
  * <p>Owns the connection and everything opened through it, and is confined to the thread that
  * opened them.
  *
- * <p>Running out of {@link QueryTimeout} is thrown, not logged as the end of the stream, so that a
- * cut off result is not written out as a complete one.
+ * <p>A failure is thrown, not logged as the end of the stream, so that a cut off result is not
+ * written out as a complete one.
  */
 public class DuckDBFeatureStream implements FeatureStream {
-
-    private static final Logger LOG = LoggerFactory.getLogger(DuckDBFeatureStream.class);
 
     private final DuckDBConnection c;
     private final DuckDBPreparedStatement ps;
@@ -95,8 +90,7 @@ public class DuckDBFeatureStream implements FeatureStream {
             if (expired) {
                 throw deadline.exceeded(e);
             }
-            LOG.error("Failed to retrieve more features", e);
-            return false;
+            throw new IllegalStateException("Failed to retrieve more features", e);
         }
     }
 

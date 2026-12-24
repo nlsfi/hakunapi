@@ -471,6 +471,26 @@ public class DuckDBQueryTest {
         }
     }
 
+    @Test
+    public void testFailureInTheMiddleIsThrown() throws Exception {
+        String failing = "SELECT CASE WHEN i < 3000000 THEN i ELSE error('broken') END FROM range(100000000) t(i)";
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
+                QueryTimeout timeout = new QueryTimeout(0)) {
+            DuckDBConnection c = db.connect();
+            QueryTimeout.Deadline deadline = timeout.start(c);
+            DuckDBPreparedStatement ps = c.prepare(failing);
+            try (FeatureStream fs = new DuckDBFeatureStream(c, ps, ps.executeStreaming(), List.of(), deadline)) {
+                assertTrue(fs.hasNext());
+                IllegalStateException e = assertThrows(IllegalStateException.class, () -> {
+                    while (fs.hasNext()) {
+                        fs.next();
+                    }
+                });
+                assertTrue(e.getCause().getMessage(), e.getCause().getMessage().contains("broken"));
+            }
+        }
+    }
+
     private static GetFeatureRequest request(int limit) {
         GetFeatureRequest request = new GetFeatureRequest();
         request.setSRID(4326);
