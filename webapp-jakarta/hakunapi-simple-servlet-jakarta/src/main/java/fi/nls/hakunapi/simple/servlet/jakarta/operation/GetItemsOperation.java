@@ -122,7 +122,7 @@ public class GetItemsOperation implements ParametrizedOperation, DynamicResponse
                     WriteReport report = null;
                     
                     writer.init(body, srid);
-                    OperationUtil.setPageContext(writer, service, request);
+                    GetFeaturesUtil.setPageContext(writer, service, request);
 
                     List<GetFeatureCollection> collections = request.getCollections();
                     int i = 0;

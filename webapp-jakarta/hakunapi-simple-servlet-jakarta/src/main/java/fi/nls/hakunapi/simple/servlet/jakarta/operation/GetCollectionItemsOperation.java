@@ -297,7 +297,7 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
 
             writer.init(body, srid);
 
-            OperationUtil.setPageContext(writer, service, request);
+            GetFeaturesUtil.setPageContext(writer, service, request);
 
             writer.startFeatureCollection(ft, c.getName());
             WriteReport report = SimpleFeatureWriter.writeFeatureCollection(writer, ft, c.getProperties(), features, request, c);

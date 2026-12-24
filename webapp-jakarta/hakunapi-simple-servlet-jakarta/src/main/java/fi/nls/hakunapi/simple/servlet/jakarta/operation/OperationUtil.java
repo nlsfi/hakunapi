@@ -16,13 +16,9 @@ import jakarta.ws.rs.core.UriInfo;
 import jakarta.ws.rs.core.Variant;
 
 import fi.nls.hakunapi.core.FeatureServiceConfig;
-import fi.nls.hakunapi.core.FeatureWriter;
 import fi.nls.hakunapi.core.OutputFormat;
 import fi.nls.hakunapi.core.i18n.LangNegotiation;
 import fi.nls.hakunapi.core.util.U;
-import fi.nls.hakunapi.core.param.LangParam;
-import fi.nls.hakunapi.core.request.GetFeatureRequest;
-import fi.nls.hakunapi.html.HTMLFeatureWriterBase;
 
 public class OperationUtil {
 
@@ -51,21 +47,6 @@ public class OperationUtil {
      */
     public static String resolveLang(FeatureServiceConfig service, String langParam, HttpHeaders headers) {
         return LangNegotiation.resolve(service.getLanguages(), langParam, getAcceptableLanguages(headers));
-    }
-
-    /**
-     * HTML renders chrome (html lang, the language picker, lang on outgoing
-     * links, the service) that the other formats have no use for. The page
-     * heads itself with the collection title and description, so the writer
-     * gets a localized type to display; the data path keeps the original.
-     */
-    public static void setPageContext(FeatureWriter writer, FeatureServiceConfig service, GetFeatureRequest request) {
-        if (writer instanceof HTMLFeatureWriterBase html) {
-            String lang = request.getQueryParam(LangParam.PARAM_NAME);
-            FeatureServiceConfig localized = service.localized(lang);
-            html.setLanguage(lang, service.getLanguages(), t -> localized.getCollection(t.getName()));
-            html.setService(localized, service.getCurrentServerURL(request.getQueryHeaders()::get));
-        }
     }
 
     public static Map<String, String> getQueryParams(FeatureServiceConfig service, UriInfo uriInfo) {

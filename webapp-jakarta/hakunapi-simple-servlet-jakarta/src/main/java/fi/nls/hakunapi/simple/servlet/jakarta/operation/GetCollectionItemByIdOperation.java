@@ -157,7 +157,7 @@ public class GetCollectionItemByIdOperation implements DynamicPathOperation, Dyn
         final RequestTelemetry ftt = fst.forRequest(request);
 
         try (SingleFeatureWriter writer = request.getFormat().getSingleFeatureWriter()) {
-            OperationUtil.setPageContext(writer, service, request);
+            GetFeaturesUtil.setPageContext(writer, service, request);
             return getResponse(writer, ft.getFeatureProducer(), request, c, ftt);
         } catch (Exception e) {
             LOG.warn(e.getMessage(), e);
