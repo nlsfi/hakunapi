@@ -86,7 +86,7 @@ public class SimpleDuckDB implements FeatureProducer {
             if (deadline != null && deadline.isExpired()) {
                 throw deadline.exceeded(e);
             }
-            throw e;
+            throw QueryErrors.typed(e);
         }
     }
 
@@ -117,7 +117,7 @@ public class SimpleDuckDB implements FeatureProducer {
                 if (deadline.isExpired()) {
                     throw deadline.exceeded(e);
                 }
-                throw e;
+                throw QueryErrors.typed(e);
             }
         }
     }

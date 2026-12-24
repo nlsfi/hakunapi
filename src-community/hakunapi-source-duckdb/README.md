@@ -78,17 +78,16 @@ duckdb.temp_directory=/var/tmp/hakunapi-duckdb
 duckdb.query_timeout=300
 ```
 
-The limit covers a query's whole life, not only the time DuckDB works: a client that reads slowly
-counts too, so raise it (or use 0) if large downloads over slow links are expected. A running query
-is interrupted; a reader that is just slow fails when the next batch of rows (2048) is asked for.
-Neither can cut a write to the client that is blocked, that is the servlet container's timeout, and
-an interrupt takes effect only between DuckDB's units of work, not inside a hanging remote read.
+The limit is for the time DuckDB works on a query. The time a client takes to read the response is not
+counted; a client that stops reading is for the servlet container to drop. A running query is interrupted,
+which takes effect only between DuckDB's units of work, not inside a hanging remote read.
 
-A query that runs out of time before anything has been sent is an error response (500). After that
-the status is already 200 and the response is left unfinished: a GeoJSON document is not closed,
-while in formats without an end marker, such as CSV, the cut does not show in the body. HTML, GeoPackage
-and Smile output is finished from the rows read so far and sent with status 200, also when nothing had
-been sent yet: such a page or file looks complete but is not.
+## Failed queries
+
+A query that fails before anything has been sent is an error response: 504 when it ran out of time, 503 with
+`Retry-After` when DuckDB ran out of memory (it may succeed when other queries have ended), otherwise 500. After that
+the status is already 200, so the connection is cut and the client sees that the response failed (a proxy in between
+must use HTTP/1.1).
 
 ## S3
 

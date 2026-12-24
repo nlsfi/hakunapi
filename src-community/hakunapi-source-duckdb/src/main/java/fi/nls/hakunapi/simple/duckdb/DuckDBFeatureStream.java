@@ -53,6 +53,7 @@ public class DuckDBFeatureStream implements FeatureStream {
         this.mappers = mappers;
         this.deadline = deadline;
         this.container = new ObjectArrayValueContainer(mappers.size());
+        deadline.pause();
     }
 
     @Override
@@ -65,8 +66,8 @@ public class DuckDBFeatureStream implements FeatureStream {
         }
         try {
             if (++row >= size) {
-                MemorySegment chunk = rs.fetchChunk();
-                // Checked even without an error: nothing was running to interrupt if the reader was slow
+                MemorySegment chunk = fetchChunk();
+                // Checked even without an error: an interrupt that came too late for this chunk
                 if (deadline.isExpired()) {
                     throw new SQLException("Out of time");
                 }
@@ -90,7 +91,16 @@ public class DuckDBFeatureStream implements FeatureStream {
             if (expired) {
                 throw deadline.exceeded(e);
             }
-            throw new IllegalStateException("Failed to retrieve more features", e);
+            throw new IllegalStateException("Failed to retrieve more features", QueryErrors.typed(e));
+        }
+    }
+
+    private MemorySegment fetchChunk() throws SQLException {
+        deadline.resume();
+        try {
+            return rs.fetchChunk();
+        } finally {
+            deadline.pause();
         }
     }
 

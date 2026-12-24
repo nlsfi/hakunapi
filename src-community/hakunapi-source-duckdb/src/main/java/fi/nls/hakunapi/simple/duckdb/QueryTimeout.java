@@ -1,5 +1,6 @@
 package fi.nls.hakunapi.simple.duckdb;
 
+import java.sql.SQLTimeoutException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -7,8 +8,8 @@ import java.util.concurrent.TimeUnit;
 import fi.nls.hakunapi.simple.duckdb.capi.DuckDBConnection;
 
 /**
- * The longest a query may take, counted from its start until it is closed, the time a slow reader
- * takes between rows included. One daemon thread interrupts the connections that run out of time.
+ * The longest DuckDB may work on a query, the time a slow reader takes between rows not included. One
+ * daemon thread interrupts the connections that run out of time.
  */
 public class QueryTimeout implements AutoCloseable {
 
@@ -32,7 +33,7 @@ public class QueryTimeout implements AutoCloseable {
         scheduler.allowCoreThreadTimeOut(true);
     }
 
-    /** Close the returned deadline before the connection */
+    /** The time runs from here. Close the returned deadline before the connection */
     public Deadline start(DuckDBConnection c) {
         return new Deadline(c);
     }
@@ -48,27 +49,48 @@ public class QueryTimeout implements AutoCloseable {
 
     public class Deadline implements AutoCloseable {
 
-        private final long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
-        private final ScheduledFuture<?> interrupt;
+        private final DuckDBConnection c;
+        private long remaining = TimeUnit.SECONDS.toNanos(seconds);
+        private long started;
+        // null when the time is not running
+        private ScheduledFuture<?> interrupt;
 
         private Deadline(DuckDBConnection c) {
-            this.interrupt = seconds == 0 ? null : scheduler.scheduleWithFixedDelay(c::interrupt,
-                    TimeUnit.SECONDS.toMillis(seconds), REPEAT_MS, TimeUnit.MILLISECONDS);
+            this.c = c;
+            resume();
+        }
+
+        /** Call before DuckDB is asked for more */
+        public void resume() {
+            if (seconds == 0) {
+                return;
+            }
+            started = System.nanoTime();
+            interrupt = scheduler.scheduleWithFixedDelay(c::interrupt, Math.max(0, remaining),
+                    TimeUnit.MILLISECONDS.toNanos(REPEAT_MS), TimeUnit.NANOSECONDS);
+        }
+
+        /** Call when DuckDB has answered */
+        public void pause() {
+            if (interrupt != null) {
+                interrupt.cancel(false);
+                interrupt = null;
+                remaining -= System.nanoTime() - started;
+            }
         }
 
         public boolean isExpired() {
-            return interrupt != null && System.nanoTime() - end >= 0;
+            return seconds != 0 && remaining - (interrupt == null ? 0 : System.nanoTime() - started) <= 0;
         }
 
         public IllegalStateException exceeded(Exception cause) {
-            return new IllegalStateException("Query exceeded duckdb.query_timeout of " + seconds + " s!", cause);
+            return new IllegalStateException("Query exceeded duckdb.query_timeout of " + seconds + " s!",
+                    new SQLTimeoutException(cause));
         }
 
         @Override
         public void close() {
-            if (interrupt != null) {
-                interrupt.cancel(false);
-            }
+            pause();
         }
 
     }
