@@ -243,11 +243,13 @@ GeoParquet read performance comes from row-group / page pruning, not from the WK
 
 - **GeoParquet 1.1 covering bbox column** — a `struct<xmin,ymin,xmax,ymax>` column, by default the one
   named `bbox`; set another with `collections.<id>.geometry.bbox=<column>`. The default is used only
-  when the file has it, a configured column must exist. When present the BBOX filter emits a
-  predicate against the struct fields so DuckDB can prune row groups, with an exact `ST_Intersects`
-  refinement. Like the id and geometry columns it is never discovered as a property by `*`.
+  when the file has it, a configured column must exist. Every spatial filter that can only be true when the
+  envelopes intersect (all but disjoint; also the `bbox` parameter) starts with a comparison of the
+  struct fields, so DuckDB can prune row groups, and the exact predicate is computed for the rest. The
+  column must cover its geometry: a feature whose bbox is too small, or null, is not found.
+  Like the id and geometry columns it is never discovered as a property by `*`.
 - **GeoParquet 2.0 native `GEOMETRY` type** — DuckDB prunes on the geometry column's own statistics;
-  the BBOX filter falls back to `ST_Intersects` only.
+  the filter is the exact predicate only.
 
 ## Notes / current limitations
 
