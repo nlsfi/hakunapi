@@ -86,6 +86,9 @@ source-duckdb *(community)* declares no dependency for DuckDB: it calls the C AP
 `libduckdb` (1.2 or newer) through FFM, which makes it a Java 22+ module. The `spatial` extension
 (and `httpfs` for remote files) is downloaded at runtime.
 
+encoding-zstd-jakarta *(community)* likewise declares none for zstd: it calls the system's `libzstd` (1.4.0 or newer)
+through FFM.
+
 #### Output formats and parsing
 
 | Library | Version | Purpose | Notes |
@@ -364,6 +367,10 @@ In Hakunapi the `hakunapi-jsonfg` module extends the basic GeoJSON support (as p
 However the implementation is not final yet as the draft standard and there has been changes on it also in 2025 (see JSON-FG issue [#136 Path to 1.0](https://github.com/opengeospatial/ogc-feat-geo-json/issues/136)).
 
 
+## Content encoding (community)
+
+[`hakunapi-encoding-zstd-jakarta`](../../src-community/hakunapi-encoding-zstd-jakarta/README.md) *(community module)* compresses responses with zstd for the clients that accept it and with gzip for the others. Registered by the application in place of `GzipFilter`.
+
 ## Output data formats (community modules)
 
 The formats below are provided by community modules under `src-community/`. They are not
@@ -440,7 +447,7 @@ The `hakunapi-telemetry` module (use `log-json` for the mode in configuration) p
 
 Hakunapi code modules require Java 21 as minimum. Other Java versions are not currently tested.
 
-Community modules built on the FFM API (currently `hakunapi-bytes`, `hakunapi-source-flatgeobuf` and `hakunapi-source-duckdb`) require Java 22+. They are built only when Maven runs on a 22+ JDK (the `ffm` profile in `src-community/pom.xml`), so a Java 21 build skips them.
+Community modules built on the FFM API (currently `hakunapi-bytes`, `hakunapi-source-flatgeobuf`, `hakunapi-source-duckdb` and `hakunapi-encoding-zstd-jakarta`) require Java 22+. They are built only when Maven runs on a 22+ JDK (the `ffm` profile in `src-community/pom.xml`), so a Java 21 build skips them.
 
 The support for Java 8 was dropped in 2023, see issue [#17](https://github.com/nlsfi/hakunapi/issues/17).
 
