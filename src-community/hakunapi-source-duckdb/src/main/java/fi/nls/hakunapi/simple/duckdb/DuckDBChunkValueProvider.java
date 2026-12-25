@@ -1,6 +1,7 @@
 package fi.nls.hakunapi.simple.duckdb;
 
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SegmentAllocator;
 import java.lang.foreign.ValueLayout;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
@@ -35,6 +36,8 @@ public class DuckDBChunkValueProvider implements ValueProvider {
     private final long[] data;
     private final long[] validity;
     private final HakunaGeometryDuckDB[] geometries;
+    private final HakunaGeometryDuckDBInPlace[] inPlace;
+    private final SegmentAllocator allocator;
 
     private byte[] scratch = new byte[256];
     private int row;
@@ -47,6 +50,8 @@ public class DuckDBChunkValueProvider implements ValueProvider {
         data = new long[n];
         validity = new long[n];
         geometries = new HakunaGeometryDuckDB[n];
+        inPlace = new HakunaGeometryDuckDBInPlace[n];
+        allocator = result.getAllocator();
         for (int i = 0; i < n; i++) {
             typeIds[i] = result.getTypeId(i);
             if (typeIds[i] == DuckDBLibrary.TYPE_DECIMAL) {
@@ -295,10 +300,12 @@ public class DuckDBChunkValueProvider implements ValueProvider {
         HakunaGeometryDuckDB g = geometries[i];
         if (g == null) {
             geometries[i] = g = new HakunaGeometryDuckDB();
+            inPlace[i] = new HakunaGeometryDuckDBInPlace(allocator);
         }
         long d = data[i];
         int length = DuckDBVectors.getStringLength(d, row);
-        return g.reset(DuckDBVectors.getStringAddress(d, row, length), length);
+        long address = DuckDBVectors.getStringAddress(d, row, length);
+        return g.reset(address, length).isTransformableInPlace() ? inPlace[i].reset(address, length) : g;
     }
 
     @Override

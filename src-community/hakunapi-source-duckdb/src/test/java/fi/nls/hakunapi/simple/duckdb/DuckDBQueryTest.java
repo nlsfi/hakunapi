@@ -10,12 +10,15 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.sql.SQLTransientException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntFunction;
+import java.util.stream.IntStream;
 
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -449,9 +452,9 @@ public class DuckDBQueryTest {
         }
     }
 
-    /** A slow reader runs out of time too, and closing a stream in time leaves nothing scheduled */
+    /** A slow reader does not run out of time, and nothing is left scheduled while it reads or after closing */
     @Test
-    public void testTimeoutCoversTheWholeStream() throws Exception {
+    public void testTimeoutCountsOnlyTheTimeInDuckDB() throws Exception {
         try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
                 QueryTimeout timeout = new QueryTimeout(1)) {
             SimpleDuckDB producer = new SimpleDuckDB(db, timeout);
@@ -461,12 +464,66 @@ public class DuckDBQueryTest {
 
             try (FeatureStream fs = producer.getFeatures(request(LimitParam.UNLIMITED), col)) {
                 assertTrue(fs.hasNext());
+                assertEquals(0, timeout.getPendingCount());
                 Thread.sleep(1100);
-                assertThrows(IllegalStateException.class, () -> {
+                int n = 0;
+                while (fs.hasNext()) {
+                    fs.next();
+                    n++;
+                }
+                assertEquals(MANY, n);
+            }
+            assertEquals(0, timeout.getPendingCount());
+        }
+    }
+
+    @Test
+    public void testFailureInTheMiddleIsThrown() throws Exception {
+        String failing = "SELECT CASE WHEN i < 3000000 THEN i ELSE error('broken') END FROM range(100000000) t(i)";
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of());
+                QueryTimeout timeout = new QueryTimeout(0)) {
+            DuckDBConnection c = db.connect();
+            QueryTimeout.Deadline deadline = timeout.start(c);
+            DuckDBPreparedStatement ps = c.prepare(failing);
+            try (FeatureStream fs = new DuckDBFeatureStream(c, ps, ps.executeStreaming(), List.of(), deadline)) {
+                assertTrue(fs.hasNext());
+                IllegalStateException e = assertThrows(IllegalStateException.class, () -> {
                     while (fs.hasNext()) {
                         fs.next();
                     }
                 });
+                assertTrue(e.getCause().getMessage(), e.getCause().getMessage().contains("broken"));
+            }
+        }
+    }
+
+    /** Every parallel query gives all of its rows or an error, and the error tells that trying again may help */
+    @Test
+    public void testOutOfMemoryIsNotAnEmptyResult() throws Exception {
+        // Text that has to be sorted and cannot go to the disk
+        String large = "SELECT repeat(md5(i::VARCHAR), 20) AS s FROM range(" + MANY + ") t(i) ORDER BY s";
+        try (DuckDBDatabase db = new DuckDBDatabase(lib, Map.of("memory_limit", "8MB", "temp_directory", "", "threads", "1"));
+                QueryTimeout timeout = new QueryTimeout(0)) {
+            IntFunction<Object> query = __ -> {
+                int n = 0;
+                try {
+                    DuckDBConnection c = db.connect();
+                    QueryTimeout.Deadline deadline = timeout.start(c);
+                    DuckDBPreparedStatement ps = c.prepare(large);
+                    try (FeatureStream fs = new DuckDBFeatureStream(c, ps, ps.executeStreaming(), List.of(), deadline)) {
+                        for (; fs.hasNext(); n++) {
+                            fs.next();
+                        }
+                    }
+                } catch (Exception e) {
+                    return e instanceof IllegalStateException ? e.getCause() : QueryErrors.typed(e);
+                }
+                return n;
+            };
+            List<Object> results = IntStream.range(0, 12).parallel().mapToObj(query).toList();
+            assertTrue(results.toString(), results.stream().anyMatch(it -> it instanceof SQLTransientException));
+            for (Object result : results) {
+                assertTrue(result.toString(), result instanceof SQLTransientException || result.equals(MANY));
             }
         }
     }

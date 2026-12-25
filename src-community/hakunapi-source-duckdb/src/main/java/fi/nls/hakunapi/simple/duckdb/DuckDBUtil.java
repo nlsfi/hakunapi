@@ -26,7 +26,6 @@ import fi.nls.hakunapi.simple.duckdb.filter.DuckDBCrosses;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBDisjoint;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBEquals;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBIntersects;
-import fi.nls.hakunapi.simple.duckdb.filter.DuckDBIntersectsIndex;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBOverlaps;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBTouches;
 import fi.nls.hakunapi.simple.duckdb.filter.DuckDBWithin;
@@ -45,6 +44,9 @@ import fi.nls.hakunapi.simple.duckdb.filter.SQLNotEqualTo;
 import fi.nls.hakunapi.simple.duckdb.filter.SQLOr;
 
 public class DuckDBUtil {
+
+    /** The column read_parquet adds when asked to: the number of the row in its file */
+    static final String ROW_NUMBER = "file_row_number";
 
     private static final EnumMap<FilterOp, SQLFilter> FILTERS;
     static {
@@ -65,7 +67,7 @@ public class DuckDBUtil {
         FILTERS.put(FilterOp.AND, new SQLAnd(FILTERS));
         FILTERS.put(FilterOp.NOT, new SQLNot(FILTERS));
 
-        FILTERS.put(FilterOp.INTERSECTS_INDEX, new DuckDBIntersectsIndex());
+        FILTERS.put(FilterOp.INTERSECTS_INDEX, new DuckDBIntersects());
         FILTERS.put(FilterOp.INTERSECTS, new DuckDBIntersects());
         FILTERS.put(FilterOp.EQUALS, new DuckDBEquals());
         FILTERS.put(FilterOp.DISJOINT, new DuckDBDisjoint());
@@ -149,6 +151,32 @@ public class DuckDBUtil {
         query.append(" FROM read_parquet(");
         query.append(toFiles(parquetPaths));
         query.append(") AS ");
+        query.append(SQLUtil.quote(table));
+    }
+
+    /**
+     * The rows of a page deep in an order. A sort carries all the columns it is given, so finding the
+     * page with the full rows reads and carries every column of every row before the page. This finds
+     * it with the row numbers and the ordered columns alone, and reads the rest for its rows only.
+     *
+     * <p>The filters are in the inner query, so they are bound once, as with {@link #where}.
+     */
+    static void fromPage(StringBuilder query, String[] parquetPaths, String table, List<Filter> filters,
+            List<OrderBy> orderBy, int limit, int offset) {
+        fromNumbered(query, parquetPaths, table);
+        query.append(" WHERE ").append(SQLUtil.toSQL(table, ROW_NUMBER)).append(" IN (SELECT ");
+        query.append(SQLUtil.toSQL(table, ROW_NUMBER));
+        fromNumbered(query, parquetPaths, table);
+        where(query, filters);
+        orderBy(query, orderBy);
+        limit(query, limit);
+        offset(query, offset);
+        query.append(')');
+        orderBy(query, orderBy);
+    }
+
+    private static void fromNumbered(StringBuilder query, String[] parquetPaths, String table) {
+        query.append(" FROM read_parquet(").append(toFiles(parquetPaths)).append(", file_row_number = true) AS ");
         query.append(SQLUtil.quote(table));
     }
 

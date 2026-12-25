@@ -30,11 +30,11 @@ public class HakunaGeometryDuckDB implements HakunaGeometry {
     private static final ValueLayout.OfDouble DOUBLE_LE = ValueLayout.JAVA_DOUBLE_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
     private static final ValueLayout.OfDouble DOUBLE_BE = ValueLayout.JAVA_DOUBLE_UNALIGNED.withOrder(ByteOrder.BIG_ENDIAN);
 
-    private long address;
-    private int length;
-    private int type;
-    private int dimension;
-    private long dataStart;
+    protected long address;
+    protected int length;
+    protected int type;
+    protected int dimension;
+    protected long dataStart;
 
     // Read cursor, and the byte order of the (sub)geometry under it
     private long pos;
@@ -65,7 +65,7 @@ public class HakunaGeometryDuckDB implements HakunaGeometry {
     public void write(GeometryWriter writer) throws Exception {
         pos = dataStart;
         littleEndian = DuckDBVectors.ALL.get(ValueLayout.JAVA_BYTE, address) != 0;
-        final int srid = 0;
+        final int srid = getSrid();
         final int n;
         switch (type) {
         case 1:
@@ -172,6 +172,56 @@ public class HakunaGeometryDuckDB implements HakunaGeometry {
         double v = DuckDBVectors.ALL.get(littleEndian ? DOUBLE_LE : DOUBLE_BE, pos);
         pos += 8;
         return v;
+    }
+
+    /**
+     * Whether changing the coordinates in place gives what a transformed {@link #toJTSGeometry()}
+     * does. JTS drops points with a NaN, writes an empty polygon as one with an empty shell, and closes
+     * open rings.
+     */
+    public boolean isTransformableInPlace() {
+        if (dimension != 2 || type < 1 || type > 6) {
+            return false;
+        }
+        pos = dataStart;
+        littleEndian = DuckDBVectors.ALL.get(ValueLayout.JAVA_BYTE, address) != 0;
+        if (type <= 3) {
+            return isPlain(type);
+        }
+        final int n = readInt();
+        for (int i = 0; i < n; i++) {
+            readHeader();
+            if (!isPlain(type - 3)) {
+                return false;
+            }
+        }
+        return n > 0;
+    }
+
+    /** Skips the part at the cursor */
+    private boolean isPlain(int partType) {
+        if (partType == 1) {
+            return !Double.isNaN(readDouble()) && !Double.isNaN(readDouble());
+        }
+        if (partType == 2) {
+            final int n = readInt();
+            pos += 16L * n;
+            return n > 1;
+        }
+        final int rings = readInt();
+        for (int i = 0; i < rings; i++) {
+            final int n = readInt();
+            if (n < 4) {
+                return false;
+            }
+            double x = readDouble();
+            double y = readDouble();
+            pos += 16L * (n - 2);
+            if (x != readDouble() || y != readDouble()) {
+                return false;
+            }
+        }
+        return rings > 0;
     }
 
     /** Plain WKB, copied out: without an SRID it is valid EWKB as it is */

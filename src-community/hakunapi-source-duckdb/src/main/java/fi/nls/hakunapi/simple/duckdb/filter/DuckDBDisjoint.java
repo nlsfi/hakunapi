@@ -7,4 +7,9 @@ public class DuckDBDisjoint extends DuckDBGeometryFunction {
         return "ST_Disjoint";
     }
 
+    @Override
+    protected boolean impliesEnvelopesIntersect() {
+        return false;
+    }
+
 }

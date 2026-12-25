@@ -31,6 +31,12 @@ public class SimpleDuckDB implements FeatureProducer {
 
     private static final Logger LOG = LoggerFactory.getLogger(SimpleDuckDB.class);
 
+    /**
+     * The offset from which a page is searched for before it is read, see DuckDBUtil.fromPage. DuckDB
+     * finds an earlier page with a heap of the best rows, which is as fast.
+     */
+    static final int DEEP_OFFSET = 5000;
+
     private final DuckDBDatabase db;
 
     private final QueryTimeout timeout;
@@ -56,13 +62,19 @@ public class SimpleDuckDB implements FeatureProducer {
 
         StringBuilder q = new StringBuilder();
         List<ValueMapper> mappers = DuckDBUtil.select(q, col.getProperties(), ctx);
-        DuckDBUtil.from(q, ft.getParquetPaths(), ft.getPrimaryTable());
-        DuckDBUtil.where(q, filters);
-        if (limit != LimitParam.UNLIMITED) {
-            DuckDBUtil.orderBy(q, col.getOrderBy());
-            // Limit by n + 1 so that we know if there's next
-            DuckDBUtil.limit(q, limit + 1);
-            DuckDBUtil.offset(q, request.getOffset());
+        // Limit by n + 1 so that we know if there's next
+        if (limit != LimitParam.UNLIMITED && request.getOffset() >= DEEP_OFFSET && ft.isRowNumbered()
+                && col.getOrderBy() != null && !col.getOrderBy().isEmpty()) {
+            DuckDBUtil.fromPage(q, ft.getParquetPaths(), ft.getPrimaryTable(), filters, col.getOrderBy(),
+                    limit + 1, request.getOffset());
+        } else {
+            DuckDBUtil.from(q, ft.getParquetPaths(), ft.getPrimaryTable());
+            DuckDBUtil.where(q, filters);
+            if (limit != LimitParam.UNLIMITED) {
+                DuckDBUtil.orderBy(q, col.getOrderBy());
+                DuckDBUtil.limit(q, limit + 1);
+                DuckDBUtil.offset(q, request.getOffset());
+            }
         }
         String query = q.toString();
 
@@ -86,7 +98,7 @@ public class SimpleDuckDB implements FeatureProducer {
             if (deadline != null && deadline.isExpired()) {
                 throw deadline.exceeded(e);
             }
-            throw e;
+            throw QueryErrors.typed(e);
         }
     }
 
@@ -117,7 +129,7 @@ public class SimpleDuckDB implements FeatureProducer {
                 if (deadline.isExpired()) {
                     throw deadline.exceeded(e);
                 }
-                throw e;
+                throw QueryErrors.typed(e);
             }
         }
     }

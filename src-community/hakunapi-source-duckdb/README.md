@@ -78,17 +78,16 @@ duckdb.temp_directory=/var/tmp/hakunapi-duckdb
 duckdb.query_timeout=300
 ```
 
-The limit covers a query's whole life, not only the time DuckDB works: a client that reads slowly
-counts too, so raise it (or use 0) if large downloads over slow links are expected. A running query
-is interrupted; a reader that is just slow fails when the next batch of rows (2048) is asked for.
-Neither can cut a write to the client that is blocked, that is the servlet container's timeout, and
-an interrupt takes effect only between DuckDB's units of work, not inside a hanging remote read.
+The limit is for the time DuckDB works on a query. The time a client takes to read the response is not
+counted; a client that stops reading is for the servlet container to drop. A running query is interrupted,
+which takes effect only between DuckDB's units of work, not inside a hanging remote read.
 
-A query that runs out of time before anything has been sent is an error response (500). After that
-the status is already 200 and the response is left unfinished: a GeoJSON document is not closed,
-while in formats without an end marker, such as CSV, the cut does not show in the body. HTML, GeoPackage
-and Smile output is finished from the rows read so far and sent with status 200, also when nothing had
-been sent yet: such a page or file looks complete but is not.
+## Failed queries
+
+A query that fails before anything has been sent is an error response: 504 when it ran out of time, 503 with
+`Retry-After` when DuckDB ran out of memory (it may succeed when other queries have ended), otherwise 500. After that
+the status is already 200, so the connection is cut and the client sees that the response failed (a proxy in between
+must use HTTP/1.1).
 
 ## S3
 
@@ -114,6 +113,19 @@ The values become the `KEY_ID`, `SECRET`, `REGION`, `ENDPOINT`, `URL_STYLE` and 
 DuckDB's [S3 secret](https://duckdb.org/docs/stable/core_extensions/httpfs/s3api).
 
 Give the source a key that can only read, and only the buckets it serves.
+
+## Metadata cache of remote files
+
+DuckDB asks a remote file's size and version again for every query. When the files never change
+under their URL, it can remember them instead, which saves a request per file and query:
+
+```properties
+# default false
+duckdb.enable_http_metadata_cache=true
+```
+
+Do not set this for a file that is replaced in place: DuckDB would keep reading it by the old size
+until a restart, which fails or returns wrong data.
 
 ## File access
 
@@ -231,11 +243,13 @@ GeoParquet read performance comes from row-group / page pruning, not from the WK
 
 - **GeoParquet 1.1 covering bbox column** — a `struct<xmin,ymin,xmax,ymax>` column, by default the one
   named `bbox`; set another with `collections.<id>.geometry.bbox=<column>`. The default is used only
-  when the file has it, a configured column must exist. When present the BBOX filter emits a
-  predicate against the struct fields so DuckDB can prune row groups, with an exact `ST_Intersects`
-  refinement. Like the id and geometry columns it is never discovered as a property by `*`.
+  when the file has it, a configured column must exist. Every spatial filter that can only be true when the
+  envelopes intersect (all but disjoint; also the `bbox` parameter) starts with a comparison of the
+  struct fields, so DuckDB can prune row groups, and the exact predicate is computed for the rest. The
+  column must cover its geometry: a feature whose bbox is too small, or null, is not found.
+  Like the id and geometry columns it is never discovered as a property by `*`.
 - **GeoParquet 2.0 native `GEOMETRY` type** — DuckDB prunes on the geometry column's own statistics;
-  the BBOX filter falls back to `ST_Intersects` only.
+  the filter is the exact predicate only.
 
 ## Notes / current limitations
 

@@ -2,6 +2,7 @@ package fi.nls.hakunapi.simple.duckdb.capi;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SegmentAllocator;
 import java.lang.foreign.ValueLayout;
 import java.sql.SQLException;
 
@@ -12,6 +13,7 @@ import java.sql.SQLException;
 public class DuckDBResult implements AutoCloseable {
 
     private final DuckDBLibrary lib;
+    private final Arena arena;
     private final MemorySegment result;
     private final MemorySegment chunkHolder;
 
@@ -54,6 +56,7 @@ public class DuckDBResult implements AutoCloseable {
 
     private DuckDBResult(DuckDBLibrary lib, Arena arena, MemorySegment result) throws Throwable {
         this.lib = lib;
+        this.arena = arena;
         this.result = result;
         this.chunkHolder = arena.allocate(ValueLayout.ADDRESS);
 
@@ -79,6 +82,11 @@ public class DuckDBResult implements AutoCloseable {
                 lib.destroy_logical_type.invokeExact(typeHolder);
             }
         }
+    }
+
+    /** Native memory that lives as long as the connection */
+    public SegmentAllocator getAllocator() {
+        return arena;
     }
 
     public int getColumnCount() {

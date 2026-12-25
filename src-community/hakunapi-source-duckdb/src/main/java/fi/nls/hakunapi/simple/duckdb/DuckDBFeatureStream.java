@@ -4,9 +4,6 @@ import java.lang.foreign.MemorySegment;
 import java.sql.SQLException;
 import java.util.List;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.ObjectArrayValueContainer;
 import fi.nls.hakunapi.core.ValueContainer;
@@ -28,12 +25,10 @@ import fi.nls.hakunapi.simple.duckdb.capi.DuckDBResult;
  * <p>Owns the connection and everything opened through it, and is confined to the thread that
  * opened them.
  *
- * <p>Running out of {@link QueryTimeout} is thrown, not logged as the end of the stream, so that a
- * cut off result is not written out as a complete one.
+ * <p>A failure is thrown, not logged as the end of the stream, so that a cut off result is not
+ * written out as a complete one.
  */
 public class DuckDBFeatureStream implements FeatureStream {
-
-    private static final Logger LOG = LoggerFactory.getLogger(DuckDBFeatureStream.class);
 
     private final DuckDBConnection c;
     private final DuckDBPreparedStatement ps;
@@ -58,6 +53,7 @@ public class DuckDBFeatureStream implements FeatureStream {
         this.mappers = mappers;
         this.deadline = deadline;
         this.container = new ObjectArrayValueContainer(mappers.size());
+        deadline.pause();
     }
 
     @Override
@@ -70,8 +66,8 @@ public class DuckDBFeatureStream implements FeatureStream {
         }
         try {
             if (++row >= size) {
-                MemorySegment chunk = rs.fetchChunk();
-                // Checked even without an error: nothing was running to interrupt if the reader was slow
+                MemorySegment chunk = fetchChunk();
+                // Checked even without an error: an interrupt that came too late for this chunk
                 if (deadline.isExpired()) {
                     throw new SQLException("Out of time");
                 }
@@ -95,8 +91,16 @@ public class DuckDBFeatureStream implements FeatureStream {
             if (expired) {
                 throw deadline.exceeded(e);
             }
-            LOG.error("Failed to retrieve more features", e);
-            return false;
+            throw new IllegalStateException("Failed to retrieve more features", QueryErrors.typed(e));
+        }
+    }
+
+    private MemorySegment fetchChunk() throws SQLException {
+        deadline.resume();
+        try {
+            return rs.fetchChunk();
+        } finally {
+            deadline.pause();
         }
     }
 
