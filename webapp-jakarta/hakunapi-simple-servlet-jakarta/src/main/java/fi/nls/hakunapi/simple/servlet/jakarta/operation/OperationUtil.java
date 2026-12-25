@@ -1,5 +1,6 @@
 package fi.nls.hakunapi.simple.servlet.jakarta.operation;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,13 +13,20 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Request;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.SecurityContext;
 import jakarta.ws.rs.core.UriInfo;
 import jakarta.ws.rs.core.Variant;
 
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.OutputFormat;
+import fi.nls.hakunapi.core.extension.ApiExtension;
+import fi.nls.hakunapi.core.extension.RequestContext;
 import fi.nls.hakunapi.core.i18n.LangNegotiation;
+import fi.nls.hakunapi.core.param.LangParam;
 import fi.nls.hakunapi.core.util.U;
+import fi.nls.hakunapi.simple.servlet.jakarta.ResponseUtil;
 
 public class OperationUtil {
 
@@ -47,6 +55,40 @@ public class OperationUtil {
      */
     public static String resolveLang(FeatureServiceConfig service, String langParam, HttpHeaders headers) {
         return LangNegotiation.resolve(service.getLanguages(), langParam, getAcceptableLanguages(headers));
+    }
+
+    public static RequestContext getRequestContext(FeatureServiceConfig service, UriInfo uriInfo, HttpHeaders headers,
+            SecurityContext security) {
+        List<String> languages = new ArrayList<>();
+        String lang = uriInfo.getQueryParameters().getFirst(LangParam.PARAM_NAME);
+        if (lang != null && !lang.isBlank()) {
+            languages.add(lang);
+        }
+        languages.addAll(getAcceptableLanguages(headers));
+        return new RequestContext(service.getCurrentServerURL(headers::getHeaderString), uriInfo.getPath(), languages,
+                security.getUserPrincipal(), headers::getHeaderString);
+    }
+
+    /** Query parameters for the links of an extension's collections: lang as asked, the extension has its own languages */
+    public static Map<String, String> getExtensionQueryParams(FeatureServiceConfig service, UriInfo uriInfo) {
+        Map<String, String> queryParams = getQueryParams(service, uriInfo);
+        String lang = uriInfo.getQueryParameters().getFirst(LangParam.PARAM_NAME);
+        if (lang != null && !lang.isBlank()) {
+            queryParams.put(LangParam.PARAM_NAME, lang);
+        }
+        return queryParams;
+    }
+
+    /** The 404 also of a collection that is hidden from the one asking: someone else may get another answer */
+    public static Response unknownCollection(FeatureServiceConfig service) {
+        Response notFound = ResponseUtil.exception(Status.NOT_FOUND, "Unknown collection");
+        return isPerRequester(service)
+                ? Response.fromResponse(notFound).header("Cache-Control", "private").build()
+                : notFound;
+    }
+
+    public static boolean isPerRequester(FeatureServiceConfig service) {
+        return service.getApiExtensions().stream().anyMatch(ApiExtension::isPerRequester);
     }
 
     public static Map<String, String> getQueryParams(FeatureServiceConfig service, UriInfo uriInfo) {

@@ -1,0 +1,1116 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$comment": "Bundled from https://schemas.opengis.net/ogcapi/records/part1/1.0/openapi/schemas/ and the Features schemas it refers to. OpenAPI nullable is written as type null. Null is taken out of time itself, where it would match both branches of the oneOf. One change: a feature may have a null geometry, as RFC 7946 and the Records standard (Req 56, note 1) say but the Features schema does not.",
+ "$defs": {
+  "records-recordGeoJSON": {
+   "type": "object",
+   "required": [
+    "id",
+    "type",
+    "geometry",
+    "properties"
+   ],
+   "properties": {
+    "id": {
+     "oneOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      }
+     ]
+    },
+    "type": {
+     "type": "string",
+     "enum": [
+      "Feature"
+     ]
+    },
+    "time": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "$ref": "#/$defs/records-time"
+      }
+     ]
+    },
+    "geometry": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "$ref": "#/$defs/features-geometryGeoJSON"
+      }
+     ]
+    },
+    "conformsTo": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "properties": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "allOf": [
+        {
+         "type": "object"
+        },
+        {
+         "$ref": "#/$defs/records-recordCommonProperties"
+        }
+       ]
+      }
+     ]
+    },
+    "links": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/records-link"
+     }
+    },
+    "linkTemplates": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/records-linkTemplate"
+     }
+    }
+   }
+  },
+  "records-time": {
+   "type": "object",
+   "properties": {
+    "date": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "timestamp": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+    },
+    "interval": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 2,
+     "items": {
+      "oneOf": [
+       {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+       },
+       {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+       },
+       {
+        "type": "string",
+        "enum": [
+         ".."
+        ]
+       }
+      ]
+     }
+    },
+    "resolution": {
+     "type": "string"
+    }
+   }
+  },
+  "features-geometryGeoJSON": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/features-pointGeoJSON"
+    },
+    {
+     "$ref": "#/$defs/features-multipointGeoJSON"
+    },
+    {
+     "$ref": "#/$defs/features-linestringGeoJSON"
+    },
+    {
+     "$ref": "#/$defs/features-multilinestringGeoJSON"
+    },
+    {
+     "$ref": "#/$defs/features-polygonGeoJSON"
+    },
+    {
+     "$ref": "#/$defs/features-multipolygonGeoJSON"
+    },
+    {
+     "$ref": "#/$defs/features-geometrycollectionGeoJSON"
+    }
+   ]
+  },
+  "features-pointGeoJSON": {
+   "type": "object",
+   "required": [
+    "type",
+    "coordinates"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "Point"
+     ]
+    },
+    "coordinates": {
+     "type": "array",
+     "minItems": 2,
+     "items": {
+      "type": "number"
+     }
+    }
+   }
+  },
+  "features-multipointGeoJSON": {
+   "type": "object",
+   "required": [
+    "type",
+    "coordinates"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "MultiPoint"
+     ]
+    },
+    "coordinates": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+       "type": "number"
+      }
+     }
+    }
+   }
+  },
+  "features-linestringGeoJSON": {
+   "type": "object",
+   "required": [
+    "type",
+    "coordinates"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "LineString"
+     ]
+    },
+    "coordinates": {
+     "type": "array",
+     "minItems": 2,
+     "items": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+       "type": "number"
+      }
+     }
+    }
+   }
+  },
+  "features-multilinestringGeoJSON": {
+   "type": "object",
+   "required": [
+    "type",
+    "coordinates"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "MultiLineString"
+     ]
+    },
+    "coordinates": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+       "type": "array",
+       "minItems": 2,
+       "items": {
+        "type": "number"
+       }
+      }
+     }
+    }
+   }
+  },
+  "features-polygonGeoJSON": {
+   "type": "object",
+   "required": [
+    "type",
+    "coordinates"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "Polygon"
+     ]
+    },
+    "coordinates": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+       "type": "array",
+       "minItems": 2,
+       "items": {
+        "type": "number"
+       }
+      }
+     }
+    }
+   }
+  },
+  "features-multipolygonGeoJSON": {
+   "type": "object",
+   "required": [
+    "type",
+    "coordinates"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "MultiPolygon"
+     ]
+    },
+    "coordinates": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "minItems": 4,
+       "items": {
+        "type": "array",
+        "minItems": 2,
+        "items": {
+         "type": "number"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "features-geometrycollectionGeoJSON": {
+   "type": "object",
+   "required": [
+    "type",
+    "geometries"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "GeometryCollection"
+     ]
+    },
+    "geometries": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/features-geometryGeoJSON"
+     }
+    }
+   }
+  },
+  "records-recordCommonProperties": {
+   "type": "object",
+   "properties": {
+    "created": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "updated": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "type": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "keywords": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "themes": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "$ref": "#/$defs/records-theme"
+     }
+    },
+    "language": {
+     "$ref": "#/$defs/records-language"
+    },
+    "languages": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/records-language"
+     }
+    },
+    "resourceLanguages": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/records-language"
+     }
+    },
+    "externalIds": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "scheme": {
+        "type": "string"
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "value"
+      ]
+     }
+    },
+    "formats": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/records-format"
+     }
+    },
+    "contacts": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/records-contact"
+     }
+    },
+    "license": {
+     "$ref": "#/$defs/records-license"
+    },
+    "rights": {
+     "type": "string"
+    }
+   }
+  },
+  "records-theme": {
+   "type": "object",
+   "required": [
+    "concepts",
+    "scheme"
+   ],
+   "properties": {
+    "concepts": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "required": [
+       "id"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "description": {
+        "type": "string"
+       },
+       "url": {
+        "type": "string",
+        "format": "uri"
+       }
+      }
+     }
+    },
+    "scheme": {
+     "type": "string"
+    }
+   }
+  },
+  "records-language": {
+   "type": "object",
+   "required": [
+    "code"
+   ],
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string",
+     "minLength": 1
+    },
+    "alternate": {
+     "type": "string"
+    },
+    "dir": {
+     "type": "string",
+     "enum": [
+      "ltr",
+      "rtl",
+      "ttb",
+      "btt"
+     ],
+     "default": "ltr"
+    }
+   }
+  },
+  "records-format": {
+   "type": "object",
+   "anyOf": [
+    {
+     "required": [
+      "name"
+     ]
+    },
+    {
+     "required": [
+      "mediaType"
+     ]
+    }
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "mediaType": {
+     "type": "string"
+    }
+   }
+  },
+  "records-contact": {
+   "type": "object",
+   "anyOf": [
+    {
+     "required": [
+      "name"
+     ]
+    },
+    {
+     "required": [
+      "organization"
+     ]
+    }
+   ],
+   "properties": {
+    "identifier": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "position": {
+     "type": "string"
+    },
+    "organization": {
+     "type": "string"
+    },
+    "logo": {
+     "allOf": [
+      {
+       "$ref": "#/$defs/records-link"
+      },
+      {
+       "type": "object",
+       "required": [
+        "rel",
+        "type"
+       ],
+       "properties": {
+        "rel": {
+         "enum": [
+          "icon"
+         ]
+        }
+       }
+      }
+     ]
+    },
+    "phones": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "value"
+      ],
+      "properties": {
+       "value": {
+        "type": "string",
+        "pattern": "^\\+[1-9]{1}[0-9]{3,14}$"
+       },
+       "roles": {
+        "$ref": "#/$defs/records-roles"
+       }
+      }
+     }
+    },
+    "emails": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "value"
+      ],
+      "properties": {
+       "value": {
+        "type": "string",
+        "format": "email"
+       },
+       "roles": {
+        "$ref": "#/$defs/records-roles"
+       }
+      }
+     }
+    },
+    "addresses": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "deliveryPoint": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "city": {
+        "type": "string"
+       },
+       "administrativeArea": {
+        "type": "string"
+       },
+       "postalCode": {
+        "type": "string"
+       },
+       "country": {
+        "type": "string"
+       },
+       "roles": {
+        "$ref": "#/$defs/records-roles"
+       }
+      }
+     }
+    },
+    "links": {
+     "type": "array",
+     "items": {
+      "allOf": [
+       {
+        "$ref": "#/$defs/records-link"
+       },
+       {
+        "type": "object",
+        "required": [
+         "type"
+        ]
+       }
+      ]
+     }
+    },
+    "hoursOfService": {
+     "type": "string"
+    },
+    "contactInstructions": {
+     "type": "string"
+    },
+    "roles": {
+     "$ref": "#/$defs/records-roles"
+    }
+   }
+  },
+  "records-link": {
+   "type": "object",
+   "allOf": [
+    {
+     "$ref": "#/$defs/records-linkBase"
+    },
+    {
+     "type": "object",
+     "required": [
+      "href"
+     ],
+     "properties": {
+      "href": {
+       "type": "string",
+       "format": "uri"
+      }
+     }
+    }
+   ]
+  },
+  "records-linkBase": {
+   "type": "object",
+   "properties": {
+    "rel": {
+     "type": "string"
+    },
+    "type": {
+     "type": "string"
+    },
+    "hreflang": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "length": {
+     "type": "integer"
+    },
+    "profile": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "created": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "updated": {
+     "type": "string",
+     "format": "date-time"
+    }
+   }
+  },
+  "records-roles": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "string"
+   }
+  },
+  "records-license": {
+   "type": "string"
+  },
+  "records-linkTemplate": {
+   "allOf": [
+    {
+     "$ref": "#/$defs/records-linkBase"
+    },
+    {
+     "type": "object",
+     "required": [
+      "uriTemplate"
+     ],
+     "properties": {
+      "uriTemplate": {
+       "type": "string"
+      },
+      "varBase": {
+       "type": "string",
+       "format": "uri-reference"
+      },
+      "variables": {
+       "type": "object"
+      }
+     }
+    }
+   ]
+  },
+  "records-recordCollectionGeoJSON": {
+   "allOf": [
+    {
+     "$ref": "#/$defs/features-featureCollectionGeoJSON"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "features": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/records-recordGeoJSON"
+       }
+      },
+      "linkTemplates": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/records-linkTemplate"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "features-featureCollectionGeoJSON": {
+   "type": "object",
+   "required": [
+    "type",
+    "features"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "FeatureCollection"
+     ]
+    },
+    "features": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/features-featureGeoJSON"
+     }
+    },
+    "links": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/features-link"
+     }
+    },
+    "timeStamp": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "numberMatched": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "numberReturned": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
+  "features-featureGeoJSON": {
+   "type": "object",
+   "required": [
+    "type",
+    "geometry",
+    "properties"
+   ],
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "Feature"
+     ]
+    },
+    "geometry": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "$ref": "#/$defs/features-geometryGeoJSON"
+      }
+     ]
+    },
+    "properties": {
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "id": {
+     "oneOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      }
+     ]
+    },
+    "links": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/features-link"
+     }
+    }
+   }
+  },
+  "features-link": {
+   "type": "object",
+   "required": [
+    "href",
+    "rel"
+   ],
+   "properties": {
+    "href": {
+     "type": "string"
+    },
+    "rel": {
+     "type": "string"
+    },
+    "type": {
+     "type": "string"
+    },
+    "hreflang": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "length": {
+     "type": "integer"
+    }
+   }
+  },
+  "records-catalog": {
+   "allOf": [
+    {
+     "$ref": "#/$defs/features-collection"
+    },
+    {
+     "$ref": "#/$defs/records-catalogCommonProperties"
+    },
+    {
+     "type": "object",
+     "properties": {
+      "itemType": {
+       "oneOf": [
+        {
+         "type": "string",
+         "enum": [
+          "record",
+          "catalog"
+         ]
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "enum": [
+           "record",
+           "catalog"
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "features-collection": {
+   "type": "object",
+   "required": [
+    "id",
+    "links"
+   ],
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "links": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/features-link"
+     }
+    },
+    "extent": {
+     "$ref": "#/$defs/features-extent"
+    },
+    "itemType": {
+     "type": "string",
+     "default": "feature"
+    },
+    "crs": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "default": [
+      "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+     ]
+    }
+   }
+  },
+  "features-extent": {
+   "type": "object",
+   "properties": {
+    "spatial": {
+     "type": "object",
+     "properties": {
+      "bbox": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "array",
+        "oneOf": [
+         {
+          "minItems": 4,
+          "maxItems": 4
+         },
+         {
+          "minItems": 6,
+          "maxItems": 6
+         }
+        ],
+        "items": {
+         "type": "number"
+        }
+       }
+      },
+      "crs": {
+       "type": "string",
+       "enum": [
+        "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+        "http://www.opengis.net/def/crs/OGC/0/CRS84h"
+       ],
+       "default": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+      }
+     }
+    },
+    "temporal": {
+     "type": "object",
+     "properties": {
+      "interval": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "format": "date-time"
+        }
+       }
+      },
+      "trs": {
+       "type": "string",
+       "enum": [
+        "http://www.opengis.net/def/uom/ISO-8601/0/Gregorian"
+       ],
+       "default": "http://www.opengis.net/def/uom/ISO-8601/0/Gregorian"
+      }
+     }
+    }
+   }
+  },
+  "records-catalogCommonProperties": {
+   "allOf": [
+    {
+     "$ref": "#/$defs/records-recordCommonProperties"
+    },
+    {
+     "type": "object",
+     "required": [
+      "type"
+     ],
+     "properties": {
+      "type": {
+       "type": "string",
+       "enum": [
+        "Collection"
+       ]
+      },
+      "conformsTo": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "recordsArrayName": {
+       "type": "string",
+       "default": "records"
+      },
+      "records": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      },
+      "links": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/records-link"
+       }
+      },
+      "linkTemplates": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/records-linkTemplate"
+       }
+      },
+      "defaultSortOrder": {
+       "$ref": "#/$defs/records-defaultSortOrder"
+      },
+      "schemes": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/records-scheme"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "records-defaultSortOrder": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "field",
+     "direction"
+    ],
+    "properties": {
+     "field": {
+      "type": "string"
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "asc",
+       "desc"
+      ]
+     }
+    }
+   }
+  },
+  "records-scheme": {
+   "type": "object",
+   "required": [
+    "scheme-id",
+    "namespace"
+   ],
+   "properties": {
+    "scheme-id": {
+     "type": "string"
+    },
+    "namespace": {
+     "type": "string"
+    },
+    "resolver": {
+     "type": "object"
+    }
+   }
+  }
+ }
+}

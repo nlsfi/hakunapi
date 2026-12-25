@@ -15,6 +15,7 @@
 		<module>hakunapi-smile</module>
 		<module>hakunapi-esbulk</module>
 		<module>hakunapi-flatgeobuf</module>
+		<module>hakunapi-records</module>
 		<module>hakunapi-tiles-core</module>
 		<module>hakunapi-tiles-servlet-jakarta</module>
 		<module>hakunapi-tiles-source-vectortile</module>

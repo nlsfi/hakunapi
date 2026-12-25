@@ -34,6 +34,18 @@ public enum ConformanceClass {
     // OGC Two Dimensional Tile Matrix Set (shared resource)
     TILEMATRIXSET("http://www.opengis.net/spec/tms/2.0/conf/tilematrixset"),
 
+    // OGC API - Records - Part 1: Core
+    RECORDS_RECORD_CORE("http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/record-core"),
+    RECORDS_RECORD_COLLECTION("http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/record-collection"),
+    RECORDS_QUERY_PARAMETERS("http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/record-core-query-parameters"),
+    // The standard spells it both ways: Table 4 and 7.5.1
+    RECORDS_API("http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/record-api"),
+    RECORDS_API_ALTERNATIVE("http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/records-api"),
+    RECORDS_SEARCHABLE_CATALOG("http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/searchable-catalog"),
+    RECORDS_JSON("http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/json"),
+    RECORDS_HTML("http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/html"),
+    RECORDS_OAS30("http://www.opengis.net/spec/ogcapi-records-1/1.0/conf/oas30"),
+
     //OGC API - Features - Part 2: Coordinate Reference Systems by Reference
     CRS("http://www.opengis.net/spec/ogcapi-features-2/1.0/conf/crs"),
 

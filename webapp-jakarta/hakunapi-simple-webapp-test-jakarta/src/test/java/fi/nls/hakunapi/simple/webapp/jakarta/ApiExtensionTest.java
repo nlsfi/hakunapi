@@ -9,9 +9,13 @@ import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.ServletContextEvent;
 import jakarta.ws.rs.core.Application;
@@ -25,6 +29,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import fi.nls.hakunapi.core.ConformanceClass;
+
+import com.jayway.jsonpath.JsonPath;
+
+import fi.nls.hakunapi.core.extension.ApiExtension;
+
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.media.StringSchema;
 
 public class ApiExtensionTest extends JerseyTest {
 
@@ -78,6 +89,7 @@ public class ApiExtensionTest extends JerseyTest {
 
 		Response unknownCollection = target("/collections/no-such-collection").request().get();
 		assertEquals(404, unknownCollection.getStatus());
+		assertEquals("private", unknownCollection.getHeaderString("Cache-Control"));
 		unknownCollection.close();
 
 		String featureCollection = target("/collections/test_collection").request().get(String.class);
@@ -129,6 +141,38 @@ public class ApiExtensionTest extends JerseyTest {
 		} finally {
 			plain.tearDown();
 		}
+	}
+
+	@Test
+	public void testCollectionProperties() {
+		for (String path : new String[] { "/collections/test_collection", "/collections" }) {
+			Response r = target(path).queryParam("lang", "sv").request("application/json").header("X-Test", "x").get();
+			assertEquals("private", r.getHeaderString("Cache-Control"));
+			String prefix = path.equals("/collections") ? "$.collections[?(@.id == 'test_collection')]" : "$";
+			String json = r.readEntity(String.class);
+			Object license = JsonPath.read(json, prefix + "." + TestApiExtensionFactory.COLLECTION_PROPERTY);
+			String value = license instanceof List<?> list ? (String) list.get(0) : (String) license;
+			assertEquals("test_collection " + path.substring(1) + " sv x", value);
+			assertFalse(json.contains("\"properties\""));
+		}
+		with(target("/api").request().get(String.class)).assertThat(
+				"$.components.schemas.collectionInfo.properties." + TestApiExtensionFactory.COLLECTION_PROPERTY + ".type",
+				equalTo("string"));
+	}
+
+	@Test
+	public void testCollectionPropertiesMustNotCollide() {
+		SimpleFeatureServiceConfig service = new SimpleFeatureServiceConfig(Map.of(), List.of(), List.of());
+		ApiExtension license = new TestApiExtensionFactory.TestApiExtension();
+		service.setApiExtensions(List.of(license));
+		assertThrows(IllegalArgumentException.class, () -> service.setApiExtensions(List.of(license, license)));
+		ApiExtension title = new TestApiExtensionFactory.TestApiExtension() {
+			@Override
+			public Map<String, Schema<?>> getCollectionPropertySchemas() {
+				return Map.of("title", new StringSchema());
+			}
+		};
+		assertThrows(IllegalArgumentException.class, () -> service.setApiExtensions(List.of(title)));
 	}
 
 }

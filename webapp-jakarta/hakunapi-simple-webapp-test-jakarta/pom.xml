@@ -40,6 +40,19 @@
 		</dependency>
 		<dependency>
 			<groupId>fi.nls.hakunapi</groupId>
+			<artifactId>hakunapi-records</artifactId>
+			<version>${project.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<!-- Validates records against the OGC schemas -->
+		<dependency>
+			<groupId>com.networknt</groupId>
+			<artifactId>json-schema-validator</artifactId>
+			<version>3.0.1</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>fi.nls.hakunapi</groupId>
 			<artifactId>hakunapi-tiles-servlet-jakarta</artifactId>
 			<version>${project.version}</version>
 			<scope>test</scope>

@@ -30,6 +30,7 @@ import jakarta.ws.rs.core.Request;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.ResponseBuilder;
 import jakarta.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.SecurityContext;
 import jakarta.ws.rs.core.StreamingOutput;
 import jakarta.ws.rs.core.UriInfo;
 
@@ -113,11 +114,12 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
     public Response handleHEAD(@PathParam("collectionId") String collectionId,
             @Context UriInfo uriInfo,
             @Context Request wsRequest,
-            @Context HttpHeaders headers) {
+            @Context HttpHeaders headers,
+            @Context SecurityContext security) {
         try {
             GetFeatureRequest request = parseRequest(service, collectionId, uriInfo, wsRequest, headers);
             if (request == null) {
-                return ResponseUtil.exception(Status.NOT_FOUND, "Unknown collection");
+                return CollectionItemsProvider.find(service, collectionId, null, uriInfo, wsRequest, headers, security);
             }
             GetFeatureCollection c = request.getCollections().get(0);
             FeatureType ft = c.getFt();
@@ -138,12 +140,13 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
     public Response handleGET(@PathParam("collectionId") String collectionId,
             @Context UriInfo uriInfo,
             @Context Request wsRequest,
-            @Context HttpHeaders headers) {
+            @Context HttpHeaders headers,
+            @Context SecurityContext security) {
         GetFeatureRequest request;
         try {
             request = parseRequest(service, collectionId, uriInfo, wsRequest, headers);
             if (request == null) {
-                return ResponseUtil.exception(Status.NOT_FOUND, "Unknown collection");
+                return CollectionItemsProvider.find(service, collectionId, null, uriInfo, wsRequest, headers, security);
             }
         } catch (IllegalArgumentException e) {
             return ResponseUtil.exception(Status.BAD_REQUEST, e.getMessage());

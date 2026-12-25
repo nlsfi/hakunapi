@@ -109,7 +109,7 @@ source-duckdb *(community)* declares no dependency for DuckDB: it calls the C AP
 | Mockito | 4.11.0 | Mocking framework | Mockito **5.x** is the current line (Java 11+ minimum). |
 | Jersey test framework | 3.1.11 | Jersey test container + in-memory test transport | |
 | JsonPath | 2.9.0 | JSONPath assertions in integration tests | |
-| json-schema-validator (networknt) | 3.0.1 | Validates JSON-FG output against the JSON-FG JSON Schema | |
+| json-schema-validator (networknt) | 3.0.1 | Validates JSON-FG output against the JSON-FG JSON Schema and records against the OGC API - Records schemas | |
 
 ### Dependency graph
 
@@ -296,6 +296,10 @@ Key differences between PostGIS and GeoPackage support in Hakunapi:
 [FlatGeobuf](https://flatgeobuf.org/) is a binary encoding of geographic features in a single file, with an optional packed Hilbert R-tree spatial index, designed for streaming and for random access over HTTP Range requests.
 
 The [`hakunapi-source-flatgeobuf`](../../src-community/hakunapi-source-flatgeobuf/README.md) module serves one collection per `.fgb` file, read through `hakunapi-bytes` from the local file system, over HTTP, or from an entry of a SOZip archive. The schema is read from the file header, so a collection needs only the file (`db`) and the id column (`id.mapping`). Only Polygon and MultiPolygon geometries are currently supported. The module reads files with the FFM API and is therefore built and usable on Java 22 or later only. The module is not bundled in the reference `hakunapi-simple-webapp-jakarta` war; add it as an explicit dependency of your own deployment and select it with `db.classes`.
+
+## OGC API - Records (community)
+
+[`hakunapi-records`](../../src-community/hakunapi-records/README.md) *(community module)* serves record catalogs as an OGC API - Records Searchable Catalog, next to Features and Tiles or alone. The records come from a `RecordSource` the application writes, which also decides who sees what. It plugs into `hakunapi-simple-servlet-jakarta` through the `ApiExtensionFactory` extension point and publishes nothing without `records.source`. It is not bundled in the reference webapp. It depends on `hakunapi-simple-servlet-jakarta`, `hakunapi-html`, `hakunapi-geojson`, `jackson-databind`, `swagger-models` and `slf4j-api`; it adds no new third-party dependency.
 
 ## OGC API - Tiles (community)
 

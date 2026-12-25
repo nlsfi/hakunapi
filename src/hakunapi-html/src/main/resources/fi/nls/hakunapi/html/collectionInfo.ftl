@@ -53,6 +53,9 @@
 <#if (model.itemType!"") == "feature">
     <h2>Items</h2>
     <p><a href="collections/${model.id?url}/items${langQuery}">Browse features in the collection</a></p>
+<#elseif (model.itemType!"") == "record">
+    <h2>Records</h2>
+    <p><a href="collections/${model.id?url}/items${langQuery}">Browse and search the records of the catalog</a></p>
 </#if>
 
     <#if model.crs??>

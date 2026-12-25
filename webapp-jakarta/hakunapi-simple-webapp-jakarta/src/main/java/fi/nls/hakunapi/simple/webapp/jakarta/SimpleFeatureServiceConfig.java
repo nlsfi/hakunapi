@@ -3,7 +3,9 @@ package fi.nls.hakunapi.simple.webapp.jakarta;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -13,6 +15,7 @@ import fi.nls.hakunapi.core.FilterParser;
 import fi.nls.hakunapi.core.OutputFormat;
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.extension.ApiExtension;
+import fi.nls.hakunapi.core.schemas.CollectionInfo;
 
 public class SimpleFeatureServiceConfig extends FeatureServiceConfig {
 
@@ -58,6 +61,15 @@ public class SimpleFeatureServiceConfig extends FeatureServiceConfig {
     }
 
     public void setApiExtensions(List<ApiExtension> apiExtensions) {
+        Set<String> collectionProperties = new HashSet<>();
+        for (ApiExtension extension : apiExtensions) {
+            for (String name : extension.getCollectionPropertySchemas().keySet()) {
+                CollectionInfo.checkPropertyName(name);
+                if (!collectionProperties.add(name)) {
+                    throw new IllegalArgumentException("Two API extensions add the collection property '" + name + "'");
+                }
+            }
+        }
         this.apiExtensions = apiExtensions;
     }
 

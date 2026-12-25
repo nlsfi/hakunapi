@@ -15,6 +15,7 @@ import jakarta.ws.rs.core.GenericEntity;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.SecurityContext;
 import jakarta.ws.rs.core.UriInfo;
 
 import fi.nls.hakunapi.core.FeatureServiceConfig;
@@ -27,6 +28,7 @@ import fi.nls.hakunapi.core.schemas.CollectionsContent;
 import fi.nls.hakunapi.core.schemas.Link;
 import fi.nls.hakunapi.core.util.Links;
 import fi.nls.hakunapi.core.extension.ApiExtension;
+import fi.nls.hakunapi.core.extension.RequestContext;
 import fi.nls.hakunapi.html.model.HTMLContext;
 
 @Path("/collections")
@@ -41,12 +43,16 @@ public class CollectionsMetadataImpl {
     public Response handleJSON(
             @QueryParam("lang") @ParamClass(LangParam.class) String langParam,
             @Context UriInfo uriInfo,
-            @Context HttpHeaders headers) {
-        Localized localized = localize(langParam, uriInfo, headers, MediaType.APPLICATION_JSON);
+            @Context HttpHeaders headers,
+            @Context SecurityContext security) {
+        Localized localized = localize(langParam, uriInfo, headers, security, MediaType.APPLICATION_JSON);
 
         Response.ResponseBuilder rb = Response.ok(localized.content);
         if (localized.lang != null) {
             rb.header("Content-Language", localized.lang);
+        }
+        if (OperationUtil.isPerRequester(service)) {
+            rb.header("Cache-Control", "private");
         }
         return rb.build();
     }
@@ -59,8 +65,9 @@ public class CollectionsMetadataImpl {
     public Response handleHTML(
             @QueryParam("lang") @ParamClass(LangParam.class) String langParam,
             @Context UriInfo uriInfo,
-            @Context HttpHeaders headers) {
-        Localized localized = localize(langParam, uriInfo, headers, MediaType.TEXT_HTML);
+            @Context HttpHeaders headers,
+            @Context SecurityContext security) {
+        Localized localized = localize(langParam, uriInfo, headers, security, MediaType.TEXT_HTML);
 
         String basePath = service.getCurrentServerURL(headers::getHeaderString);
         HTMLContext<CollectionsContent> html = new HTMLContext<>(service.localized(localized.lang), basePath, localized.content,
@@ -75,6 +82,9 @@ public class CollectionsMetadataImpl {
         if (localized.lang != null) {
             rb.header("Content-Language", localized.lang);
         }
+        if (OperationUtil.isPerRequester(service)) {
+            rb.header("Cache-Control", "private");
+        }
         return rb.build();
     }
 
@@ -84,7 +94,8 @@ public class CollectionsMetadataImpl {
      * Kept internal so that each public method builds its own Response and can
      * set Content-Language.
      */
-    private Localized localize(String langParam, UriInfo uriInfo, HttpHeaders headers, String contentType) {
+    private Localized localize(String langParam, UriInfo uriInfo, HttpHeaders headers,
+            SecurityContext security, String contentType) {
         List<String> available = service.getLanguages();
         String lang = LangNegotiation.resolve(available, langParam, OperationUtil.getAcceptableLanguages(headers));
 
@@ -101,13 +112,16 @@ public class CollectionsMetadataImpl {
         links.addAll(Links.getAlternateLangLinks(path, queryParams, contentType, available, lang));
         links.addAll(service.getCollectionsAdditionalLinks());
 
+        RequestContext request = OperationUtil.getRequestContext(service, uriInfo, headers, security);
         List<CollectionInfo> collections = new ArrayList<>();
         for (FeatureType ft : localizedService.getCollections()) {
-            collections.add(CollectionMetadataUtil.toCollectionInfo(headers, localizedService, ft, queryParams, lang));
+            CollectionInfo info = CollectionMetadataUtil.toCollectionInfo(headers, localizedService, ft, queryParams, lang);
+            CollectionMetadataUtil.addExtensionProperties(info, service, ft, request);
+            collections.add(info);
         }
-        String baseUrl = service.getCurrentServerURL(headers::getHeaderString);
+        Map<String, String> extensionParams = OperationUtil.getExtensionQueryParams(service, uriInfo);
         for (ApiExtension extension : service.getApiExtensions()) {
-            collections.addAll(extension.getCollections(baseUrl, queryParams));
+            collections.addAll(extension.getCollections(request, extensionParams));
         }
 
         return new Localized(new CollectionsContent(links, collections), lang, available);

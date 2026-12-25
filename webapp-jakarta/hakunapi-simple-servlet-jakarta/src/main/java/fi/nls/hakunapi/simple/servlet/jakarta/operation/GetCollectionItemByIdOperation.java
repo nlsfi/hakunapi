@@ -20,6 +20,7 @@ import jakarta.ws.rs.core.Request;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.ResponseBuilder;
 import jakarta.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.SecurityContext;
 import jakarta.ws.rs.core.UriInfo;
 
 import org.slf4j.Logger;
@@ -112,14 +113,15 @@ public class GetCollectionItemByIdOperation implements DynamicPathOperation, Dyn
             @PathParam("featureId") String featureId,
             @Context UriInfo uriInfo,
             @Context Request wsRequest,
-            @Context HttpHeaders headers) {
+            @Context HttpHeaders headers,
+            @Context SecurityContext security) {
         FeatureType ft;
         GetFeatureCollection c;
         GetFeatureRequest request;
         try {
             ft = service.getCollection(collectionId);
             if (ft == null) {
-                return ResponseUtil.exception(Status.NOT_FOUND, "Unknown collection");
+                return CollectionItemsProvider.find(service, collectionId, featureId, uriInfo, wsRequest, headers, security);
             }
 
             c = new GetFeatureCollection(ft);
