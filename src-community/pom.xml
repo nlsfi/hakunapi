@@ -11,6 +11,7 @@
 	<packaging>pom</packaging>
 	<modules>
 		<module>hakunapi-gml</module>
+		<module>hakunapi-lohko</module>
 		<module>hakunapi-proj-jhe</module>
 		<module>hakunapi-smile</module>
 		<module>hakunapi-esbulk</module>
