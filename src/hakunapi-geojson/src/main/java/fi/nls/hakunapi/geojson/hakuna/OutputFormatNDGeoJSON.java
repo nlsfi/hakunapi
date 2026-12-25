@@ -23,6 +23,11 @@ public class OutputFormatNDGeoJSON implements OutputFormat {
     }
 
     @Override
+    public boolean isGeometryModeSupported() {
+        return true;
+    }
+
+    @Override
     public FeatureCollectionWriter getFeatureCollectionWriter() {
         return new HakunaGeoJSONFeatureCollectionWriterNDJSON();
     }

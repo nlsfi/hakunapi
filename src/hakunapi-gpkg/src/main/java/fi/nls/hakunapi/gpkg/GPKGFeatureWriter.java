@@ -43,24 +43,19 @@ public abstract class GPKGFeatureWriter implements FeatureWriter {
     }
 
     @Override
-    public void close() {
+    public void close() throws SQLException, IOException {
+        if (file == null) {
+            // Failed before init()
+            return;
+        }
         try {
-            // Write file to out
-            try {
-                c.commit();
-            } catch (SQLException e) {
-                // Ignore
+            // Write file to out, unless something is missing from it
+            try (Connection toClose = c) {
+                if (c != null) {
+                    c.commit();
+                }
             }
-            try {
-                c.close();
-            } catch (SQLException e) {
-                // Ignore
-            }
-            try {
-                Files.copy(file.toPath(), out);
-            } catch (IOException e) {
-                // Ignore
-            }
+            Files.copy(file.toPath(), out);
         } finally {
             file.delete();
         }

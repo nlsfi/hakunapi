@@ -7,9 +7,6 @@ import java.lang.foreign.MemorySegment;
 import java.util.NoSuchElementException;
 import java.util.function.Predicate;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import fi.nls.hakunapi.bytes.ByteReader;
 import fi.nls.hakunapi.bytes.ByteWindow;
 import fi.nls.hakunapi.core.FeatureStream;
@@ -18,8 +15,6 @@ import fi.nls.hakunapi.core.projection.ProjectionTransformer;
 import fi.nls.hakunapi.core.util.U;
 
 public class FlatgeobufSequentialFeatureStream implements FeatureStream {
-
-    private static final Logger LOG = LoggerFactory.getLogger(FlatgeobufSequentialFeatureStream.class);
 
     /**
      * Read-ahead of the feature window, see ByteWindow: a page of a few features
@@ -43,8 +38,6 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
 
     private boolean closed;
     private boolean buffered;
-    // A feature has been returned, so the response may be committed
-    private boolean started;
 
     public FlatgeobufSequentialFeatureStream(Flatgeobuf fgb, int offset, Predicate<? super FlatgeobufFeatureValueProvider> filter, int[] indexMap, int targetSrid, ProjectionTransformer proj) throws IOException {
         this.fgb = fgb;
@@ -100,7 +93,6 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
             throw new NoSuchElementException();
         }
         buffered = false;
-        started = true;
         return next;
     }
 
@@ -119,21 +111,15 @@ public class FlatgeobufSequentialFeatureStream implements FeatureStream {
     }
 
     /**
-     * The file is first read here, not in the producer, so a failure before the
-     * first feature is thrown: nothing is committed yet and the request can fail.
-     * After that it is logged and ends the stream.
+     * A failure is thrown, not logged as the end of the stream: a result that is
+     * cut off must not be written out as a whole one.
      */
     private boolean readNext() {
         try {
             return read();
         } catch (IOException e) {
-            if (!started) {
-                close();
-                throw new UncheckedIOException(e);
-            }
-            LOG.error("Failed to read FlatGeobuf features", e);
             close();
-            return false;
+            throw new UncheckedIOException(e);
         }
     }
 

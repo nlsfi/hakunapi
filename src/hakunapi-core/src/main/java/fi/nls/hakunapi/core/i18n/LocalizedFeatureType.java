@@ -205,6 +205,11 @@ public class LocalizedFeatureType implements FeatureType {
     }
 
     @Override
+    public String getVersion() {
+        return wrapped.getVersion();
+    }
+
+    @Override
     public CacheSettings getCacheSettings() {
         return wrapped.getCacheSettings();
     }

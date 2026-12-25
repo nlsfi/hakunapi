@@ -1,5 +1,6 @@
 package fi.nls.hakunapi.simple.webapp.jakarta;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,13 +27,16 @@ import fi.nls.hakunapi.core.operation.OperationImpl;
 import fi.nls.hakunapi.core.schemas.CollectionInfo;
 import fi.nls.hakunapi.core.schemas.CollectionsContent;
 import fi.nls.hakunapi.core.schemas.ConformanceClasses;
+import fi.nls.hakunapi.core.schemas.FeaturesException;
 import fi.nls.hakunapi.core.schemas.Queryables;
 import fi.nls.hakunapi.core.schemas.Root;
 import fi.nls.hakunapi.html.OutputFormatHTML;
 import fi.nls.hakunapi.simple.servlet.jakarta.CacheManager;
 import fi.nls.hakunapi.simple.servlet.jakarta.CatchAllExceptionMapper;
 import fi.nls.hakunapi.simple.servlet.jakarta.CorsFilter;
+import fi.nls.hakunapi.simple.servlet.jakarta.FailedResponseFilter;
 import fi.nls.hakunapi.simple.servlet.jakarta.GlobalFQueryParamFilter;
+import fi.nls.hakunapi.simple.servlet.jakarta.HtmlErrorFilter;
 import fi.nls.hakunapi.simple.servlet.jakarta.GzipFilter;
 import fi.nls.hakunapi.simple.servlet.jakarta.GunzipInterceptor;
 import fi.nls.hakunapi.simple.servlet.jakarta.GzipInterceptor;
@@ -77,6 +81,7 @@ public class SimpleFeaturesApplication extends ResourceConfig {
         register(NotFoundExceptionMapper.class);
         register(NotAcceptableExceptionMapper.class);
         register(CatchAllExceptionMapper.class);
+        register(FailedResponseFilter.class);
 
         final GlobalFQueryParamFilter fParamFilter = new GlobalFQueryParamFilter(service);
         register(GlobalFQueryParamFilter.class);
@@ -86,7 +91,8 @@ public class SimpleFeaturesApplication extends ResourceConfig {
         }
         if (Boolean.parseBoolean(parser.get("hakuna.gzip", "true"))) {
             register(GzipFilter.class);
-            register(GzipInterceptor.class);
+            register(new GzipInterceptor(Integer.parseInt(
+                    parser.get("hakuna.gzip.level", Integer.toString(GzipInterceptor.DEFAULT_LEVEL)))));
             register(PreEncodedBytesWriter.class);
             register(GunzipInterceptor.class);
         }
@@ -138,7 +144,20 @@ public class SimpleFeaturesApplication extends ResourceConfig {
             htmlWriter.add(Root.class, "root.ftl");
             htmlWriter.add(OpenAPI.class, "api.ftl");
             htmlWriter.add(Queryables.class, "queryables.ftl");
+            if (hasTemplate(cfg, HtmlErrorFilter.TEMPLATE)) {
+                htmlWriter.add(FeaturesException.class, HtmlErrorFilter.TEMPLATE);
+                register(new HtmlErrorFilter(service));
+            }
             register(htmlWriter);
+        }
+    }
+
+    /** A template that does not parse fails the startup, on an error page it would hide the error */
+    private static boolean hasTemplate(Configuration cfg, String name) {
+        try {
+            return cfg.getTemplate(name, null, null, null, true, true) != null;
+        } catch (IOException e) {
+            throw new RuntimeException(e);
         }
     }
 

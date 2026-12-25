@@ -30,7 +30,6 @@ import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.param.LangParam;
-import fi.nls.hakunapi.html.HTMLFeatureWriterBase;
 import fi.nls.hakunapi.core.FeatureWriter;
 import fi.nls.hakunapi.core.OutputFormat;
 import fi.nls.hakunapi.core.SRIDCode;
@@ -84,8 +83,17 @@ public class GetCollectionItemByIdOperation implements DynamicPathOperation, Dyn
     public List<APIParam> getParameters(String path, FeatureServiceConfig service) {
         List<APIParam> parameters = new ArrayList<>();
         parameters.add(new SimplePathParam("featureId"));
-        parameters.addAll(NON_DYNAMIC);
+        parameters.addAll(getParameters(service, service.getCollection(path.split("/")[2])));
         return parameters;
+    }
+
+    private static List<GetFeatureParam> getParameters(FeatureServiceConfig service, FeatureType ft) {
+        if (!service.isGeometryModeParamEnabled() || ft.getGeom() == null) {
+            return NON_DYNAMIC;
+        }
+        List<GetFeatureParam> params = new ArrayList<>(NON_DYNAMIC);
+        params.add(ParamUtil.GEOMETRY_MODE_PARAM);
+        return params;
     }
 
     @Override
@@ -134,9 +142,10 @@ public class GetCollectionItemByIdOperation implements DynamicPathOperation, Dyn
             request.addQueryParam(LangParam.PARAM_NAME, lang);
         }
 
-            GetFeaturesUtil.modify(service, request, NON_DYNAMIC, uriInfo.getQueryParameters());
+            List<GetFeatureParam> params = getParameters(service, ft);
+            GetFeaturesUtil.modify(service, request, params, uriInfo.getQueryParameters());
 
-            GetCollectionItemsOperation.checkUnknownParameters(service, NON_DYNAMIC, uriInfo.getQueryParameters());
+            GetCollectionItemsOperation.checkUnknownParameters(service, params, uriInfo.getQueryParameters());
             GetCollectionItemsOperation.checkUnknownOutputFormat(request);
         } catch (IllegalArgumentException e) {
             return ResponseUtil.exception(Status.BAD_REQUEST, e.getMessage());
@@ -148,18 +157,11 @@ public class GetCollectionItemByIdOperation implements DynamicPathOperation, Dyn
         final RequestTelemetry ftt = fst.forRequest(request);
 
         try (SingleFeatureWriter writer = request.getFormat().getSingleFeatureWriter()) {
-            // See GetCollectionItemsOperation: HTML renders chrome that needs the
-            // negotiated language, the other formats ignore it
-            if (writer instanceof HTMLFeatureWriterBase) {
-                String lang = request.getQueryParam(LangParam.PARAM_NAME);
-                ((HTMLFeatureWriterBase) writer).setLanguage(lang, service.getLanguages(),
-                        t -> service.localized(lang).getCollection(t.getName()));
-            }
+            GetFeaturesUtil.setPageContext(writer, service, request);
             return getResponse(writer, ft.getFeatureProducer(), request, c, ftt);
         } catch (Exception e) {
             LOG.warn(e.getMessage(), e);
-            return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR,
-                    "Error occured, message: " + e.getMessage());
+            return ResponseUtil.failure(e);
         }
     }
 

@@ -36,6 +36,11 @@ public class OutputFormatGeoJSON implements OutputFormat {
     }
 
     @Override
+    public boolean isGeometryModeSupported() {
+        return true;
+    }
+
+    @Override
     public FeatureCollectionWriter getFeatureCollectionWriter() {
         HakunaGeoJSONFeatureCollectionWriter w = new HakunaGeoJSONFeatureCollectionWriter();
         w.setForceLonLat(forceLonLat);

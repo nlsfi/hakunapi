@@ -36,7 +36,7 @@ public class FilterParam implements GetFeatureParam {
 
     @Override
     public void modify(FeatureServiceConfig service, GetFeatureRequest request, String value) throws IllegalArgumentException {
-        if (value == null || value.isEmpty()) {
+        if (value == null || value.isBlank()) {
             return;
         }
 

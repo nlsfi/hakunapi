@@ -58,6 +58,16 @@ public interface FeatureType {
 
     public FeatureProducer getFeatureProducer();
 
+    /**
+     * Changes when anything that the items are made of changes: the data, but also the configuration, the templates and
+     * the version of Hakunapi. With one the items have an ETag, and a client that has them already gets 304 without a query.
+     *
+     * @return null if not known
+     */
+    public default String getVersion() {
+        return null;
+    }
+
     public default CacheSettings getCacheSettings() {
         return null;
     }

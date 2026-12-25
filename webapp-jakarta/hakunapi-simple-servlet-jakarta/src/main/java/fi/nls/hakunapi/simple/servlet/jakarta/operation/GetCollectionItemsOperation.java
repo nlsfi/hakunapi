@@ -2,9 +2,15 @@ package fi.nls.hakunapi.simple.servlet.jakarta.operation;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -17,6 +23,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.EntityTag;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Request;
@@ -38,6 +45,7 @@ import fi.nls.hakunapi.core.FeatureProducer;
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.OutputFormat;
+import fi.nls.hakunapi.core.PaginationStrategyOffset;
 import fi.nls.hakunapi.core.SRIDCode;
 import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.operation.DynamicPathOperation;
@@ -45,7 +53,8 @@ import fi.nls.hakunapi.core.operation.DynamicResponseOperation;
 import fi.nls.hakunapi.core.param.FParam;
 import fi.nls.hakunapi.core.param.GetFeatureParam;
 import fi.nls.hakunapi.core.param.LangParam;
-import fi.nls.hakunapi.html.HTMLFeatureWriterBase;
+import fi.nls.hakunapi.core.param.LimitParam;
+import fi.nls.hakunapi.core.param.OffsetParam;
 import fi.nls.hakunapi.core.request.GetFeatureCollection;
 import fi.nls.hakunapi.core.request.GetFeatureRequest;
 import fi.nls.hakunapi.core.request.WriteReport;
@@ -56,6 +65,7 @@ import fi.nls.hakunapi.core.telemetry.TelemetrySpan;
 import fi.nls.hakunapi.core.util.GetCollectionItemsUtil;
 import fi.nls.hakunapi.core.util.Links;
 import fi.nls.hakunapi.geojson.FeatureCollectionGeoJSON;
+import fi.nls.hakunapi.simple.servlet.jakarta.AbandonableOutputStream;
 import fi.nls.hakunapi.simple.servlet.jakarta.CacheManager;
 import fi.nls.hakunapi.simple.servlet.jakarta.ResponseUtil;
 import fi.nls.hakunapi.simple.servlet.jakarta.SimpleFeatureWriter;
@@ -119,7 +129,8 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
         } catch (IllegalArgumentException e) {
             return ResponseUtil.exception(Status.BAD_REQUEST, e.getMessage());
         } catch (Exception e) {
-            return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, e.getMessage());
+            LOG.warn(e.getMessage(), e);
+            return ResponseUtil.failure(e);
         }
     }
 
@@ -140,9 +151,17 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
             return ResponseUtil.exception(Status.NOT_ACCEPTABLE, e.getMessage());
         }
 
-        List<Link> links = getLinks(service, request);
         GetFeatureCollection c = request.getCollections().get(0);
         FeatureType ft = c.getFt();
+
+        EntityTag etag = getETag(service, ft, request, uriInfo);
+        ResponseBuilder notModified = etag == null ? null : wsRequest.evaluatePreconditions(etag);
+        if (notModified != null) {
+            request.getResponseHeaders().forEach((k, v) -> notModified.header(k, v));
+            return notModified.build();
+        }
+
+        List<Link> links = getLinks(service, request);
         
         final ServiceTelemetry fst = service.getTelemetry();
         final RequestTelemetry ftt = fst.forRequest(request);
@@ -151,9 +170,12 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
         if (ft.getCacheSettings() != null) {
             LoadingCache<CacheKey, byte[]> cache = cacheManager.getCache(ft.getName(), () -> getFeatureCache(ft, links, ftt));
             CacheKey key = new CacheKey(request);
-            output = cache.get(key);
-            if (output == null) {
-                return ResponseUtil.exception(Status.INTERNAL_SERVER_ERROR, "Unexpected error occured");
+            try {
+                output = cache.get(key);
+            } catch (RuntimeException e) {
+                // The checked ones are wrapped into a CompletionException
+                LOG.warn(e.getMessage(), e);
+                return ResponseUtil.failure(e);
             }
         } else {
             output = new StreamingOutput() {
@@ -163,7 +185,7 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
                         writeResponseBody(request, service, links, out, ftt);
                     } catch (Exception e) {
                         LOG.warn(e.getMessage(), e);
-                        throw new WebApplicationException("Unexpected error occured");
+                        throw new WebApplicationException("Unexpected error occured", e);
                     }
                 }
             };
@@ -172,8 +194,39 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
         ResponseBuilder builder = Response.ok();
         request.getResponseHeaders().forEach((k, v) -> builder.header(k, v));
         request.getFormat().getResponseHeaders(request, new ArrayList<>(links)).forEach((k, v) -> builder.header(k, v));
+        builder.tag(etag);
+        if (etag != null && !service.getLanguages().isEmpty()) {
+            builder.header(HttpHeaders.VARY, HttpHeaders.ACCEPT_LANGUAGE);
+        }
         builder.entity(output);
         return builder.build();
+    }
+
+    /**
+     * Weak: the same features, but timeStamp differs, and Content-Encoding may.
+     *
+     * @return null if the version of the collection is not known, or the response may come from a cache that is older
+     */
+    protected static EntityTag getETag(FeatureServiceConfig service, FeatureType ft, GetFeatureRequest request, UriInfo uriInfo) {
+        String version = ft.getVersion();
+        if (version == null || ft.getCacheSettings() != null) {
+            return null;
+        }
+        // Links have the address of the service, and the language and the format may have been negotiated
+        String key = String.join("\n",
+                version,
+                service.getCurrentServerURL(request.getQueryHeaders()::get),
+                uriInfo.getPath(),
+                String.valueOf(uriInfo.getRequestUri().getRawQuery()),
+                request.getFormat().getId(),
+                String.valueOf(request.getQueryParam(LangParam.PARAM_NAME)));
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
+            return new EntityTag(Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(hash, 16)), true);
+        } catch (NoSuchAlgorithmException e) {
+            // Every JVM has SHA-256
+            throw new IllegalStateException(e);
+        }
     }
     
     protected LoadingCache<CacheKey, byte[]> getFeatureCache(FeatureType ft, List<Link> links, RequestTelemetry ftt) {
@@ -187,9 +240,6 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
                         ByteArrayOutputStream baos = new ByteArrayOutputStream();
                         writeResponseBody(cacheKey.request, service, links, baos, ftt);
                         return baos.toByteArray();
-                    } catch (Exception e) {
-                        LOG.warn(e.getMessage(), e);
-                        return null;
                     }
                 });
     }
@@ -237,30 +287,17 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
 
         SRIDCode srid = service.getSridCode(request.getSRID()).orElseThrow();
 
+        AbandonableOutputStream body = new AbandonableOutputStream(out);
         try (FeatureStream features = producer.getFeatures(request, c);
                 FeatureCollectionWriter writer = request.getFormat().getFeatureCollectionWriter();
-                TelemetrySpan span = ftt.span()) {
+                TelemetrySpan span = ftt.span();
+                AutoCloseable cut = body::abandonUnlessWritten) {
             // Buffer some features here so there's higher chance of not being committed to 200 OK response if something goes wrong
             features.hasNext();
 
-            writer.init(out, srid);
+            writer.init(body, srid);
 
-            // HTML renders chrome (html lang, the language picker, lang on
-            // outgoing links) so it needs the negotiated language; the other
-            // formats carry no chrome and ignore it. The language was resolved
-            // in parseRequest and left on the request, so nothing extra has to
-            // be threaded through to get here.
-            String lang = request.getQueryParam(LangParam.PARAM_NAME);
-            if (writer instanceof HTMLFeatureWriterBase) {
-                // The page heads itself with the collection title and
-                // description, the same descriptive elements
-                // /collections/{collectionId} localizes, so the writer is given
-                // a resolver for the type it displays. The feature data below
-                // keeps the original type: a localized wrapper has no business
-                // on the data path.
-                ((HTMLFeatureWriterBase) writer).setLanguage(lang, service.getLanguages(),
-                        t -> service.localized(lang).getCollection(t.getName()));
-            }
+            GetFeaturesUtil.setPageContext(writer, service, request);
 
             writer.startFeatureCollection(ft, c.getName());
             WriteReport report = SimpleFeatureWriter.writeFeatureCollection(writer, ft, c.getProperties(), features, request, c);
@@ -269,6 +306,7 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
                 links.add(GetCollectionItemsUtil.getNextLink(c, report.next, links));
             }
             writer.end(true, links, report.numberReturned);
+            body.setWritten();
 
             span.counts(report);
         }
@@ -290,13 +328,9 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
             if (key.equals(service.getApiKeyQueryParam())) {
                 continue;
             }
-            // The metadata resources propagate lang into the items links they
-            // build, so a link handed out by /collections/{id} must not be
-            // rejected here. Feature data itself is not localized, so the
-            // parameter has no effect on the output; it is accepted only when
-            // the service declares languages at all, so an unlocalized service
-            // still reports it as unknown.
-            if (LangParam.PARAM_NAME.equals(key) && !service.getLanguages().isEmpty()) {
+            // The metadata resources take lang whether or not the service declares
+            // languages, so the items do too. Feature data is not localized.
+            if (LangParam.PARAM_NAME.equals(key)) {
                 continue;
             }
             if (isKnown(parameters, key)) {
@@ -340,6 +374,14 @@ public class GetCollectionItemsOperation implements DynamicPathOperation, Dynami
             }
         }
         queryParams.put(FParam.QUERY_PARAM_NAME, fParamOriginalValue);
+
+        // Only offset pages can be walked backwards, a cursor knows just where the next page starts
+        if (request.getOffset() > 0 && request.getLimit() != LimitParam.UNLIMITED
+                && c.getPaginationStrategy() == PaginationStrategyOffset.INSTANCE) {
+            Map<String, String> prevParams = new LinkedHashMap<>(queryParams);
+            prevParams.put(OffsetParam.PARAM_NAME, Integer.toString(Math.max(0, request.getOffset() - request.getLimit())));
+            links.add(Links.getPrevLink(path, prevParams, mimeType));
+        }
 
         return links;
     }

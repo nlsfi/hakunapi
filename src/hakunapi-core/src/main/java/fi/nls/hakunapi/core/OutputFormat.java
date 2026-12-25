@@ -19,6 +19,11 @@ public interface OutputFormat {
 
     public String getMimeType();
 
+    /** Whether the writers can do without a geometry and know {@link FeatureWriter#writeGeometryBbox} */
+    public default boolean isGeometryModeSupported() {
+        return false;
+    }
+
     public FeatureCollectionWriter getFeatureCollectionWriter();
     public SingleFeatureWriter getSingleFeatureWriter();
     public default Map<String, String> getResponseHeaders(GetFeatureRequest request, List<Link> links) {

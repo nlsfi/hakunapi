@@ -36,6 +36,7 @@ import fi.nls.hakunapi.core.operation.DynamicResponseOperation;
 import fi.nls.hakunapi.core.operation.ParametrizedOperation;
 import fi.nls.hakunapi.core.param.FParam;
 import fi.nls.hakunapi.core.param.GetFeatureParam;
+import fi.nls.hakunapi.core.param.LangParam;
 import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.request.GetFeatureCollection;
 import fi.nls.hakunapi.core.request.GetFeatureRequest;
@@ -44,6 +45,7 @@ import fi.nls.hakunapi.core.schemas.Link;
 import fi.nls.hakunapi.core.util.GetCollectionItemsUtil;
 import fi.nls.hakunapi.core.util.Links;
 import fi.nls.hakunapi.geojson.FeatureCollectionGeoJSON;
+import fi.nls.hakunapi.simple.servlet.jakarta.AbandonableOutputStream;
 import fi.nls.hakunapi.simple.servlet.jakarta.ResponseUtil;
 import fi.nls.hakunapi.simple.servlet.jakarta.SimpleFeatureWriter;
 
@@ -80,6 +82,10 @@ public class GetItemsOperation implements ParametrizedOperation, DynamicResponse
             MultivaluedMap<String, String> queryParams = uriInfo.getQueryParameters();
             GetFeaturesUtil.modify(service, request, ParamUtil.ITEMS_PARAMS, queryParams);
             OperationUtil.getQueryParams(service, uriInfo).forEach((k, v) -> request.addQueryParam(k, v));
+            String lang = OperationUtil.resolveLang(service, queryParams.getFirst(LangParam.PARAM_NAME), headers);
+            if (lang != null) {
+                request.addQueryParam(LangParam.PARAM_NAME, lang);
+            }
             request.getCollections().stream()
                     .map(fc -> fc.getFt().getParameters())
                     .forEach(param -> GetFeaturesUtil.modify(service, request, param, queryParams));
@@ -108,12 +114,15 @@ public class GetItemsOperation implements ParametrizedOperation, DynamicResponse
         StreamingOutput output = new StreamingOutput() {
             @Override
             public void write(OutputStream out) throws IOException, WebApplicationException {
-                try (FeatureCollectionWriter writer = request.getFormat().getFeatureCollectionWriter()) {
+                AbandonableOutputStream body = new AbandonableOutputStream(out);
+                try (FeatureCollectionWriter writer = request.getFormat().getFeatureCollectionWriter();
+                        AutoCloseable cut = body::abandonUnlessWritten) {
                     final int totalLimit = request.getLimit();
                     int written = 0;
                     WriteReport report = null;
                     
-                    writer.init(out, srid);
+                    writer.init(body, srid);
+                    GetFeaturesUtil.setPageContext(writer, service, request);
 
                     List<GetFeatureCollection> collections = request.getCollections();
                     int i = 0;
@@ -141,9 +150,10 @@ public class GetItemsOperation implements ParametrizedOperation, DynamicResponse
                         links.add(GetCollectionItemsUtil.getNextLink(collections.get(i), report.next, links, collections.subList(i, collections.size())));
                     }
                     writer.end(true, links, written);
+                    body.setWritten();
                 } catch (Exception e) {
                     LOG.warn(e.getMessage(), e);
-                    throw new WebApplicationException("Unexpected error occured");
+                    throw new WebApplicationException("Unexpected error occured", e);
                 }
             }
         };

@@ -12,6 +12,12 @@
 - New community module `hakunapi-tiles-source-wmts`: a map tile source that proxies the tiles of an upstream WMTS. A fetch is bounded in time and size, only raster images and addresses within the tile matrix set are accepted, the upstream's `Cache-Control`, `ETag` and `Age` are kept, and an API key in the URL stays out of the logs. An application can supply its own fetch (`WmtsUpstream`). Not part of the reference webapp.
 - Optional `attribution` (source credit, may contain HTML) for the service (`api.attribution`), collections (`collections.<id>.attribution`) and map tile layers (`tiles.layers.<id>.attribution`), published on the landing page, collections, tilesets, TileJSON and HTML pages. The first two can be translated in the `locale` catalogs. A collection's tilesets fall back to the service's.
 - Optional `keywords` for the service (`api.keywords`) and collections (`collections.<id>.keywords`), comma separated and translatable, published on the landing page and in the collections, in JSON and HTML.
+- Items pages of offset pagination have a `prev` link.
+- Custom `featureCollection.ftl` and `feature.ftl` templates get `service`, `basePath` and `basePathTrailingSlash` like the other pages, and the `/items` page also the language.
+- With an `error.ftl` in `formats.html.dir` a client that prefers HTML gets errors as that page. Without one errors are JSON as before.
+- Optional query parameter `geometry-mode` (`full`, `bbox`, `none`) for the items of a collection, turned on with `getfeatures.geometry-mode=true`. `bbox` gives `"geometry": null` and a `bbox` in the CRS of the response, `none` leaves the geometry out of the query too. For the GeoJSON formats, others ignore it.
+- `FeatureType.getVersion()`: a collection that tells its version has a weak `ETag` on its items, and `If-None-Match` is answered with 304 without a query.
+- `hakuna.gzip.level` (1-9, default 5) sets the compression level of gzip responses.
 - `If-None-Match` on a tile is answered with 304. The `ETag` of a tile follows its content instead of its position and size.
 - GeoJSON and JSON-FG output write static properties (`mapping='literal'`) from bytes encoded once per collection and number formatter, instead of escaping and formatting the same key and value for every feature. Output is byte-identical.
 - The JSON writer reuses its 64 kB output buffer per thread instead of allocating one per response, about 65 kB less allocation per JSON/GeoJSON/HTML features response. Each thread that has written JSON keeps one buffer (≈ 12.5 MB with Tomcat's default 200 worker threads).
@@ -44,6 +50,13 @@
 - The `next` link of a collection's items keeps the `properties` selection.
 - PMTiles vector tiles: TileJSON and tileset metadata give the name of the layer inside the tiles, from the archive's metadata or the new `pmtiles.layer` setting, instead of the collection id.
 - The HTML page of a collection without features no longer links to items, queryables and schema.
+- A query that fails in the middle is no longer a response that looks complete (PostGIS, GeoPackage and FlatGeobuf sources). Before anything has been sent it is an error: 504 when the query ran out of time, 503 with `Retry-After` when the database or the connection pool is overloaded, otherwise 500. After that the connection is cut. A proxy in front should use HTTP/1.1, as HTTP/1.0 cannot tell a cut connection from the end of the response.
+- A GeoPackage or HTML response that could not be written completely fails instead of being sent as it is.
+- 500 responses no longer have the message of the exception, which could tell a file's address or SQL. It is in the log.
+- `lang` is accepted on the items also when the service declares no languages, as on the metadata pages.
+- A `filter` of only whitespace is ignored instead of failing with 500.
+- The feature links of the HTML items page work also when the page's address has `offset`.
+- A response that can be gzipped has `Vary: Accept-Encoding`.
 
 ### Breaking changes (migration guide)
 
@@ -60,6 +73,7 @@
 - An unknown collection on `/collections/{collectionId}/items` (GET and HEAD) and `/collections/{collectionId}/items/{featureId}` answers 404 instead of 400, as `/collections/{collectionId}` already did.
 - A property `mapping` is always a column name. An SQL expression there never got past startup in the PostGIS and GeoPackage sources, but code that builds a feature type with an expression as the column no longer works.
 - A non-numeric `tileOriginX`/`tileOriginY` of the HTML format fails at startup.
+- An application that registers the Jersey classes itself instead of using `SimpleFeaturesApplication` must register `FailedResponseFilter`, otherwise a response that fails after its beginning still ends as if it was complete.
 
 ### Internationalization / Localization
 

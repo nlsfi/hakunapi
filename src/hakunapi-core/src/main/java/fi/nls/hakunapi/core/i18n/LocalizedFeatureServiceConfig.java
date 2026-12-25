@@ -150,6 +150,16 @@ public class LocalizedFeatureServiceConfig extends FeatureServiceConfig {
     }
 
     @Override
+    public boolean isGeometryModeParamEnabled() {
+        return service.isGeometryModeParamEnabled();
+    }
+
+    @Override
+    public void setGeometryModeParamEnabled(boolean geometryModeParamEnabled) {
+        service.setGeometryModeParamEnabled(geometryModeParamEnabled);
+    }
+
+    @Override
     public Info getInfo() {
         return service.getInfo();
     }

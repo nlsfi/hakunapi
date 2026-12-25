@@ -22,6 +22,7 @@ import fi.nls.hakunapi.core.param.FParam;
 import fi.nls.hakunapi.core.param.FilterCrsParam;
 import fi.nls.hakunapi.core.param.FilterLangParam;
 import fi.nls.hakunapi.core.param.FilterParam;
+import fi.nls.hakunapi.core.param.GeometryModeParam;
 import fi.nls.hakunapi.core.param.GetFeatureParam;
 import fi.nls.hakunapi.core.param.LimitParam;
 import fi.nls.hakunapi.core.param.NextParam;
@@ -62,6 +63,7 @@ public class ParamUtil {
     }
     
     protected static final OffsetParam OFFSET_PARAM = new OffsetParam(); 
+    protected static final GeometryModeParam GEOMETRY_MODE_PARAM = new GeometryModeParam();
 
     protected static List<GetFeatureParam> getParameters(FeatureType ft, FeatureServiceConfig service) {
         List<GetFeatureParam> collectionSpecific = ft.getParameters();
@@ -83,6 +85,9 @@ public class ParamUtil {
             params.addAll(collectionSpecificConformanceParams);
         }
         params.addAll(collectionSpecific);
+        if (service.isGeometryModeParamEnabled() && ft.getGeom() != null) {
+            params.add(GEOMETRY_MODE_PARAM);
+        }
         params.sort(Comparator.comparingInt(GetFeatureParam::priority));
         return params;
     }

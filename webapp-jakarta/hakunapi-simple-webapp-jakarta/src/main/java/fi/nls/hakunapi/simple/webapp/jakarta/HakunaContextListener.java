@@ -166,6 +166,7 @@ public class HakunaContextListener implements ServletContextListener {
             service.setCollectionsAdditionalLinks(parser.readCollectionsAdditionalLinks());
             service.setLimitDefault(PropertyUtil.getInt(config, "getfeatures.limit.default", 1000));
             service.setLimitMaximum(PropertyUtil.getInt(config, "getfeatures.limit.max", 10000));
+            service.setGeometryModeParamEnabled(Boolean.parseBoolean(parser.get("getfeatures.geometry-mode", "false")));
             service.setConformanceClasses(conformsTo);
             service.setSecuritySchemes(securitySchemes);
             service.setSecurityRequirements(securityRequirements);

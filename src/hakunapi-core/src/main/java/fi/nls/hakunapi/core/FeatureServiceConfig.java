@@ -33,6 +33,7 @@ public abstract class FeatureServiceConfig {
 
     protected int limitDefault;
     protected int limitMaximum;
+    private boolean geometryModeParamEnabled;
     protected Info info;
     protected Server server;
     protected CurrentServerUrlProvider serverUrlProvider;
@@ -70,6 +71,15 @@ public abstract class FeatureServiceConfig {
 
     public void setLimitMaximum(int limitMaximum) {
         this.limitMaximum = limitMaximum;
+    }
+
+    /** Whether the items take the parameter geometry-mode */
+    public boolean isGeometryModeParamEnabled() {
+        return geometryModeParamEnabled;
+    }
+
+    public void setGeometryModeParamEnabled(boolean geometryModeParamEnabled) {
+        this.geometryModeParamEnabled = geometryModeParamEnabled;
     }
 
     public Info getInfo() {

@@ -31,6 +31,12 @@ public class Links {
         return new Link(href, rel, mimeType, "Next page");
     }
 
+    public static Link getPrevLink(String path, Map<String, String> queryParams, String mimeType) {
+        String href = addQueryParams(path, queryParams);
+        String rel = "prev";
+        return new Link(href, rel, mimeType, "Previous page");
+    }
+
     public static Link getCollectionLink(String path, Map<String, String> queryParams, String mimeType) {
         String href = addQueryParams(path, queryParams);
         String rel = "collection";

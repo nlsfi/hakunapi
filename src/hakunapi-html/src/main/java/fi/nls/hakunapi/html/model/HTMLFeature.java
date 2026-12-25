@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import fi.nls.hakunapi.core.FeatureServiceConfig;
 import fi.nls.hakunapi.core.FeatureType;
 import fi.nls.hakunapi.core.SRIDCode;
 import fi.nls.hakunapi.core.schemas.Link;
@@ -26,6 +27,8 @@ public class HTMLFeature {
     private Integer numberReturned;
     private List<Link> links;
     private OutputFormatHTMLSettings settings;
+    private FeatureServiceConfig service;
+    private String basePath;
 
 
     public String getId() {
@@ -119,6 +122,24 @@ public class HTMLFeature {
 
     public void setSettings(OutputFormatHTMLSettings settings) {
         this.settings = settings;
+    }
+
+    /** @return the service in the language of the page, as in HTMLContext */
+    public FeatureServiceConfig getService() {
+        return service;
+    }
+
+    public String getBasePath() {
+        return basePath;
+    }
+
+    public String getBasePathTrailingSlash() {
+        return basePath == null || basePath.endsWith("/") ? basePath : basePath + "/";
+    }
+
+    public void setService(FeatureServiceConfig service, String basePath) {
+        this.service = service;
+        this.basePath = basePath;
     }
 
 

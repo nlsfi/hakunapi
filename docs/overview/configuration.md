@@ -111,10 +111,14 @@ This only describes the scheme in the API definition; Hakunapi does not enforce 
 | --- | --- | --- |
 | `getfeatures.limit.default` | `1000` | `limit` when the request has none. An unparsable value falls back to the default |
 | `getfeatures.limit.max` | `10000` | Largest accepted `limit` |
+| `getfeatures.geometry-mode` | `false` | Take the parameter `geometry-mode` on the items and the single items of a collection: `full` (default), `bbox` (`"geometry": null` and a `bbox` in the CRS and axis order of the response) or `none` (the geometry is not read from the source either). For the GeoJSON formats, others ignore it. Not part of an OGC standard |
 | `hakuna.cors` | `true` | Register the CORS filter |
 | `hakuna.features` | `true` | Publish the OGC API - Features endpoints and conformance classes. With `false` the collections are still read for the API extensions, but only the extensions are served, for example OGC API - Tiles (see [hakunapi-tiles-servlet-jakarta](../../src-community/hakunapi-tiles-servlet-jakarta/README.md)); without any collections nothing of Features is published either. `/collections` is then published only if an extension declares the `common-2` collections conformance class |
 | `hakuna.gzip` | `true` | Register gzip response/request filters |
+| `hakuna.gzip.level` | `5` | 1 (fastest) - 9 (smallest), anything else fails startup. Compressing is most of the CPU time of a large GeoJSON response: 4 takes about a third less of it than 5 for a few percent more bytes |
 | `hakuna.content-length-buffer` | `8192` | Jersey `OUTBOUND_CONTENT_LENGTH_BUFFER`, in bytes |
+
+A response that fails after its beginning has been sent ends in a cut connection. A client of HTTP/1.0 cannot tell that from the end of the response, so a proxy in front of Hakunapi should use HTTP/1.1 (nginx: `proxy_http_version 1.1`).
 
 ### Coordinate reference systems
 
@@ -157,7 +161,7 @@ A format whose factory is not on the classpath, or that rejects its keys, is ski
 | `formats.<n>.formatter.degrees` | `0,5,0,8,0,7` | Six integers: min and max decimals for float, double and ordinate values, for degree coordinates |
 | `formats.<n>.formatter.meters` | `0,5,0,8,0,3` | Same, for metre coordinates |
 | `formats.json.forceLonLat` | `false` | Write coordinates lon,lat whatever the CRS axis order |
-| `formats.html.dir` | - | Directory of Freemarker templates; they override the built-in ones, which remain the fallback. Must be an existing directory or the format is skipped. `${...}` is HTML-escaped; print a value inside a `<script>` with `${jsonString(value)}`, and make a link of a value only if `isSafeUrl(value)` (http, https, mailto or relative). `?html` and `<#escape>` are syntax errors, and a template with an error fails the request |
+| `formats.html.dir` | - | Directory of Freemarker templates; they override the built-in ones, which remain the fallback. Must be an existing directory or the format is skipped. `${...}` is HTML-escaped; print a value inside a `<script>` with `${jsonString(value)}`, and make a link of a value only if `isSafeUrl(value)` (http, https, mailto or relative). `?html` and `<#escape>` are syntax errors, and a template with an error fails the request. `featureCollection.ftl` and `feature.ftl` have the service as `service` and its address as `basePath` and `basePathTrailingSlash`, like the other pages. There is no built-in `error.ftl`: with one in the directory at startup, a client that prefers HTML gets errors as that page (`model.code`, `model.description`, `service`, and `lang`, which is missing without `locale`: `${lang!"en"}`), otherwise errors are JSON. An `error.ftl` that does not parse fails the startup |
 | `formats.html.tileUrl` | OpenStreetMap | Background tile URL template with `{z}/{x}/{y}` |
 | `formats.html.tileAttribution` | OpenStreetMap credit | HTML attribution. The OSM defaults apply only if none of the four tile keys is set |
 | `formats.html.tileOriginX`, `formats.html.tileOriginY` | - | Origin of a non-WebMercator tile grid |

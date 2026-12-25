@@ -5,9 +5,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.List;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import fi.nls.hakunapi.core.FeatureStream;
 import fi.nls.hakunapi.core.ObjectArrayValueContainer;
 import fi.nls.hakunapi.core.ValueContainer;
@@ -17,8 +14,6 @@ import fi.nls.hakunapi.core.util.U;
 
 /** Streams rows one at a time; the returned ValueProvider is valid until the next hasNext(). */
 public class ResultSetFeatureStream implements FeatureStream {
-
-    private static final Logger LOG = LoggerFactory.getLogger(ResultSetFeatureStream.class);
 
     private final Connection c;
     private final PreparedStatement ps;
@@ -59,9 +54,9 @@ public class ResultSetFeatureStream implements FeatureStream {
             ready = true;
             return true;
         } catch (Exception e) {
-            LOG.error("Failed to retrieve more features", e);
             close();
-            return false;
+            // Not the end of the stream: a result that is cut off must not be written out as a whole one
+            throw new IllegalStateException("Failed to retrieve more features", e);
         }
     }
 

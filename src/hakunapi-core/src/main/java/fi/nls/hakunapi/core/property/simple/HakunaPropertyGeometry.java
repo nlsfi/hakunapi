@@ -61,6 +61,15 @@ public class HakunaPropertyGeometry extends HakunaPropertyDynamic {
         return new HakunaPropertyGeometry(name, table, column, nullable, geometryType, srid, storageSRID, dimension, isDefault, propWriter);
     }
 
+    /**
+     * Copy of this property of the same feature type, read the same way
+     */
+    public HakunaPropertyGeometry withPropertyWriter(HakunaPropertyWriter propWriter) {
+        HakunaPropertyGeometry copy = new HakunaPropertyGeometry(name, table, column, nullable, geometryType, srid, storageSRID, dimension, isDefault, propWriter);
+        copy.setFeatureType(getFeatureType());
+        return copy;
+    }
+
     public HakunaGeometryType getGeometryType() {
         return geometryType;
     }

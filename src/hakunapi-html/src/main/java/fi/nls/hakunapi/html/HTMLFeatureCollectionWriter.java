@@ -59,6 +59,7 @@ public class HTMLFeatureCollectionWriter extends HTMLFeatureWriterBase implement
         model.setFeatureType(forDisplay(ft));
         model.setLang(lang);
         model.setAvailableLanguages(availableLanguages);
+        model.setService(service, basePath);
         OutputFormatHTMLSettings sridSpecific = sridSettings.getOrDefault(srid, settings);
         model.setSettings(sridSpecific);
         Template template = getTemplate(ft, srid);
